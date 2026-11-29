@@ -1,0 +1,16 @@
+{
+  "$schema": "../../../schemas/manifest.schema.json",
+  "id": "com.example.counter",
+  "displayName": "Counter",
+  "entry": "main.js",
+  "version": "0.1.0",
+  "author": "Your name",
+  "description": "A counter on the device screen and in the app, driven by the device keys and the page.",
+  "engine": { "type": "node", "version": "22.4" },
+  "page": { "title": "Counter", "entry": "page/index.html" },
+  "config": [
+    { "key": "counter.title", "title": "Title on the device", "type": "string", "defaultValue": "Counter" },
+    { "key": "counter.tone", "title": "Color of the number", "type": "choice", "options": ["normal", "accent", "warning"], "defaultValue": "accent" },
+    { "key": "counter.badge", "title": "Show the count in the sidebar", "type": "boolean", "defaultValue": true }
+  ]
+}

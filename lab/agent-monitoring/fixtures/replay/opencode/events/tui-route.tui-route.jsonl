@@ -1,0 +1,10 @@
+{"captured_at": "2026-11-06T09:45:29.682Z", "kind": "instance", "pid": 16057, "ppid": 15554, "argv": ["bun", "/$bunfs/root/opencode", "--server", "$SERVER"], "cwd": "$REPO/lab/agent-monitoring/tools/collector-cwd/opencode", "tty": "/dev/ttys001", "env": {}, "api": {"router_current": "function", "router_navigate": "function", "session_root": "function"}}
+{"captured_at": "2026-11-06T09:45:29.683Z", "kind": "route", "route": {"type": "home"}, "root": null}
+{"captured_at": "2026-11-06T09:45:30.193Z", "kind": "command-applied", "select": "ses_e4fc0447affeiPC7zvzieL9J8R"}
+{"captured_at": "2026-11-06T09:45:30.193Z", "kind": "route", "route": {"type": "session", "sessionID": "ses_e4fc0447affeiPC7zvzieL9J8R"}, "root": "ses_e4fc0447affeiPC7zvzieL9J8R"}
+{"captured_at": "2026-11-06T09:45:30.702Z", "kind": "command-applied", "select": "ses_e4fc04400ffeoyDhUsTMdmD8wx"}
+{"captured_at": "2026-11-06T09:45:30.703Z", "kind": "route", "route": {"type": "session", "sessionID": "ses_e4fc04400ffeoyDhUsTMdmD8wx"}, "root": "ses_e4fc04400ffeoyDhUsTMdmD8wx"}
+{"captured_at": "2026-11-06T09:45:31.198Z", "kind": "command-applied", "select": "ses_fixturemissing000000000000"}
+{"captured_at": "2026-11-06T09:45:31.199Z", "kind": "route", "route": {"type": "session", "sessionID": "ses_fixturemissing000000000000"}, "root": "ses_fixturemissing000000000000"}
+{"captured_at": "2026-11-06T09:45:31.687Z", "kind": "route", "route": {"type": "session", "sessionID": "ses_e4fc04400ffeoyDhUsTMdmD8wx"}, "root": "ses_e4fc04400ffeoyDhUsTMdmD8wx"}
+{"captured_at": "2026-11-06T09:45:33.808Z", "kind": "cleanup"}

@@ -1,0 +1,22 @@
+{
+  "purpose": "Claude abort/main session transcripts paired with hook fixtures (SOP §6.1)",
+  "organized_at": "2026-07-31T08:53:00Z",
+  "sessions": [
+    {
+      "session_id": "6e3c1524-781f-48f1-8196-7b40b6e4c289",
+      "file": "6e3c1524-781f-48f1-8196-7b40b6e4c289.jsonl",
+      "scenario": "main-session"
+    },
+    {
+      "session_id": "0718160c-d34f-4eed-89c1-d13b7547707d",
+      "file": "0718160c-d34f-4eed-89c1-d13b7547707d.jsonl",
+      "scenario": "abort-14-mid-tool-hook-gap",
+      "notes": "Hook lacks PostToolUseFailure; transcript tool_use→tool_result ~23s + interrupt text (FINDINGS #21 path E)"
+    },
+    {
+      "session_id": "113ac958-45db-43db-8f69-866432d28b29",
+      "file": "113ac958-45db-43db-8f69-866432d28b29.jsonl",
+      "scenario": "abort-15-mid-approval"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "name": "asleep",
+    "payload": "01000000"
+  },
+  {
+    "name": "awake",
+    "payload": "01010000"
+  }
+]

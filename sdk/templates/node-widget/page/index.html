@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Counter</title>
+<style>
+/* The app injects its colors, fonts and insets as CSS variables on :root before this
+   page runs. The values below only matter when the file is opened in a browser. */
+:root{--main:#111;--card:#151515;--tx:#FCFCFB;--mut:#8E8E8E;--acc:#72FF47;--ctl:#242424;--font-title:'Space Grotesk',sans-serif;--font-body:Geist,-apple-system,sans-serif;--sv-inset-x:48px;--sv-inset-top:100px;--sv-inset-bottom:32px;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent;color:var(--tx);font-family:var(--font-body)}
+/* The page fills the app's main area. Leave the header and the side margins to the app. */
+main{position:absolute;top:var(--sv-inset-top);bottom:0;left:0;right:0;padding:0 var(--sv-inset-x) var(--sv-inset-bottom)}
+.card{background:var(--card);border-radius:14px;padding:24px;max-width:520px}
+h1{margin:0;font-family:var(--font-title);font-weight:500;font-size:64px;line-height:1;font-variant-numeric:tabular-nums}
+p{margin:12px 0 20px;color:var(--mut)}
+button{font:inherit;color:var(--tx);background:var(--ctl);border:0;border-radius:8px;padding:8px 16px;margin-right:8px;cursor:pointer}
+button:hover{color:var(--acc)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#offline{margin:0}
+</style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1 id="count">…</h1>
+    <p>Change it here or with the device keys. Both stay in step.</p>
+    <button data-change="add">+ step</button>
+    <button data-change="subtract">− step</button>
+    <button data-change="reset">Reset</button>
+    <p id="offline">Waiting for the plugin…</p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

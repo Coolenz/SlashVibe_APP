@@ -1,0 +1,1067 @@
+{
+  "recognizedApps": [
+    {
+      "appName": "Google Chrome",
+      "bundleIds": [
+        "com.google.Chrome"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Slack",
+      "bundleIds": [
+        "com.tinyspeck.slackmacgap",
+        "com.slack.Slack",
+        "Slack"
+      ],
+      "url": "slack.com"
+    },
+    {
+      "appName": "ChatGPT",
+      "bundleIds": [
+        "com.openai.chat",
+        "ChatGPT",
+        "com.google.Chrome.app.cadlkienfkclaiaibeoongdcgmdikeeg",
+        "com.microsoft.edgemac.app.cadlkienfkclaiaibeoongdcgmdikeeg",
+        "com.google.Chrome.app.ganbajppaokgbfcobnjemmjhmmlfccig"
+      ],
+      "url": "chat.openai.com"
+    },
+    {
+      "appName": "ChatGPT",
+      "bundleIds": [],
+      "url": "chatgpt.com"
+    },
+    {
+      "appName": "Arc",
+      "bundleIds": [
+        "company.thebrowser.Browser",
+        "Arc"
+      ],
+      "url": "arc.net"
+    },
+    {
+      "appName": "Claude",
+      "bundleIds": [
+        "com.anthropic.claudefordesktop",
+        "com.google.Chrome.app.fmpnliohjhemenmnlpbfagaolkdacoja"
+      ],
+      "url": "claude.ai"
+    },
+    {
+      "appName": "Safari",
+      "bundleIds": [
+        "com.apple.Safari"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Gmail",
+      "bundleIds": [
+        "com.google.Gmail"
+      ],
+      "url": "mail.google.com"
+    },
+    {
+      "appName": "Google Sheets",
+      "bundleIds": [],
+      "url": "docs.google.com/spreadsheets/"
+    },
+    {
+      "appName": "Google Slides",
+      "bundleIds": [],
+      "url": "docs.google.com/presentation/"
+    },
+    {
+      "appName": "Google Forms",
+      "bundleIds": [],
+      "url": "docs.google.com/forms/"
+    },
+    {
+      "appName": "Google Keep",
+      "bundleIds": [],
+      "url": "keep.google.com"
+    },
+    {
+      "appName": "Google Docs",
+      "bundleIds": [],
+      "url": "docs.google.com"
+    },
+    {
+      "appName": "Messages",
+      "bundleIds": [
+        "com.apple.MobileSMS"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "WhatsApp",
+      "bundleIds": [
+        "net.whatsapp.WhatsApp"
+      ],
+      "url": "web.whatsapp.com"
+    },
+    {
+      "appName": "Windsurf",
+      "bundleIds": [
+        "com.exafunction.windsurf",
+        "Windsurf"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Brave Browser",
+      "bundleIds": [
+        "com.brave.Browser"
+      ],
+      "url": "brave.com"
+    },
+    {
+      "appName": "Notion",
+      "bundleIds": [
+        "notion.id",
+        "Notion"
+      ],
+      "url": "notion.so"
+    },
+    {
+      "appName": "Microsoft Outlook",
+      "bundleIds": [
+        "com.microsoft.Outlook"
+      ],
+      "url": "outlook.office.com"
+    },
+    {
+      "appName": "Wispr Flow",
+      "bundleIds": [
+        "com.electron.wispr-flow",
+        "Wispr Flow"
+      ],
+      "url": "wisprflow.ai"
+    },
+    {
+      "appName": "Apple Notes",
+      "bundleIds": [
+        "com.apple.Notes"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Telegram",
+      "bundleIds": [
+        "ru.keepcoder.Telegram",
+        "com.tdesktop.Telegram",
+        "Telegram"
+      ],
+      "url": "web.telegram.org"
+    },
+    {
+      "appName": "Superhuman",
+      "bundleIds": [
+        "com.superhuman.electron",
+        "Superhuman"
+      ],
+      "url": "mail.superhuman.com"
+    },
+    {
+      "appName": "Microsoft Word",
+      "bundleIds": [
+        "com.microsoft.Word"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Perplexity",
+      "bundleIds": [
+        "ai.perplexity.perplexity-mac",
+        "Perplexity"
+      ],
+      "url": "perplexity.ai"
+    },
+    {
+      "appName": "VS Code",
+      "bundleIds": [
+        "com.microsoft.VSCode",
+        "VSCode"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Google Gemini",
+      "bundleIds": [],
+      "url": "gemini.google.com"
+    },
+    {
+      "appName": "Discord",
+      "bundleIds": [
+        "com.hnc.Discord",
+        "com.discordapp.Discord",
+        "Discord"
+      ],
+      "url": "discord.com"
+    },
+    {
+      "appName": "Firefox",
+      "bundleIds": [
+        "org.mozilla.firefox"
+      ],
+      "url": "mozilla.org/firefox/"
+    },
+    {
+      "appName": "Microsoft Teams",
+      "bundleIds": [
+        "com.microsoft.teams"
+      ],
+      "url": "teams.microsoft.com"
+    },
+    {
+      "appName": "Zoom",
+      "bundleIds": [
+        "us.zoom.xos"
+      ],
+      "url": "zoom.us"
+    },
+    {
+      "appName": "GitHub",
+      "bundleIds": [],
+      "url": "github.com"
+    },
+    {
+      "appName": "Terminal",
+      "bundleIds": [
+        "com.apple.Terminal"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Microsoft Excel",
+      "bundleIds": [
+        "com.microsoft.Excel"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Apple Mail",
+      "bundleIds": [
+        "com.apple.mail"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Microsoft PowerPoint",
+      "bundleIds": [
+        "com.microsoft.Powerpoint"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Linear",
+      "bundleIds": [
+        "com.linear"
+      ],
+      "url": "linear.app"
+    },
+    {
+      "appName": "Obsidian",
+      "bundleIds": [
+        "md.obsidian"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Replit",
+      "bundleIds": [],
+      "url": "replit.com"
+    },
+    {
+      "appName": "Figma",
+      "bundleIds": [
+        "com.figma.Desktop"
+      ],
+      "url": "figma.com"
+    },
+    {
+      "appName": "Google Calendar",
+      "bundleIds": [],
+      "url": "calendar.google.com"
+    },
+    {
+      "appName": "Google Meet",
+      "bundleIds": [],
+      "url": "meet.google.com"
+    },
+    {
+      "appName": "Google Drive",
+      "bundleIds": [],
+      "url": "drive.google.com"
+    },
+    {
+      "appName": "Messenger",
+      "bundleIds": [],
+      "url": "messenger.com"
+    },
+    {
+      "appName": "Microsoft OneNote",
+      "bundleIds": [
+        "com.microsoft.onenote.mac"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Asana",
+      "bundleIds": [
+        "com.asana.app"
+      ],
+      "url": "app.asana.com"
+    },
+    {
+      "appName": "Trello",
+      "bundleIds": [],
+      "url": "trello.com"
+    },
+    {
+      "appName": "ClickUp",
+      "bundleIds": [
+        "com.clickup.desktop"
+      ],
+      "url": "app.clickup.com"
+    },
+    {
+      "appName": "LinkedIn",
+      "bundleIds": [],
+      "url": "linkedin.com"
+    },
+    {
+      "appName": "X/Twitter",
+      "bundleIds": [],
+      "url": "x.com"
+    },
+    {
+      "appName": "Miro",
+      "bundleIds": [
+        "com.electron.realtimeboard"
+      ],
+      "url": "miro.com"
+    },
+    {
+      "appName": "Airtable",
+      "bundleIds": [
+        "com.airtable.desktop"
+      ],
+      "url": "airtable.com"
+    },
+    {
+      "appName": "JetBrains IDE",
+      "bundleIds": [
+        "com.jetbrains.intellij",
+        "com.jetbrains.pycharm",
+        "com.jetbrains.webstorm"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Instagram",
+      "bundleIds": [],
+      "url": "instagram.com"
+    },
+    {
+      "appName": "Facebook",
+      "bundleIds": [],
+      "url": "facebook.com"
+    },
+    {
+      "appName": "DeepL",
+      "bundleIds": [
+        "com.linguee.DeepLDesktop"
+      ],
+      "url": "deepl.com"
+    },
+    {
+      "appName": "Kindle",
+      "bundleIds": [
+        "com.amazon.Kindle"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Spotify",
+      "bundleIds": [
+        "com.spotify.client"
+      ],
+      "url": "open.spotify.com"
+    },
+    {
+      "appName": "Grammarly",
+      "bundleIds": [
+        "com.grammarly.Grammarly",
+        "com.grammarly.GrammarlyDesktop"
+      ],
+      "url": "app.grammarly.com"
+    },
+    {
+      "appName": "Reddit",
+      "bundleIds": [],
+      "url": "reddit.com"
+    },
+    {
+      "appName": "YouTube",
+      "bundleIds": [],
+      "url": "youtube.com"
+    },
+    {
+      "appName": "Canva",
+      "bundleIds": [],
+      "url": "canva.com"
+    },
+    {
+      "appName": "Google Colab",
+      "bundleIds": [],
+      "url": "colab.research.google.com"
+    },
+    {
+      "appName": "v0.dev",
+      "bundleIds": [],
+      "url": "v0.dev"
+    },
+    {
+      "appName": "Bolt",
+      "bundleIds": [],
+      "url": "bolt.new"
+    },
+    {
+      "appName": "Vercel",
+      "bundleIds": [],
+      "url": "vercel.com"
+    },
+    {
+      "appName": "GitLab",
+      "bundleIds": [],
+      "url": "gitlab.com"
+    },
+    {
+      "appName": "Intercom",
+      "bundleIds": [],
+      "url": "app.intercom.com"
+    },
+    {
+      "appName": "Shortwave",
+      "bundleIds": [
+        "com.electron.shortwave",
+        "com.google.Chrome.app.lnachpgegbbmnnlgpokibfjlmppeciah"
+      ],
+      "url": "app.shortwave.com"
+    },
+    {
+      "appName": "DeepSeek",
+      "bundleIds": [],
+      "url": "chat.deepseek.com"
+    },
+    {
+      "appName": "Mistral AI",
+      "bundleIds": [],
+      "url": "chat.mistral.ai"
+    },
+    {
+      "appName": "Poe",
+      "bundleIds": [
+        "com.quora.poe.electron"
+      ],
+      "url": "poe.com"
+    },
+    {
+      "appName": "Raycast",
+      "bundleIds": [
+        "com.raycast.macos"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Trae",
+      "bundleIds": [
+        "com.trae.app",
+        "Trae"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Warp",
+      "bundleIds": [
+        "dev.warp.Warp-Stable"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Beeper",
+      "bundleIds": [
+        "im.beeper",
+        "Beeper",
+        "com.automattic.beeper.desktop"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Code - Insiders",
+      "bundleIds": [
+        "com.microsoft.VSCodeInsiders",
+        "Code - Insiders"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Pages",
+      "bundleIds": [
+        "com.apple.iWork.Pages"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Spark",
+      "bundleIds": [
+        "com.readdle.SparkDesktop",
+        "com.readdle.smartemail-Mac"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Vivaldi",
+      "bundleIds": [
+        "com.vivaldi.Vivaldi"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Sublime Text",
+      "bundleIds": [
+        "com.sublimetext.4",
+        "com.sublimetext.3"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Google Chat",
+      "bundleIds": [
+        "com.google.Chrome.app.mdpkiolbdkhdjpekfbkbmhigcaggjagi"
+      ],
+      "url": "chat.google.com"
+    },
+    {
+      "appName": "Sidekick",
+      "bundleIds": [
+        "com.pushplaylabs.sidekick"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Scrivener",
+      "bundleIds": [
+        "com.literatureandlatte.scrivener3"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Bear",
+      "bundleIds": [
+        "net.shinyfrog.bear"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Opera",
+      "bundleIds": [
+        "com.operasoftware.Opera"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Citrix Viewer",
+      "bundleIds": [
+        "com.citrix.receiver.icaviewer.mac"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Reflect",
+      "bundleIds": [
+        "app.reflect.ReflectDesktop"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Anki",
+      "bundleIds": [
+        "net.ankiweb.dtop"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Heptabase",
+      "bundleIds": [
+        "app.projectmeta.projectmeta"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Airmail",
+      "bundleIds": [
+        "it.bloop.airmail2"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Drafts",
+      "bundleIds": [
+        "com.agiletortoise.Drafts-OSX"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Mimestream",
+      "bundleIds": [
+        "com.mimestream.Mimestream"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Texts",
+      "bundleIds": [
+        "com.kishanbagaria.jack"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "MailMate",
+      "bundleIds": [
+        "com.freron.MailMate"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Line",
+      "bundleIds": [
+        "jp.naver.line.mac"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Missive",
+      "bundleIds": [
+        "com.missiveapp.osx"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "BBEdit",
+      "bundleIds": [
+        "com.barebones.bbedit"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "WorkFlowy",
+      "bundleIds": [
+        "com.workflowy.desktop"
+      ],
+      "url": "workflowy.com"
+    },
+    {
+      "appName": "Chrome Remote Desktop",
+      "bundleIds": [],
+      "url": "remotedesktop.google.com"
+    },
+    {
+      "appName": "Lark",
+      "bundleIds": [
+        "com.electron.lark"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Todoist",
+      "bundleIds": [
+        "com.todoist.mac.Todoist"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Bitwarden",
+      "bundleIds": [
+        "com.bitwarden.desktop"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "iA Writer",
+      "bundleIds": [
+        "pro.writer.mac"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "DBeaver",
+      "bundleIds": [
+        "org.jkiss.dbeaver.core.product"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Postico",
+      "bundleIds": [
+        "at.eggerapps.Postico"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "DataGrip",
+      "bundleIds": [
+        "com.jetbrains.datagrip"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "PyCharm",
+      "bundleIds": [
+        "com.jetbrains.pycharm"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "WebStorm",
+      "bundleIds": [
+        "com.jetbrains.WebStorm"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "TablePlus",
+      "bundleIds": [
+        "com.tinyapp.TablePlus"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "RubyMine",
+      "bundleIds": [
+        "com.jetbrains.rubymine"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Affinity Designer",
+      "bundleIds": [
+        "com.seriflabs.affinitydesigner"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Affinity Photo",
+      "bundleIds": [
+        "com.seriflabs.affinityphoto"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Affinity Publisher",
+      "bundleIds": [
+        "com.seriflabs.affinitypublisher"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Sketch",
+      "bundleIds": [
+        "com.bohemiancoding.sketch3"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Numbers",
+      "bundleIds": [
+        "com.apple.iWork.Numbers"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Keynote",
+      "bundleIds": [
+        "com.apple.iWork.Keynote"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Calendly",
+      "bundleIds": [],
+      "url": "calendly.com"
+    },
+    {
+      "appName": "GIMP",
+      "bundleIds": [
+        "org.gimp.gimp-2.10"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "LogSeq",
+      "bundleIds": [
+        "com.logseq.app"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Screenflow",
+      "bundleIds": [
+        "net.telestream.screenflow9"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Tailscale",
+      "bundleIds": [
+        "io.tailscale.ipn.macsys"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Insomnia",
+      "bundleIds": [
+        "com.insomnia.app"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Signal",
+      "bundleIds": [
+        "org.whispersystems.signal-desktop"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "ProtonMail",
+      "bundleIds": [
+        "ch.protonmail.desktop"
+      ],
+      "url": "mail.proton.me"
+    },
+    {
+      "appName": "Fastmail",
+      "bundleIds": [],
+      "url": "app.fastmail.com"
+    },
+    {
+      "appName": "Things",
+      "bundleIds": [
+        "com.culturedcode.ThingsMac"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Final Cut Pro",
+      "bundleIds": [
+        "com.apple.FinalCut"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Xcode",
+      "bundleIds": [
+        "com.apple.dt.Xcode"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "CleanShot X",
+      "bundleIds": [
+        "net.cleanshot.CleanShot"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Coda",
+      "bundleIds": [],
+      "url": "coda.io"
+    },
+    {
+      "appName": "OBS Studio",
+      "bundleIds": [
+        "com.obsproject.obs-studio"
+      ],
+      "url": ""
+    },
+    {
+      "appName": "Netflix",
+      "bundleIds": [],
+      "url": "netflix.com"
+    },
+    {
+      "appName": "WeChat",
+      "bundleIds": [
+        "com.tencent.xinWeChat",
+        "WeChat"
+      ],
+      "url": "web.wechat.com"
+    }
+  ],
+  "aiPatterns": [
+    "com.openai.chat",
+    "com.openai.codex",
+    "dev.zcode.app",
+    "com.anthropic.claudefordesktop",
+    "com.todesktop.230313mzl4w4u92",
+    "com.exafunction.windsurf",
+    "com.microsoft.VSCode",
+    "ai.perplexity.perplexity-mac",
+    "dev.warp.Warp-Stable",
+    "com.mitchellh.ghostty",
+    "chatgpt.com",
+    "chat.openai.com",
+    "gemini.google.com",
+    "claude.ai",
+    "perplexity.com",
+    "pi.ai",
+    "meta.ai",
+    "aistudio.google.com",
+    "bolt.new",
+    "v0.dev",
+    "v0.app",
+    "lovable.dev",
+    "replit.com",
+    "console.anthropic.com",
+    "platform.claude.com",
+    "platform.openai.com",
+    "t3.chat",
+    "app.devin.ai",
+    "openrouter.ai",
+    "chat.deepseek.com",
+    "kimi.com",
+    "app.dust.tt",
+    "dust.tt",
+    "notebooklm.google.com",
+    "gamma.app",
+    "genspark.ai",
+    "copilot.microsoft.com",
+    "app.hex.tech",
+    "studio.firebase.google.com",
+    "chat.qwen.ai",
+    "chat.lindy.ai"
+  ],
+  "emailPatterns": [
+    "com.apple.mail",
+    "com.microsoft.Outlook",
+    "com.google.Gmail",
+    "com.superhuman.electron",
+    "com.mimestream.Mimestream",
+    "org.mozilla.thunderbird",
+    "it.bloop.airmail2",
+    "com.postbox-inc.postbox",
+    "com.emclient.mail.client",
+    "com.readdle.SparkDesktop",
+    "com.mailspring.mailspring",
+    "com.edisonmail.edisonmail",
+    "com.frontapp.Front",
+    "com.hey.app.desktop",
+    "io.canarymail.mac",
+    "com.readdle.smartemail-Mac",
+    "mail.google.com",
+    "mail.superhuman.com",
+    "outlook.live.com",
+    "outlook.office.com",
+    "mail.yahoo.com",
+    "mail.proton.me",
+    "mail.zoho.com",
+    "app.hey.com",
+    "app.fastmail.com",
+    "app.tuta.com",
+    "mail.aol.com",
+    "paddle.kustomerapp.com",
+    "app.frontapp.com",
+    "mail.zoho.eu",
+    "mail.missiveapp.com",
+    "app.shortwave.com",
+    "m365.cloud.microsoft"
+  ],
+  "browserUrlReaders": [
+    "com.google.Chrome",
+    "com.apple.Safari",
+    "com.brave.Browser",
+    "company.thebrowser.Browser",
+    "com.microsoft.edgemac",
+    "org.mozilla.firefox",
+    "com.operasoftware.Opera"
+  ],
+  "aiContextRecipe": {
+    "headCharacters": 1600,
+    "tailCharacters": 3200,
+    "historyHintCount": 50
+  },
+  "workImPatterns": [
+    "com.tinyspeck.slackmacgap",
+    "com.slack.Slack",
+    "com.microsoft.teams",
+    "us.zoom.xos",
+    "Cisco-Systems.Spark",
+    "com.webex.meetingmanager",
+    "com.ringcentral.glip",
+    "com.electron.dialpad",
+    "com.zoho.cliq",
+    "org.zulip.zulip-electron",
+    "Mattermost.Desktop",
+    "chat.rocket",
+    "com.electron.lark",
+    "io.aircall.phone",
+    "io.aircall.workspace",
+    "im.riot.app",
+    "com.bitrixsoft.bitrix24desktop",
+    "com.loom.desktop",
+    "slack.com",
+    "teams.microsoft.com",
+    "teams.live.com",
+    "linkedin.com",
+    "zoom.us",
+    "ringcentral.com",
+    "dialpad.com",
+    "cliq.zoho.com",
+    "zulip.com",
+    "mattermost.com",
+    "rocket.chat",
+    "larksuite.com",
+    "glean.com",
+    "aircall.io",
+    "openphone.com",
+    "pumble.com",
+    "element.io",
+    "bitrix24.com",
+    "loom.com",
+    "chat.google.com",
+    "meet.google.com",
+    "fb.workplace.com",
+    "app.usepylon.com",
+    "app.intercom.com",
+    "app.eu.intercom.com",
+    "app.crisp.chat",
+    "secure.helpscout.net"
+  ],
+  "personalChatPatterns": [
+    "com.apple.MobileSMS",
+    "net.whatsapp.WhatsApp",
+    "com.kishanbagaria.jack",
+    "com.facebook.archon",
+    "im.beeper",
+    "ru.keepcoder.Telegram",
+    "com.tdesktop.Telegram",
+    "org.whispersystems.signal-desktop",
+    "com.discordapp.Discord",
+    "com.hnc.Discord",
+    "com.tencent.xinWeChat",
+    "web.whatsapp.com",
+    "messages.google.com",
+    "messages.android.com",
+    "chat.beeper.com",
+    "messenger.com",
+    "web.telegram.org",
+    "discord.com",
+    "instagram.com",
+    "x.com",
+    "facebook.com",
+    "reddit.com",
+    "voice.google.com"
+  ]
+}

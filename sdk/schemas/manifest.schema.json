@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plugin manifest (manifest.json)",
+  "description": "Describes one SlashVibe plugin package. `id`, `displayName`, `entry` and `version` are required; every other key is optional. Unknown top-level keys are ignored by the host, which is why a `$schema` key is safe to add. Two host rules cannot be expressed as JSON Schema and are checked by the host at import: config keys must be unique within `config`, and a `choice` field's `defaultValue` must be one of its `options`.",
+  "type": "object",
+  "required": ["id", "displayName", "entry", "version"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "description": "Stable identity. The host isolates config, enablement and the data directory by this value, and an import with an already-installed id replaces that plugin. Never change it after release."
+    },
+    "displayName": { "type": "string", "minLength": 1 },
+    "entry": { "$ref": "#/definitions/pluginRelativePath" },
+    "version": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "author": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "description": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["node", "python"] },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*))*$",
+          "description": "Minimum runtime version as dotted numeric segments without leading zeros, for example \"22\" or \"22.4\"."
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "entry"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "entry": { "$ref": "#/definitions/pluginRelativePath" },
+        "icon": { "$ref": "#/definitions/pluginRelativePath" }
+      }
+    },
+    "config": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/configField" }
+    }
+  },
+  "definitions": {
+    "pluginRelativePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^~/]",
+      "not": { "pattern": "(^|/)\\.\\.(/|$)" },
+      "description": "Path inside the plugin directory: no leading slash or tilde and no `..` segment."
+    },
+    "configField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "title", "type"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+        "title": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["string", "secret", "number", "boolean", "choice"] },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Required for `choice`. The first option is the default when `defaultValue` is absent."
+        },
+        "defaultValue": { "type": ["string", "number", "boolean"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "choice" } } },
+          "then": {
+            "required": ["options"],
+            "properties": { "options": true, "defaultValue": { "type": "string" } }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "enum": ["string", "secret"] } } },
+          "then": { "properties": { "options": false, "defaultValue": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "number" } } },
+          "then": { "properties": { "options": false, "defaultValue": { "type": "number" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "boolean" } } },
+          "then": { "properties": { "options": false, "defaultValue": { "type": "boolean" } } }
+        }
+      ]
+    }
+  }
+}

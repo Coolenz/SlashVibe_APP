@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask the community on Discord
+    url: https://discord.com/invite/VXBQ4wPphY
+    about: Questions, ideas and show-and-tell.
+  - name: Report a security vulnerability
+    url: https://github.com/SlashVibeTeam/SlashVibe_APP/security/advisories/new
+    about: Please report security problems privately, not as a public issue.

@@ -1,0 +1,266 @@
+#!/bin/bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+
+# Swift import line variants: plain import, indented import (inside #if), @_exported / @testable,
+# import struct|class|enum|protocol|typealias|func|let|var.
+IMPORT_RE='^[[:space:]]*(@_exported[[:space:]]+|@testable[[:space:]]+)?import[[:space:]]+'
+
+# Exception format: Layer|relative path|allowed import module.
+# When adding an allowed exception, you must also update section 10 of docs/architecture/layer-guidance.md.
+ALLOWED=(
+  # User-space IOKit access for pixel-frame vendor bulk lives only in this file (interface enumeration + bulk write);
+  # all other Core code goes through the PluginDisplayBulkConnection port.
+  "SlashVibeDeviceRuntimeCore|DevicePlugins/IOKitPluginDisplayBulkVendorPipe.swift|IOKit"
+  "SlashVibeDeviceRuntimeCore|DevicePlugins/IOKitPluginDisplayBulkVendorPipe.swift|IOKit.usb"
+  # User-space IOKit access for CDC serial discovery lives only in this file (serial node enumeration + USB identity tracing).
+  "SlashVibeDeviceRuntimeCore|Transport/IOKitSerialPortEnumerator.swift|IOKit"
+)
+
+is_allowed() {
+  local entry="$1" allowed
+  for allowed in "${ALLOWED[@]:-}"; do
+    [[ "$allowed" == "$entry" ]] && return 0
+  done
+  return 1
+}
+
+module_is_in() {
+  local module="$1"; shift
+  local candidate
+  for candidate in "$@"; do
+    [[ "$module" == "$candidate" ]] && return 0
+  done
+  return 1
+}
+
+violations=0
+
+report_violation() {
+  local layer="$1" rel="$2" module="$3"
+  echo "layer boundary violation: Sources/$layer/$rel imports $module" >&2
+  violations=$((violations + 1))
+}
+
+check_layer() {
+  local layer="$1" mode="$2" dir="$3"; shift 3
+  local modules=("$@")
+  local line file rel module
+
+  if [[ ! -d "$dir" ]]; then
+    echo "layer boundary violation: configured source directory does not exist: $dir" >&2
+    violations=$((violations + 1))
+    return
+  fi
+
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^([^:]+):([0-9]+):[[:space:]]*(@_exported[[:space:]]+|@testable[[:space:]]+)?import[[:space:]]+(struct[[:space:]]+|class[[:space:]]+|enum[[:space:]]+|protocol[[:space:]]+|typealias[[:space:]]+|func[[:space:]]+|let[[:space:]]+|var[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*).*$ ]]; then
+      file="${BASH_REMATCH[1]}"
+      rel="${file#"$dir"/}"
+      module="${BASH_REMATCH[5]}"
+    else
+      continue
+    fi
+
+    case "$mode" in
+      allow)
+        if ! module_is_in "$module" "${modules[@]}"; then
+          is_allowed "$layer|$rel|$module" || report_violation "$layer" "$rel" "$module"
+        fi
+        ;;
+      deny)
+        if module_is_in "$module" "${modules[@]}"; then
+          is_allowed "$layer|$rel|$module" || report_violation "$layer" "$rel" "$module"
+        fi
+        ;;
+      *)
+        echo "unsupported layer mode: $mode" >&2
+        exit 1
+        ;;
+    esac
+  done < <(grep -REn "$IMPORT_RE" "$dir" --include='*.swift' 2>/dev/null || true)
+}
+
+check_pbxproj_target_deps() {
+  local pbxproj="$1"
+  python3 - "$pbxproj" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+pbxproj = Path(sys.argv[1])
+text = pbxproj.read_text()
+blocks = {}
+lines = text.splitlines()
+i = 0
+n = len(lines)
+
+while i < n:
+    m = re.match(r'^\s*([A-F0-9]{24,}) /\*([^*]+)\*/ = \{$', lines[i])
+    if not m:
+        i += 1
+        continue
+    bid = m.group(1)
+    j = i + 1
+    body = [lines[i]]
+    while j < n and not re.match(r'^\s*\};\s*$', lines[j]):
+        body.append(lines[j])
+        j += 1
+    if j < n:
+        body.append(lines[j])
+    blocks[bid] = "\n".join(body)
+    i = j + 1
+
+app_target = None
+for bid, body in blocks.items():
+    if re.search(r'isa = PBXNativeTarget;', body) and re.search(r'name = SlashVibeApplication;', body):
+        app_target = bid
+        break
+
+if app_target is None:
+    print("layer boundary violation: SlashVibeApplication target not found in project.pbxproj", file=sys.stderr)
+    sys.exit(1)
+
+body = blocks[app_target]
+violations = 0
+
+dep_match = re.search(r'dependencies = \(([^)]*)\);', body)
+if dep_match:
+    for dep_id in re.findall(r'([A-F0-9]+) /\* PBXTargetDependency \*/', dep_match.group(1)):
+        dep_body = blocks.get(dep_id, "")
+        if re.search(r'target = [A-F0-9]+ /\* SlashVibeInfrastructure \*/', dep_body):
+            print("layer boundary violation: SlashVibeApplication target depends on SlashVibeInfrastructure", file=sys.stderr)
+            violations += 1
+
+framework_phase = None
+phase_match = re.search(r'buildPhases = \(([^)]*)\);', body)
+if phase_match:
+    phase_id = re.search(r'([A-F0-9]+) /\* Frameworks \*/', phase_match.group(1))
+    if phase_id:
+        framework_phase = phase_id.group(1)
+
+if framework_phase:
+    phase_body = blocks.get(framework_phase, "")
+    if re.search(r'SlashVibeInfrastructure\.framework in Frameworks', phase_body):
+        print("layer boundary violation: SlashVibeApplication links SlashVibeInfrastructure.framework", file=sys.stderr)
+        violations += 1
+
+sys.exit(1 if violations else 0)
+PY
+}
+
+# ── UserDefaults preference hygiene ──
+# See docs/modules/SlashVibeApp/preferences.md for the rules and key list:
+# 1. `.standard` (including UserDefaults.standard) is allowed only at the Composition injection point and the allowlist below;
+# 2. `UserDefaults(suiteName:)` is a test-only technique (Tests/Support/EphemeralDefaults.swift)
+#    and is forbidden in Sources/. New exceptions must also update docs/modules/SlashVibeApp/preferences.md.
+DEFAULTS_STANDARD_ALLOWLIST=(
+  "SlashVibeApp/Composition/"
+  "SlashVibeApp/Localization/AppLocale.swift"
+  "SlashVibeApp/Stores/AppPreferenceKeys.swift"
+  "SlashVibeInfrastructure/HostEnvironment/AccessibilityPermissionManager.swift"
+)
+
+defaults_standard_is_allowed() {
+  local rel="$1" entry
+  for entry in "${DEFAULTS_STANDARD_ALLOWLIST[@]}"; do
+    [[ "$rel" == "$entry"* ]] && return 0
+  done
+  return 1
+}
+
+check_defaults_hygiene() {
+  local dir="$1" line file rel
+  while IFS= read -r line; do
+    file="${line%%:*}"
+    rel="${file#"$dir"/}"
+
+    if [[ "$line" =~ UserDefaults\(suiteName: ]]; then
+      echo "defaults hygiene violation: Sources/$rel creates a UserDefaults suite (test-only technique)" >&2
+      violations=$((violations + 1))
+    elif [[ "$line" =~ \.standard ]]; then
+      if ! defaults_standard_is_allowed "$rel"; then
+        echo "defaults hygiene violation: Sources/$rel references .standard outside Composition injection points" >&2
+        violations=$((violations + 1))
+      fi
+    fi
+  done < <(grep -REn '\.standard\b|UserDefaults\(suiteName:' "$dir" --include='*.swift' 2>/dev/null || true)
+}
+
+# ── Device runtime reference surface on the test side ──
+# SlashVibeDeviceRuntimeCore may be imported only by device-side tests (Tests/SlashVibeTests/Device,
+# Tests/SlashVibeLogicTests/Device); host app tests depend only on SlashVibeDomain and
+# SlashVibeDeviceProtocols, with no exceptions. When changing this boundary, also update
+# section 10 of docs/architecture/layer-guidance.md.
+DEVICE_RUNTIME_CORE_TEST_ROOTS=(
+  "SlashVibeTests/Device/"
+  "SlashVibeLogicTests/Device/"
+)
+
+check_device_runtime_core_test_imports() {
+  local dir="$1" line file rel root
+  while IFS= read -r line; do
+    file="${line%%:*}"
+    rel="${file#"$dir"/}"
+    for root in "${DEVICE_RUNTIME_CORE_TEST_ROOTS[@]}"; do
+      [[ "$rel" == "$root"* ]] && continue 2
+    done
+    echo "device runtime boundary violation: Tests/$rel imports SlashVibeDeviceRuntimeCore (host tests depend on SlashVibeDomain ∪ SlashVibeDeviceProtocols only)" >&2
+    violations=$((violations + 1))
+  done < <(grep -REn '^[[:space:]]*(@_exported[[:space:]]+|@testable[[:space:]]+)?import[[:space:]]+(struct[[:space:]]+|class[[:space:]]+|enum[[:space:]]+|protocol[[:space:]]+|typealias[[:space:]]+|func[[:space:]]+|let[[:space:]]+|var[[:space:]]+)?SlashVibeDeviceRuntimeCore\b' "$dir" --include='*.swift' 2>/dev/null || true)
+}
+
+# ── Reference surface for the concrete type of the shared IPC broadcast bus ──
+# See the "Unified admission and lifecycle" section of docs/modules/AgentMonitoring/design/read-layer.md for rules and background:
+# CodexIPCSubscriberClient is a shared broadcast bus; the concrete type may appear only in its defining file and
+# the composition root (construction + lifecycle owner). Broadcast consumers hold the CodexIPCBroadcastSubscribing
+# capability surface, not the concrete type, so consumers never touch stopping or finalizing the shared connection.
+# New exceptions must also update that document.
+SHARED_IPC_BUS_TYPE_ALLOWLIST=(
+  "SlashVibeInfrastructure/AgentMonitoring/IPC/CodexIPCSubscriberClient.swift"
+  "SlashVibeApp/Composition/AgentComposition.swift"
+  "SlashVibeApp/Composition/AgentMonitoringRuntime.swift"
+)
+
+shared_ipc_bus_type_is_allowed() {
+  local rel="$1" entry
+  for entry in "${SHARED_IPC_BUS_TYPE_ALLOWLIST[@]}"; do
+    [[ "$rel" == "$entry"* ]] && return 0
+  done
+  return 1
+}
+
+check_shared_bus_references() {
+  local dir="$1" line file rel
+  while IFS= read -r line; do
+    file="${line%%:*}"
+    rel="${file#"$dir"/}"
+    if ! shared_ipc_bus_type_is_allowed "$rel"; then
+      echo "shared bus boundary violation: Sources/$rel references CodexIPCSubscriberClient (consumers must depend on CodexIPCBroadcastSubscribing)" >&2
+      violations=$((violations + 1))
+    fi
+  done < <(grep -REn '\bCodexIpcSubscriberClient\b' "$dir" --include='*.swift' 2>/dev/null || true)
+}
+
+check_layer SlashVibeDomain allow "$ROOT_DIR/Sources/SlashVibeDomain" Foundation
+check_layer SlashVibeDeviceProtocols allow "$ROOT_DIR/Sources/SlashVibeDeviceProtocols" Foundation SlashVibeDomain
+check_layer SlashVibeDeviceClient allow "$ROOT_DIR/Sources/SlashVibeDeviceClient" Foundation SlashVibeDomain SlashVibeDeviceProtocols CryptoKit Darwin OSLog
+check_layer SlashVibeDeviceRuntimeCore allow "$ROOT_DIR/Sources/SlashVibeDeviceRuntimeCore" Foundation SlashVibeDomain SlashVibeDeviceProtocols OSLog CryptoKit Darwin AppKit CoreGraphics
+check_layer SlashVibeDeviceRuntime allow "$ROOT_DIR/Sources/SlashVibeDeviceRuntime" Foundation SlashVibeDeviceRuntimeCore SlashVibeDomain SlashVibeDeviceProtocols
+check_layer SlashVibeInfrastructure deny "$ROOT_DIR/Sources/SlashVibeInfrastructure" SlashVibeApplication SlashVibeApp SlashVibeAgentBridge SlashVibeDeviceRuntimeCore SlashVibeDeviceClient
+check_layer SlashVibeApplication allow "$ROOT_DIR/Sources/SlashVibeApplication" Foundation Combine SlashVibeDomain SlashVibeDeviceProtocols
+check_layer SlashVibeApp deny "$ROOT_DIR/Sources/SlashVibeApp" SlashVibeDeviceRuntimeCore
+check_pbxproj_target_deps "$ROOT_DIR/SlashVibe.xcodeproj/project.pbxproj"
+check_defaults_hygiene "$ROOT_DIR/Sources"
+check_defaults_hygiene "$ROOT_DIR/Device"
+check_shared_bus_references "$ROOT_DIR/Sources"
+check_device_runtime_core_test_imports "$ROOT_DIR/Tests"
+
+if [[ "$violations" -gt 0 ]]; then
+  echo "Found $violations layer boundary violation(s)." >&2
+  echo "Update docs/architecture/layer-guidance.md allowlist and re-run if this is an approved exception." >&2
+  exit 1
+fi
+
+echo "Layer boundary check passed (all violations are allowlisted)."

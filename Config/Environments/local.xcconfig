@@ -1,0 +1,4 @@
+SLASHVIBE_SPEECH_ORIGIN = http:/$()/localhost:8889
+SLASHVIBE_AUTH_ORIGIN = http:/$()/localhost:8890
+SLASHVIBE_USER_ORIGIN = http:/$()/localhost:8888
+SLASHVIBE_UPDATE_CHANNEL = qas

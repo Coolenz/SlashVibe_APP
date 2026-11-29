@@ -1,0 +1,2281 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 71;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		332E5D07D7883271A8560131 /* SlashVibeInfrastructure.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC61B3BB46442AF8F08A0009 /* SlashVibeInfrastructure.framework */; };
+		9BD8BF6F28A6F815AB7A0132 /* SlashVibeApplication.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 47B5DD8D6A635AEFF71A000A /* SlashVibeApplication.framework */; };
+		A20100000000000000000001 /* SlashVibeDeviceProtocols.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */; };
+		A20E00000000000000000001 /* SlashVibeDeviceProtocols.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A21000000000000000000001 /* SlashVibeDeviceProtocols.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */; };
+		A2A0A0000000000000000003 /* SlashVibeDeviceProtocols.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */; };
+		BF6C8560D38D2B793A2F0087 /* SlashVibeDomain.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; };
+		C15151515151515151515151 /* SlashVibeDomain.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; };
+		C16161616161616161616161 /* SlashVibeInfrastructure.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC61B3BB46442AF8F08A0009 /* SlashVibeInfrastructure.framework */; };
+		C17171717171717171717171 /* SlashVibeApplication.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 47B5DD8D6A635AEFF71A000A /* SlashVibeApplication.framework */; };
+		C2A000000000000000000001 /* SlashVibeDomain.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; };
+		C2A000000000000000000002 /* SlashVibeInfrastructure.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC61B3BB46442AF8F08A0009 /* SlashVibeInfrastructure.framework */; };
+		C2A000000000000000000003 /* SlashVibeApplication.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 47B5DD8D6A635AEFF71A000A /* SlashVibeApplication.framework */; };
+		C2A000000000000000000004 /* SlashVibeDeviceProtocols.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */; };
+		C2A000000000000000000005 /* Testing in Frameworks */ = {isa = PBXBuildFile; productRef = C2A000000000000000000006 /* Testing */; };
+		C2A000000000000000000007 /* SlashVibeDomain.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		C2A000000000000000000008 /* SlashVibeInfrastructure.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BC61B3BB46442AF8F08A0009 /* SlashVibeInfrastructure.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		C2A000000000000000000009 /* SlashVibeApplication.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 47B5DD8D6A635AEFF71A000A /* SlashVibeApplication.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		C2A00000000000000000000A /* SlashVibeDeviceProtocols.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		C88888888888888888888888 /* Testing in Frameworks */ = {isa = PBXBuildFile; productRef = CAAAAAAAAAAAAAAAAAAAAAAA /* Testing */; };
+		CB135D023087851500F7497B /* libzstd in Frameworks */ = {isa = PBXBuildFile; productRef = CB135D013087851500F7497B /* libzstd */; };
+		D91838C0DD1A680BC1DA0130 /* SlashVibeDomain.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; };
+		DBBBBBBBBBBBBBBBBBBBBBBB /* agent-hook-bridge in Copy Agent Hook Bridge */ = {isa = PBXBuildFile; fileRef = D33333333333333333333333 /* agent-hook-bridge */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		DD7163B29E6A2D69431000A8 /* SlashVibeDomain.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; };
+		E0B000000000000000000001 /* slashvibe-device-bridge in Copy Device Bridge */ = {isa = PBXBuildFile; fileRef = E33333333333333333333333 /* slashvibe-device-bridge */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		E5B131BA30AC505200F20670 /* SlashVibeDomain.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; };
+		E5B131BE30AC505200F20670 /* SlashVibeDeviceProtocols.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */; };
+		E5B131CD30AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E5B131A730AC504800F20670 /* SlashVibeDeviceRuntimeCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		E5B131CF30AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E5B131A730AC504800F20670 /* SlashVibeDeviceRuntimeCore.framework */; };
+		E5B131D030AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E5B131A730AC504800F20670 /* SlashVibeDeviceRuntimeCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		E5B131D130AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E5B131A730AC504800F20670 /* SlashVibeDeviceRuntimeCore.framework */; };
+		E5B131D330AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E5B131A730AC504800F20670 /* SlashVibeDeviceRuntimeCore.framework */; };
+		E5B131D530AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E5B131A730AC504800F20670 /* SlashVibeDeviceRuntimeCore.framework */; };
+		E5B131D630AC505200F20670 /* SlashVibeDeviceProtocols.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */; };
+		E5B131D830AC505200F20670 /* SlashVibeDomain.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; };
+		E5B131D930AC505200F20670 /* SlashVibeDomain.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; };
+		E5B131F330AC4FBA00F20670 /* slashvibe-device-runtime in Copy Device Runtime Helper */ = {isa = PBXBuildFile; fileRef = E5B1319C30AC4FBA00F20670 /* slashvibe-device-runtime */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		E5B1320F30AC504800F20670 /* SlashVibeDomain.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; };
+		E5B1321030AC504800F20670 /* SlashVibeDeviceProtocols.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */; };
+		E5B1321130AC504800F20670 /* SlashVibeDeviceClient.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E5B1320130AC504800F20670 /* SlashVibeDeviceClient.framework */; };
+		E5B1321230AC504800F20670 /* SlashVibeDeviceClient.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E5B1320130AC504800F20670 /* SlashVibeDeviceClient.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		E5B1321330AC504800F20670 /* SlashVibeDeviceClient.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E5B1320130AC504800F20670 /* SlashVibeDeviceClient.framework */; };
+		E5B1321430AC504800F20670 /* SlashVibeDeviceClient.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E5B1320130AC504800F20670 /* SlashVibeDeviceClient.framework */; };
+		E5B1321530AC504800F20670 /* SlashVibeDeviceClient.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E5B1320130AC504800F20670 /* SlashVibeDeviceClient.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F0D1E2C3B4A5968778695A4C /* SlashVibeDomain.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F0D1E2C3B4A5968778695A4D /* SlashVibeInfrastructure.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BC61B3BB46442AF8F08A0009 /* SlashVibeInfrastructure.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F0D1E2C3B4A5968778695A4E /* SlashVibeApplication.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 47B5DD8D6A635AEFF71A000A /* SlashVibeApplication.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		41709ABD6DBEEBAC37FA00AA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 884BEBFD2D809A7637E90029;
+			remoteInfo = SlashVibeDomain;
+		};
+		5D10AA0000000000000000A2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20500000000000000000001;
+			remoteInfo = SlashVibeDeviceProtocols;
+		};
+		6D2D80710BE609370BB20154 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 884BEBFD2D809A7637E90029;
+			remoteInfo = SlashVibeDomain;
+		};
+		8B71861BC59E44E0AAA60156 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 19B2F889BFDEECE8A2A4008A;
+			remoteInfo = SlashVibeInfrastructure;
+		};
+		A20400000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20500000000000000000001;
+			remoteInfo = SlashVibeDeviceProtocols;
+		};
+		A20D10000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20500000000000000000001;
+			remoteInfo = SlashVibeDeviceProtocols;
+		};
+		A20D10000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20500000000000000000001;
+			remoteInfo = SlashVibeDeviceProtocols;
+		};
+		A20D10000000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 884BEBFD2D809A7637E90029;
+			remoteInfo = SlashVibeDomain;
+		};
+		A21100000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20500000000000000000001;
+			remoteInfo = SlashVibeDeviceProtocols;
+		};
+		C18181818181818181818181 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 884BEBFD2D809A7637E90029;
+			remoteInfo = SlashVibeDomain;
+		};
+		C19191919191919191919191 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 19B2F889BFDEECE8A2A4008A;
+			remoteInfo = SlashVibeInfrastructure;
+		};
+		C1A1A1A1A1A1A1A1A1A1A1A1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2700A21826655DDADC8D00AE;
+			remoteInfo = SlashVibeApplication;
+		};
+		C2A00000000000000000000B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 884BEBFD2D809A7637E90029;
+			remoteInfo = SlashVibeDomain;
+		};
+		C2A00000000000000000000C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 19B2F889BFDEECE8A2A4008A;
+			remoteInfo = SlashVibeInfrastructure;
+		};
+		C2A00000000000000000000D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2700A21826655DDADC8D00AE;
+			remoteInfo = SlashVibeApplication;
+		};
+		C2A00000000000000000000E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20500000000000000000001;
+			remoteInfo = SlashVibeDeviceProtocols;
+		};
+		C66666666666666666666666 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 473CB76C7ABAAF2FDB76015A;
+			remoteInfo = SlashVibe;
+		};
+		DAAAAAAAAAAAAAAAAAAAAAAA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D22222222222222222222222;
+			remoteInfo = SlashVibeAgentBridge;
+		};
+		DCA027A828BD882831D70158 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2700A21826655DDADC8D00AE;
+			remoteInfo = SlashVibeApplication;
+		};
+		E4A000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E22222222222222222222222;
+			remoteInfo = SlashVibeDeviceBridge;
+		};
+		E5B131BC30AC505200F20670 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 884BEBFD2D809A7637E90029;
+			remoteInfo = SlashVibeDomain;
+		};
+		E5B131C030AC505200F20670 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20500000000000000000001;
+			remoteInfo = SlashVibeDeviceProtocols;
+		};
+		E5B131DB30AC505200F20670 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 884BEBFD2D809A7637E90029;
+			remoteInfo = SlashVibeDomain;
+		};
+		E5B131DD30AC505200F20670 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E5B1319B30AC4FBA00F20670;
+			remoteInfo = SlashVibeDeviceRuntime;
+		};
+		E5B131F030AC4FBA00F20670 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E5B1319B30AC4FBA00F20670;
+			remoteInfo = SlashVibeDeviceRuntime;
+		};
+		E5BB56E730AE973100AC687E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E5B131A630AC504800F20670;
+			remoteInfo = SlashVibeDeviceRuntimeCore;
+		};
+		E5BB56E830AE973100AC687E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E5B1320630AC504800F20670;
+			remoteInfo = SlashVibeDeviceClient;
+		};
+		E5BB56E930AE973100AC687E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 884BEBFD2D809A7637E90029;
+			remoteInfo = SlashVibeDomain;
+		};
+		E5BB56EA30AE973100AC687E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20500000000000000000001;
+			remoteInfo = SlashVibeDeviceProtocols;
+		};
+		E5BB56EB30AE973300AC687E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E5B1320630AC504800F20670;
+			remoteInfo = SlashVibeDeviceClient;
+		};
+		E5BB56EC30AE973500AC687E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E5B1320630AC504800F20670;
+			remoteInfo = SlashVibeDeviceClient;
+		};
+		E822A325CD2329D81B2E0088 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3A0000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 884BEBFD2D809A7637E90029;
+			remoteInfo = SlashVibeDomain;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C2A00000000000000000000F /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				E5B131D030AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Embed Frameworks */,
+				C2A000000000000000000007 /* SlashVibeDomain.framework in Embed Frameworks */,
+				C2A000000000000000000008 /* SlashVibeInfrastructure.framework in Embed Frameworks */,
+				C2A000000000000000000009 /* SlashVibeApplication.framework in Embed Frameworks */,
+				C2A00000000000000000000A /* SlashVibeDeviceProtocols.framework in Embed Frameworks */,
+				E5B1321530AC504800F20670 /* SlashVibeDeviceClient.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DCCCCCCCCCCCCCCCCCCCCCCC /* Copy Agent Hook Bridge */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Helpers;
+			dstSubfolderSpec = 7;
+			files = (
+				DBBBBBBBBBBBBBBBBBBBBBBB /* agent-hook-bridge in Copy Agent Hook Bridge */,
+			);
+			name = "Copy Agent Hook Bridge";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E0C000000000000000000001 /* Copy Device Bridge */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Helpers;
+			dstSubfolderSpec = 7;
+			files = (
+				E0B000000000000000000001 /* slashvibe-device-bridge in Copy Device Bridge */,
+			);
+			name = "Copy Device Bridge";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5B1319A30AC4FBA00F20670 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = /usr/share/man/man1/;
+			dstSubfolderSpec = 0;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 1;
+		};
+		E5B131F230AC4FBA00F20670 /* Copy Device Runtime Helper */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Helpers;
+			dstSubfolderSpec = 7;
+			files = (
+				E5B131F330AC4FBA00F20670 /* slashvibe-device-runtime in Copy Device Runtime Helper */,
+			);
+			name = "Copy Device Runtime Helper";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F0D1E2C3B4A5968778695A4B /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				E5B131CD30AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Embed Frameworks */,
+				F0D1E2C3B4A5968778695A4C /* SlashVibeDomain.framework in Embed Frameworks */,
+				F0D1E2C3B4A5968778695A4D /* SlashVibeInfrastructure.framework in Embed Frameworks */,
+				F0D1E2C3B4A5968778695A4E /* SlashVibeApplication.framework in Embed Frameworks */,
+				A20E00000000000000000001 /* SlashVibeDeviceProtocols.framework in Embed Frameworks */,
+				E5B1321230AC504800F20670 /* SlashVibeDeviceClient.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SlashVibeDomain.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		26E3E2920666C564F372000B /* SlashVibe.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SlashVibe.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		47B5DD8D6A635AEFF71A000A /* SlashVibeApplication.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SlashVibeApplication.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SlashVibeDeviceProtocols.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		BC61B3BB46442AF8F08A0009 /* SlashVibeInfrastructure.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SlashVibeInfrastructure.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		C2A000000000000000000010 /* SlashVibeLogicTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SlashVibeLogicTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C33333333333333333333333 /* SlashVibeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SlashVibeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D33333333333333333333333 /* agent-hook-bridge */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "agent-hook-bridge"; sourceTree = BUILT_PRODUCTS_DIR; };
+		E33333333333333333333333 /* slashvibe-device-bridge */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "slashvibe-device-bridge"; sourceTree = BUILT_PRODUCTS_DIR; };
+		E5B1319C30AC4FBA00F20670 /* slashvibe-device-runtime */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "slashvibe-device-runtime"; sourceTree = BUILT_PRODUCTS_DIR; };
+		E5B131A730AC504800F20670 /* SlashVibeDeviceRuntimeCore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SlashVibeDeviceRuntimeCore.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		E5B1320130AC504800F20670 /* SlashVibeDeviceClient.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SlashVibeDeviceClient.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		F9A000000000000000000001 /* Config/Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		F9A000000000000000000002 /* Config/Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Release.xcconfig; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		C11111111111111111111111 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AGENTS.md,
+				Overlays/AgentIsland/AGENTS.md,
+				"Resources/Brand/slashvibe-logo-source.png",
+			);
+			target = 473CB76C7ABAAF2FDB76015A /* SlashVibe */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A20600000000000000000001 /* Sources/SlashVibeDeviceProtocols */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeDeviceProtocols; sourceTree = SOURCE_ROOT; };
+		B22222222222222222222222 /* Sources/SlashVibeDomain */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeDomain; sourceTree = SOURCE_ROOT; };
+		B33333333333333333333333 /* Sources/SlashVibeInfrastructure */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeInfrastructure; sourceTree = SOURCE_ROOT; };
+		B44444444444444444444444 /* Sources/SlashVibeApplication */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeApplication; sourceTree = SOURCE_ROOT; };
+		B55555555555555555555555 /* Sources/SlashVibeApp */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (C11111111111111111111111 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeApp; sourceTree = SOURCE_ROOT; };
+		B77777777777777777777777 /* Resources */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Resources; sourceTree = SOURCE_ROOT; };
+		B88888888888888888888888 /* Tests/SlashVibeTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Tests/SlashVibeTests; sourceTree = SOURCE_ROOT; };
+		B99999999999999999999999 /* Config */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Config; sourceTree = SOURCE_ROOT; };
+		C2A00000000000000000001B /* Tests/SlashVibeTests/Support */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Tests/SlashVibeTests/Support; sourceTree = SOURCE_ROOT; };
+		D11111111111111111111111 /* Sources/SlashVibeAgentBridge */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeAgentBridge; sourceTree = SOURCE_ROOT; };
+		E11111111111111111111111 /* Sources/SlashVibeDeviceBridge */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeDeviceBridge; sourceTree = SOURCE_ROOT; };
+		E5B1319D30AC4FBA00F20670 /* Sources/SlashVibeDeviceRuntime */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeDeviceRuntime; sourceTree = SOURCE_ROOT; };
+		E5B131A830AC504800F20670 /* Sources/SlashVibeDeviceRuntimeCore */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeDeviceRuntimeCore; sourceTree = SOURCE_ROOT; };
+		E5B1320230AC504800F20670 /* Sources/SlashVibeDeviceClient */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeDeviceClient; sourceTree = SOURCE_ROOT; };
+		E5ECDE0C303EE50000E8274A /* Tests/SlashVibeLogicTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Tests/SlashVibeLogicTests; sourceTree = SOURCE_ROOT; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		2342F413C16D3DD68F6A00A7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DD7163B29E6A2D69431000A8 /* SlashVibeDomain.framework in Frameworks */,
+				A2A0A0000000000000000003 /* SlashVibeDeviceProtocols.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		61FFDACA5243FEA29EC80028 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A20700000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5B131D930AC505200F20670 /* SlashVibeDomain.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7BB6800372215FF87DC0086 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5B131D530AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Frameworks */,
+				CB135D023087851500F7497B /* libzstd in Frameworks */,
+				BF6C8560D38D2B793A2F0087 /* SlashVibeDomain.framework in Frameworks */,
+				A20100000000000000000001 /* SlashVibeDeviceProtocols.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BA96C5DB641D682764B6012F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5B1321130AC504800F20670 /* SlashVibeDeviceClient.framework in Frameworks */,
+				D91838C0DD1A680BC1DA0130 /* SlashVibeDomain.framework in Frameworks */,
+				332E5D07D7883271A8560131 /* SlashVibeInfrastructure.framework in Frameworks */,
+				9BD8BF6F28A6F815AB7A0132 /* SlashVibeApplication.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000000000000000000011 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5B131CF30AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Frameworks */,
+				E5B1321330AC504800F20670 /* SlashVibeDeviceClient.framework in Frameworks */,
+				C2A000000000000000000001 /* SlashVibeDomain.framework in Frameworks */,
+				C2A000000000000000000002 /* SlashVibeInfrastructure.framework in Frameworks */,
+				C2A000000000000000000003 /* SlashVibeApplication.framework in Frameworks */,
+				C2A000000000000000000004 /* SlashVibeDeviceProtocols.framework in Frameworks */,
+				C2A000000000000000000005 /* Testing in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C55555555555555555555555 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5B131D130AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Frameworks */,
+				E5B1321430AC504800F20670 /* SlashVibeDeviceClient.framework in Frameworks */,
+				C15151515151515151515151 /* SlashVibeDomain.framework in Frameworks */,
+				C16161616161616161616161 /* SlashVibeInfrastructure.framework in Frameworks */,
+				C17171717171717171717171 /* SlashVibeApplication.framework in Frameworks */,
+				C88888888888888888888888 /* Testing in Frameworks */,
+				A21000000000000000000001 /* SlashVibeDeviceProtocols.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D55555555555555555555555 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E55555555555555555555555 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5B1319930AC4FBA00F20670 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5B131D330AC505200F20670 /* SlashVibeDeviceRuntimeCore.framework in Frameworks */,
+				E5B131D630AC505200F20670 /* SlashVibeDeviceProtocols.framework in Frameworks */,
+				E5B131D830AC505200F20670 /* SlashVibeDomain.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5B131A530AC504800F20670 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5B131BE30AC505200F20670 /* SlashVibeDeviceProtocols.framework in Frameworks */,
+				E5B131BA30AC505200F20670 /* SlashVibeDomain.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5B1320530AC504800F20670 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5B1321030AC504800F20670 /* SlashVibeDeviceProtocols.framework in Frameworks */,
+				E5B1320F30AC504800F20670 /* SlashVibeDomain.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		00C45FD35CB0F9C5F7640002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */,
+				BC61B3BB46442AF8F08A0009 /* SlashVibeInfrastructure.framework */,
+				A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */,
+				47B5DD8D6A635AEFF71A000A /* SlashVibeApplication.framework */,
+				26E3E2920666C564F372000B /* SlashVibe.app */,
+				C33333333333333333333333 /* SlashVibeTests.xctest */,
+				C2A000000000000000000010 /* SlashVibeLogicTests.xctest */,
+				D33333333333333333333333 /* agent-hook-bridge */,
+				E5B1319C30AC4FBA00F20670 /* slashvibe-device-runtime */,
+				E5B131A730AC504800F20670 /* SlashVibeDeviceRuntimeCore.framework */,
+				E5B1320130AC504800F20670 /* SlashVibeDeviceClient.framework */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		52D7C2BCB1E988E1406A000E /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				B77777777777777777777777 /* Resources */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+		A11111111111111111111111 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				B88888888888888888888888 /* Tests/SlashVibeTests */,
+				E5ECDE0C303EE50000E8274A /* Tests/SlashVibeLogicTests */,
+			);
+			name = Tests;
+			sourceTree = "<group>";
+		};
+		ADCF10F76EBF2A74473E0001 = {
+			isa = PBXGroup;
+			children = (
+				F9A000000000000000000001 /* Config/Debug.xcconfig */,
+				F9A000000000000000000002 /* Config/Release.xcconfig */,
+				F79553325769EC3F2B27000C /* Sources */,
+				A11111111111111111111111 /* Tests */,
+				B6D385978CEFF8500D93000D /* Config */,
+				52D7C2BCB1E988E1406A000E /* Resources */,
+				E5B1319D30AC4FBA00F20670 /* Sources/SlashVibeDeviceRuntime */,
+				E5B131A830AC504800F20670 /* Sources/SlashVibeDeviceRuntimeCore */,
+				00C45FD35CB0F9C5F7640002 /* Products */,
+				ED2F3B048716C9DC75730003 /* Frameworks */,
+				E59D15D83030751900C78408 /* Recovered References */,
+			);
+			sourceTree = "<group>";
+		};
+		B6D385978CEFF8500D93000D /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				B99999999999999999999999 /* Config */,
+			);
+			name = Config;
+			sourceTree = "<group>";
+		};
+		E59D15D83030751900C78408 /* Recovered References */ = {
+			isa = PBXGroup;
+			children = (
+				E33333333333333333333333 /* slashvibe-device-bridge */,
+				C2A00000000000000000001B /* Tests/SlashVibeTests/Support */,
+				E5B1320230AC504800F20670 /* Sources/SlashVibeDeviceClient */,
+			);
+			name = "Recovered References";
+			sourceTree = "<group>";
+		};
+		ED2F3B048716C9DC75730003 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		F79553325769EC3F2B27000C /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				B22222222222222222222222 /* Sources/SlashVibeDomain */,
+				A20600000000000000000001 /* Sources/SlashVibeDeviceProtocols */,
+				B44444444444444444444444 /* Sources/SlashVibeApplication */,
+				B33333333333333333333333 /* Sources/SlashVibeInfrastructure */,
+				D11111111111111111111111 /* Sources/SlashVibeAgentBridge */,
+				E11111111111111111111111 /* Sources/SlashVibeDeviceBridge */,
+				B55555555555555555555555 /* Sources/SlashVibeApp */,
+			);
+			name = Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXHeadersBuildPhase section */
+		E5B131A330AC504800F20670 /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5B1320330AC504800F20670 /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXHeadersBuildPhase section */
+
+/* Begin PBXNativeTarget section */
+		19B2F889BFDEECE8A2A4008A /* SlashVibeInfrastructure */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9117A4CD77C26E005FAC002C /* Build configuration list for PBXNativeTarget "SlashVibeInfrastructure" */;
+			buildPhases = (
+				03B5D6BA277B495EC116002D /* Sources */,
+				A7BB6800372215FF87DC0086 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7E3A6003A6865AD455DF0089 /* PBXTargetDependency */,
+				A20D00000000000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B33333333333333333333333 /* Sources/SlashVibeInfrastructure */,
+			);
+			name = SlashVibeInfrastructure;
+			packageProductDependencies = (
+				CB135D013087851500F7497B /* libzstd */,
+			);
+			productName = SlashVibeInfrastructure;
+			productReference = BC61B3BB46442AF8F08A0009 /* SlashVibeInfrastructure.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		2700A21826655DDADC8D00AE /* SlashVibeApplication */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F2B05F798BFE5A9B355F008D /* Build configuration list for PBXNativeTarget "SlashVibeApplication" */;
+			buildPhases = (
+				B19845A2BC101614276E008E /* Sources */,
+				2342F413C16D3DD68F6A00A7 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				41EA5C4262D1A9AC842300AB /* PBXTargetDependency */,
+				5D10AA0000000000000000A1 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B44444444444444444444444 /* Sources/SlashVibeApplication */,
+			);
+			name = SlashVibeApplication;
+			packageProductDependencies = (
+			);
+			productName = SlashVibeApplication;
+			productReference = 47B5DD8D6A635AEFF71A000A /* SlashVibeApplication.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		473CB76C7ABAAF2FDB76015A /* SlashVibe */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5EACF401240E4951FAAF00B1 /* Build configuration list for PBXNativeTarget "SlashVibe" */;
+			buildPhases = (
+				1123812C073D3EDC886400B2 /* Sources */,
+				BA96C5DB641D682764B6012F /* Frameworks */,
+				F0D1E2C3B4A5968778695A4B /* Embed Frameworks */,
+				DCCCCCCCCCCCCCCCCCCCCCCC /* Copy Agent Hook Bridge */,
+				E0C000000000000000000001 /* Copy Device Bridge */,
+				E5B131F230AC4FBA00F20670 /* Copy Device Runtime Helper */,
+				A2CCE9AC0D3EF832C1D10133 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F184AF6BA42501FA990B0155 /* PBXTargetDependency */,
+				DB9B41E0BC6E3B632B360157 /* PBXTargetDependency */,
+				8CC434ED3664B4C3A2DF0159 /* PBXTargetDependency */,
+				D99999999999999999999999 /* PBXTargetDependency */,
+				E4B000000000000000000001 /* PBXTargetDependency */,
+				E5B131F130AC4FBA00F20670 /* PBXTargetDependency */,
+				E5B1320C30AC504800F20670 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B55555555555555555555555 /* Sources/SlashVibeApp */,
+				B77777777777777777777777 /* Resources */,
+			);
+			name = SlashVibe;
+			packageProductDependencies = (
+			);
+			productName = SlashVibe;
+			productReference = 26E3E2920666C564F372000B /* SlashVibe.app */;
+			productType = "com.apple.product-type.application";
+		};
+		884BEBFD2D809A7637E90029 /* SlashVibeDomain */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 18545231B1C20BF429910016 /* Build configuration list for PBXNativeTarget "SlashVibeDomain" */;
+			buildPhases = (
+				3B322BCFCE9B8DD043EE0017 /* Sources */,
+				61FFDACA5243FEA29EC80028 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B22222222222222222222222 /* Sources/SlashVibeDomain */,
+			);
+			name = SlashVibeDomain;
+			packageProductDependencies = (
+			);
+			productName = SlashVibeDomain;
+			productReference = 0CBB072EDE2F9B1B3F600008 /* SlashVibeDomain.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		A20500000000000000000001 /* SlashVibeDeviceProtocols */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A20B00000000000000000001 /* Build configuration list for PBXNativeTarget "SlashVibeDeviceProtocols" */;
+			buildPhases = (
+				A20900000000000000000001 /* Sources */,
+				A20700000000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E5B131DA30AC505200F20670 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A20600000000000000000001 /* Sources/SlashVibeDeviceProtocols */,
+			);
+			name = SlashVibeDeviceProtocols;
+			packageProductDependencies = (
+			);
+			productName = SlashVibeDeviceProtocols;
+			productReference = A20F00000000000000000001 /* SlashVibeDeviceProtocols.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		C22222222222222222222222 /* SlashVibeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CBBBBBBBBBBBBBBBBBBBBBBB /* Build configuration list for PBXNativeTarget "SlashVibeTests" */;
+			buildPhases = (
+				C44444444444444444444444 /* Sources */,
+				C55555555555555555555555 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C77777777777777777777777 /* PBXTargetDependency */,
+				C1B1B1B1B1B1B1B1B1B1B1B1 /* PBXTargetDependency */,
+				C1C1C1C1C1C1C1C1C1C1C1C1 /* PBXTargetDependency */,
+				C1D1D1D1D1D1D1D1D1D1D1D1 /* PBXTargetDependency */,
+				A21200000000000000000001 /* PBXTargetDependency */,
+				E5B1320E30AC504800F20670 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B88888888888888888888888 /* Tests/SlashVibeTests */,
+			);
+			name = SlashVibeTests;
+			packageProductDependencies = (
+				CAAAAAAAAAAAAAAAAAAAAAAA /* Testing */,
+			);
+			productName = SlashVibeTests;
+			productReference = C33333333333333333333333 /* SlashVibeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		C2A000000000000000000013 /* SlashVibeLogicTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C2A000000000000000000014 /* Build configuration list for PBXNativeTarget "SlashVibeLogicTests" */;
+			buildPhases = (
+				C2A000000000000000000012 /* Sources */,
+				C2A000000000000000000011 /* Frameworks */,
+				C2A00000000000000000000F /* Embed Frameworks */,
+				90DD3BFD306CC1F400657850 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C2A000000000000000000017 /* PBXTargetDependency */,
+				C2A000000000000000000018 /* PBXTargetDependency */,
+				C2A000000000000000000019 /* PBXTargetDependency */,
+				C2A00000000000000000001A /* PBXTargetDependency */,
+				E5B131DC30AC505200F20670 /* PBXTargetDependency */,
+				E5B1320D30AC504800F20670 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C2A00000000000000000001B /* Tests/SlashVibeTests/Support */,
+				E5ECDE0C303EE50000E8274A /* Tests/SlashVibeLogicTests */,
+			);
+			name = SlashVibeLogicTests;
+			packageProductDependencies = (
+				C2A000000000000000000006 /* Testing */,
+			);
+			productName = SlashVibeLogicTests;
+			productReference = C2A000000000000000000010 /* SlashVibeLogicTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		D22222222222222222222222 /* SlashVibeAgentBridge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D66666666666666666666666 /* Build configuration list for PBXNativeTarget "SlashVibeAgentBridge" */;
+			buildPhases = (
+				D44444444444444444444444 /* Sources */,
+				D55555555555555555555555 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				D11111111111111111111111 /* Sources/SlashVibeAgentBridge */,
+			);
+			name = SlashVibeAgentBridge;
+			packageProductDependencies = (
+			);
+			productName = "agent-hook-bridge";
+			productReference = D33333333333333333333333 /* agent-hook-bridge */;
+			productType = "com.apple.product-type.tool";
+		};
+		E22222222222222222222222 /* SlashVibeDeviceBridge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E66666666666666666666666 /* Build configuration list for PBXNativeTarget "SlashVibeDeviceBridge" */;
+			buildPhases = (
+				E44444444444444444444444 /* Sources */,
+				E55555555555555555555555 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A20D20000000000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E11111111111111111111111 /* Sources/SlashVibeDeviceBridge */,
+			);
+			name = SlashVibeDeviceBridge;
+			packageProductDependencies = (
+			);
+			productName = "slashvibe-device-bridge";
+			productReference = E33333333333333333333333 /* slashvibe-device-bridge */;
+			productType = "com.apple.product-type.tool";
+		};
+		E5B1319B30AC4FBA00F20670 /* SlashVibeDeviceRuntime */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E5B131A030AC4FBA00F20670 /* Build configuration list for PBXNativeTarget "SlashVibeDeviceRuntime" */;
+			buildPhases = (
+				E5B1319830AC4FBA00F20670 /* Sources */,
+				E5B1319930AC4FBA00F20670 /* Frameworks */,
+				E5B1319A30AC4FBA00F20670 /* CopyFiles */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E5B131D730AC505200F20670 /* PBXTargetDependency */,
+				A20D20000000000000000002 /* PBXTargetDependency */,
+				A20D20000000000000000003 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E5B1319D30AC4FBA00F20670 /* Sources/SlashVibeDeviceRuntime */,
+			);
+			name = SlashVibeDeviceRuntime;
+			packageProductDependencies = (
+			);
+			productName = SlashVibeDeviceRuntime;
+			productReference = E5B1319C30AC4FBA00F20670 /* slashvibe-device-runtime */;
+			productType = "com.apple.product-type.tool";
+		};
+		E5B131A630AC504800F20670 /* SlashVibeDeviceRuntimeCore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E5B131AD30AC504800F20670 /* Build configuration list for PBXNativeTarget "SlashVibeDeviceRuntimeCore" */;
+			buildPhases = (
+				E5B131A330AC504800F20670 /* Headers */,
+				E5B131A430AC504800F20670 /* Sources */,
+				E5B131A530AC504800F20670 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E5B131BD30AC505200F20670 /* PBXTargetDependency */,
+				E5B131C130AC505200F20670 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E5B131A830AC504800F20670 /* Sources/SlashVibeDeviceRuntimeCore */,
+			);
+			name = SlashVibeDeviceRuntimeCore;
+			packageProductDependencies = (
+			);
+			productName = SlashVibeDeviceRuntimeCore;
+			productReference = E5B131A730AC504800F20670 /* SlashVibeDeviceRuntimeCore.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		E5B1320630AC504800F20670 /* SlashVibeDeviceClient */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E5B1320730AC504800F20670 /* Build configuration list for PBXNativeTarget "SlashVibeDeviceClient" */;
+			buildPhases = (
+				E5B1320330AC504800F20670 /* Headers */,
+				E5B1320430AC504800F20670 /* Sources */,
+				E5B1320530AC504800F20670 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E5B1320A30AC504800F20670 /* PBXTargetDependency */,
+				E5B1320B30AC504800F20670 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E5B1320230AC504800F20670 /* Sources/SlashVibeDeviceClient */,
+			);
+			name = SlashVibeDeviceClient;
+			packageProductDependencies = (
+			);
+			productName = SlashVibeDeviceClient;
+			productReference = E5B1320130AC504800F20670 /* SlashVibeDeviceClient.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3A0000 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					C22222222222222222222222 = {
+						TestTargetID = 473CB76C7ABAAF2FDB76015A;
+					};
+					E5B1319B30AC4FBA00F20670 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					E5B131A630AC504800F20670 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = 12D04D787E90C9B967240006 /* Build configuration list for PBXProject "SlashVibe" */;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hans",
+				Base,
+			);
+			mainGroup = ADCF10F76EBF2A74473E0001;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				C99999999999999999999999 /* XCRemoteSwiftPackageReference "swift-testing" */,
+				CB135D003087851500F7497B /* XCRemoteSwiftPackageReference "zstd" */,
+			);
+			productRefGroup = 00C45FD35CB0F9C5F7640002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				473CB76C7ABAAF2FDB76015A /* SlashVibe */,
+				C22222222222222222222222 /* SlashVibeTests */,
+				C2A000000000000000000013 /* SlashVibeLogicTests */,
+				D22222222222222222222222 /* SlashVibeAgentBridge */,
+				E22222222222222222222222 /* SlashVibeDeviceBridge */,
+				884BEBFD2D809A7637E90029 /* SlashVibeDomain */,
+				A20500000000000000000001 /* SlashVibeDeviceProtocols */,
+				19B2F889BFDEECE8A2A4008A /* SlashVibeInfrastructure */,
+				2700A21826655DDADC8D00AE /* SlashVibeApplication */,
+				E5B1319B30AC4FBA00F20670 /* SlashVibeDeviceRuntime */,
+				E5B131A630AC504800F20670 /* SlashVibeDeviceRuntimeCore */,
+				E5B1320630AC504800F20670 /* SlashVibeDeviceClient */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		90DD3BFD306CC1F400657850 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A2CCE9AC0D3EF832C1D10133 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		03B5D6BA277B495EC116002D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1123812C073D3EDC886400B2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3B322BCFCE9B8DD043EE0017 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A20900000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B19845A2BC101614276E008E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000000000000000000012 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C44444444444444444444444 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D44444444444444444444444 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E44444444444444444444444 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5B1319830AC4FBA00F20670 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5B131A430AC504800F20670 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5B1320430AC504800F20670 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		41EA5C4262D1A9AC842300AB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 884BEBFD2D809A7637E90029 /* SlashVibeDomain */;
+			targetProxy = 41709ABD6DBEEBAC37FA00AA /* PBXContainerItemProxy */;
+		};
+		5D10AA0000000000000000A1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20500000000000000000001 /* SlashVibeDeviceProtocols */;
+			targetProxy = 5D10AA0000000000000000A2 /* PBXContainerItemProxy */;
+		};
+		7E3A6003A6865AD455DF0089 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 884BEBFD2D809A7637E90029 /* SlashVibeDomain */;
+			targetProxy = E822A325CD2329D81B2E0088 /* PBXContainerItemProxy */;
+		};
+		8CC434ED3664B4C3A2DF0159 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2700A21826655DDADC8D00AE /* SlashVibeApplication */;
+			targetProxy = DCA027A828BD882831D70158 /* PBXContainerItemProxy */;
+		};
+		A20D00000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20500000000000000000001 /* SlashVibeDeviceProtocols */;
+			targetProxy = A20400000000000000000001 /* PBXContainerItemProxy */;
+		};
+		A20D20000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20500000000000000000001 /* SlashVibeDeviceProtocols */;
+			targetProxy = A20D10000000000000000001 /* PBXContainerItemProxy */;
+		};
+		A20D20000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20500000000000000000001 /* SlashVibeDeviceProtocols */;
+			targetProxy = A20D10000000000000000002 /* PBXContainerItemProxy */;
+		};
+		A20D20000000000000000003 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 884BEBFD2D809A7637E90029 /* SlashVibeDomain */;
+			targetProxy = A20D10000000000000000003 /* PBXContainerItemProxy */;
+		};
+		A21200000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20500000000000000000001 /* SlashVibeDeviceProtocols */;
+			targetProxy = A21100000000000000000001 /* PBXContainerItemProxy */;
+		};
+		C1B1B1B1B1B1B1B1B1B1B1B1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 884BEBFD2D809A7637E90029 /* SlashVibeDomain */;
+			targetProxy = C18181818181818181818181 /* PBXContainerItemProxy */;
+		};
+		C1C1C1C1C1C1C1C1C1C1C1C1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 19B2F889BFDEECE8A2A4008A /* SlashVibeInfrastructure */;
+			targetProxy = C19191919191919191919191 /* PBXContainerItemProxy */;
+		};
+		C1D1D1D1D1D1D1D1D1D1D1D1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2700A21826655DDADC8D00AE /* SlashVibeApplication */;
+			targetProxy = C1A1A1A1A1A1A1A1A1A1A1A1 /* PBXContainerItemProxy */;
+		};
+		C2A000000000000000000017 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 884BEBFD2D809A7637E90029 /* SlashVibeDomain */;
+			targetProxy = C2A00000000000000000000B /* PBXContainerItemProxy */;
+		};
+		C2A000000000000000000018 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 19B2F889BFDEECE8A2A4008A /* SlashVibeInfrastructure */;
+			targetProxy = C2A00000000000000000000C /* PBXContainerItemProxy */;
+		};
+		C2A000000000000000000019 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2700A21826655DDADC8D00AE /* SlashVibeApplication */;
+			targetProxy = C2A00000000000000000000D /* PBXContainerItemProxy */;
+		};
+		C2A00000000000000000001A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20500000000000000000001 /* SlashVibeDeviceProtocols */;
+			targetProxy = C2A00000000000000000000E /* PBXContainerItemProxy */;
+		};
+		C77777777777777777777777 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 473CB76C7ABAAF2FDB76015A /* SlashVibe */;
+			targetProxy = C66666666666666666666666 /* PBXContainerItemProxy */;
+		};
+		D99999999999999999999999 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D22222222222222222222222 /* SlashVibeAgentBridge */;
+			targetProxy = DAAAAAAAAAAAAAAAAAAAAAAA /* PBXContainerItemProxy */;
+		};
+		DB9B41E0BC6E3B632B360157 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 19B2F889BFDEECE8A2A4008A /* SlashVibeInfrastructure */;
+			targetProxy = 8B71861BC59E44E0AAA60156 /* PBXContainerItemProxy */;
+		};
+		E4B000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E22222222222222222222222 /* SlashVibeDeviceBridge */;
+			targetProxy = E4A000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		E5B131BD30AC505200F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 884BEBFD2D809A7637E90029 /* SlashVibeDomain */;
+			targetProxy = E5B131BC30AC505200F20670 /* PBXContainerItemProxy */;
+		};
+		E5B131C130AC505200F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20500000000000000000001 /* SlashVibeDeviceProtocols */;
+			targetProxy = E5B131C030AC505200F20670 /* PBXContainerItemProxy */;
+		};
+		E5B131D730AC505200F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E5B131A630AC504800F20670 /* SlashVibeDeviceRuntimeCore */;
+			targetProxy = E5BB56E730AE973100AC687E /* PBXContainerItemProxy */;
+		};
+		E5B131DA30AC505200F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 884BEBFD2D809A7637E90029 /* SlashVibeDomain */;
+			targetProxy = E5B131DB30AC505200F20670 /* PBXContainerItemProxy */;
+		};
+		E5B131DC30AC505200F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E5B1319B30AC4FBA00F20670 /* SlashVibeDeviceRuntime */;
+			targetProxy = E5B131DD30AC505200F20670 /* PBXContainerItemProxy */;
+		};
+		E5B131F130AC4FBA00F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E5B1319B30AC4FBA00F20670 /* SlashVibeDeviceRuntime */;
+			targetProxy = E5B131F030AC4FBA00F20670 /* PBXContainerItemProxy */;
+		};
+		E5B1320A30AC504800F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 884BEBFD2D809A7637E90029 /* SlashVibeDomain */;
+			targetProxy = E5BB56E930AE973100AC687E /* PBXContainerItemProxy */;
+		};
+		E5B1320B30AC504800F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20500000000000000000001 /* SlashVibeDeviceProtocols */;
+			targetProxy = E5BB56EA30AE973100AC687E /* PBXContainerItemProxy */;
+		};
+		E5B1320C30AC504800F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E5B1320630AC504800F20670 /* SlashVibeDeviceClient */;
+			targetProxy = E5BB56E830AE973100AC687E /* PBXContainerItemProxy */;
+		};
+		E5B1320D30AC504800F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E5B1320630AC504800F20670 /* SlashVibeDeviceClient */;
+			targetProxy = E5BB56EC30AE973500AC687E /* PBXContainerItemProxy */;
+		};
+		E5B1320E30AC504800F20670 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E5B1320630AC504800F20670 /* SlashVibeDeviceClient */;
+			targetProxy = E5BB56EB30AE973300AC687E /* PBXContainerItemProxy */;
+		};
+		F184AF6BA42501FA990B0155 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 884BEBFD2D809A7637E90029 /* SlashVibeDomain */;
+			targetProxy = 6D2D80710BE609370BB20154 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0F5984184CFFE83E16550015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEFINES_MODULE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LD_DYLIB_INSTALL_NAME = "@rpath/$(EXECUTABLE_PATH)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = SlashVibeDomain;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRIP_INSTALLED_PRODUCT = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		1285E32902762DBE6CEB00B0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/SlashVibe.entitlements;
+				CODE_SIGN_IDENTITY = "Developer ID Application";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				EXECUTABLE_NAME = SlashVibeApp;
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.3.18;
+				PRODUCT_BUNDLE_IDENTIFIER = com.slashvibe.desktop;
+				PRODUCT_MODULE_NAME = SlashVibeApp;
+				PRODUCT_NAME = SlashVibe;
+				SDKROOT = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		28D03F8E09E29834D8F3008B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				DEFINES_MODULE = YES;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LD_DYLIB_INSTALL_NAME = "@rpath/$(EXECUTABLE_PATH)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = SlashVibeApplication;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		5370A2A279126EB0DE120014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				DEFINES_MODULE = YES;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LD_DYLIB_INSTALL_NAME = "@rpath/$(EXECUTABLE_PATH)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = SlashVibeDomain;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		64783E7A75CBB770A1ED002A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				DEFINES_MODULE = YES;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LD_DYLIB_INSTALL_NAME = "@rpath/$(EXECUTABLE_PATH)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = SlashVibeInfrastructure;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		877A6BA951A2EA0025A20012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F9A000000000000000000001 /* Config/Debug.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_APP_INTENTS_METADATA_GENERATION = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				LM_COMPILE_TIME_EXTRACTION = NO;
+				LM_FILTER_WARNINGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				OTHER_SWIFT_FLAGS = "$(inherited) -Xfrontend -disable-autolink-framework -Xfrontend AppIntents";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		959134B361DD7E21ADEA0013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F9A000000000000000000002 /* Config/Release.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_APP_INTENTS_METADATA_GENERATION = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				LM_COMPILE_TIME_EXTRACTION = NO;
+				LM_FILTER_WARNINGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				OTHER_SWIFT_FLAGS = "$(inherited) -Xfrontend -disable-autolink-framework -Xfrontend AppIntents";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		A21300000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				DEFINES_MODULE = YES;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LD_DYLIB_INSTALL_NAME = "@rpath/$(EXECUTABLE_PATH)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = SlashVibeDeviceProtocols;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A21400000000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEFINES_MODULE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LD_DYLIB_INSTALL_NAME = "@rpath/$(EXECUTABLE_PATH)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = SlashVibeDeviceProtocols;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRIP_INSTALLED_PRODUCT = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		A675F518085694820EAF00AF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/SlashVibe.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_TESTABILITY = YES;
+				EXECUTABLE_NAME = SlashVibeApp;
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.3.18;
+				PRODUCT_BUNDLE_IDENTIFIER = com.slashvibe.desktop;
+				PRODUCT_MODULE_NAME = SlashVibeApp;
+				PRODUCT_NAME = SlashVibe;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		B8EBF1AB089D1795A652002B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEFINES_MODULE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LD_DYLIB_INSTALL_NAME = "@rpath/$(EXECUTABLE_PATH)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = SlashVibeInfrastructure;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRIP_INSTALLED_PRODUCT = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		C2A000000000000000000015 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.3.18;
+				PRODUCT_BUNDLE_IDENTIFIER = com.slashvibe.desktop.logictests;
+				PRODUCT_NAME = SlashVibeLogicTests;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		C2A000000000000000000016 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.3.18;
+				PRODUCT_BUNDLE_IDENTIFIER = com.slashvibe.desktop.logictests;
+				PRODUCT_NAME = SlashVibeLogicTests;
+				SDKROOT = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		C5FECBCA27E3D8BFFAB2008C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEFINES_MODULE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LD_DYLIB_INSTALL_NAME = "@rpath/$(EXECUTABLE_PATH)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = SlashVibeApplication;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRIP_INSTALLED_PRODUCT = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		CCCCCCCCCCCCCCCCCCCCCCCC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.3.18;
+				PRODUCT_BUNDLE_IDENTIFIER = com.slashvibe.desktop.tests;
+				PRODUCT_NAME = SlashVibeTests;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SlashVibe.app/Contents/MacOS/SlashVibeApp";
+			};
+			name = Debug;
+		};
+		CDDDDDDDDDDDDDDDDDDDDDDD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.3.18;
+				PRODUCT_BUNDLE_IDENTIFIER = com.slashvibe.desktop.tests;
+				PRODUCT_NAME = SlashVibeTests;
+				SDKROOT = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SlashVibe.app/Contents/MacOS/SlashVibeApp";
+			};
+			name = Release;
+		};
+		D77777777777777777777777 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				EXECUTABLE_NAME = "agent-hook-bridge";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = "agent-hook-bridge";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		D88888888888888888888888 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				EXECUTABLE_NAME = "agent-hook-bridge";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = "agent-hook-bridge";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		E5B131A130AC4FBA00F20670 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/../../Frameworks",
+					"$(BUILT_PRODUCTS_DIR)",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "slashvibe-device-runtime";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		E5B131A230AC4FBA00F20670 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/../../Frameworks",
+					"$(BUILT_PRODUCTS_DIR)",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "slashvibe-device-runtime";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		E5B131AE30AC504800F20670 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		E5B131AF30AC504800F20670 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		E5B1320830AC504800F20670 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		E5B1320930AC504800F20670 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "@rpath";
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		E77777777777777777777777 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				EXECUTABLE_NAME = "slashvibe-device-bridge";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = "slashvibe-device-bridge";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		E88888888888888888888888 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				EXECUTABLE_NAME = "slashvibe-device-bridge";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_NAME = "slashvibe-device-bridge";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		12D04D787E90C9B967240006 /* Build configuration list for PBXProject "SlashVibe" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				877A6BA951A2EA0025A20012 /* Debug */,
+				959134B361DD7E21ADEA0013 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		18545231B1C20BF429910016 /* Build configuration list for PBXNativeTarget "SlashVibeDomain" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5370A2A279126EB0DE120014 /* Debug */,
+				0F5984184CFFE83E16550015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5EACF401240E4951FAAF00B1 /* Build configuration list for PBXNativeTarget "SlashVibe" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A675F518085694820EAF00AF /* Debug */,
+				1285E32902762DBE6CEB00B0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9117A4CD77C26E005FAC002C /* Build configuration list for PBXNativeTarget "SlashVibeInfrastructure" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				64783E7A75CBB770A1ED002A /* Debug */,
+				B8EBF1AB089D1795A652002B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A20B00000000000000000001 /* Build configuration list for PBXNativeTarget "SlashVibeDeviceProtocols" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A21300000000000000000001 /* Debug */,
+				A21400000000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C2A000000000000000000014 /* Build configuration list for PBXNativeTarget "SlashVibeLogicTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C2A000000000000000000015 /* Debug */,
+				C2A000000000000000000016 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CBBBBBBBBBBBBBBBBBBBBBBB /* Build configuration list for PBXNativeTarget "SlashVibeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CCCCCCCCCCCCCCCCCCCCCCCC /* Debug */,
+				CDDDDDDDDDDDDDDDDDDDDDDD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D66666666666666666666666 /* Build configuration list for PBXNativeTarget "SlashVibeAgentBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D77777777777777777777777 /* Debug */,
+				D88888888888888888888888 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E5B131A030AC4FBA00F20670 /* Build configuration list for PBXNativeTarget "SlashVibeDeviceRuntime" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E5B131A130AC4FBA00F20670 /* Debug */,
+				E5B131A230AC4FBA00F20670 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E5B131AD30AC504800F20670 /* Build configuration list for PBXNativeTarget "SlashVibeDeviceRuntimeCore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E5B131AE30AC504800F20670 /* Debug */,
+				E5B131AF30AC504800F20670 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E5B1320730AC504800F20670 /* Build configuration list for PBXNativeTarget "SlashVibeDeviceClient" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E5B1320830AC504800F20670 /* Debug */,
+				E5B1320930AC504800F20670 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E66666666666666666666666 /* Build configuration list for PBXNativeTarget "SlashVibeDeviceBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E77777777777777777777777 /* Debug */,
+				E88888888888888888888888 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F2B05F798BFE5A9B355F008D /* Build configuration list for PBXNativeTarget "SlashVibeApplication" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				28D03F8E09E29834D8F3008B /* Debug */,
+				C5FECBCA27E3D8BFFAB2008C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C99999999999999999999999 /* XCRemoteSwiftPackageReference "swift-testing" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-testing.git";
+			requirement = {
+				kind = exactVersion;
+				version = 6.2.4;
+			};
+			traits = (
+			);
+		};
+		CB135D003087851500F7497B /* XCRemoteSwiftPackageReference "zstd" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/facebook/zstd.git";
+			requirement = {
+				kind = exactVersion;
+				version = 1.5.7;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C2A000000000000000000006 /* Testing */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C99999999999999999999999 /* XCRemoteSwiftPackageReference "swift-testing" */;
+			productName = Testing;
+		};
+		CAAAAAAAAAAAAAAAAAAAAAAA /* Testing */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C99999999999999999999999 /* XCRemoteSwiftPackageReference "swift-testing" */;
+			productName = Testing;
+		};
+		CB135D013087851500F7497B /* libzstd */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CB135D003087851500F7497B /* XCRemoteSwiftPackageReference "zstd" */;
+			productName = libzstd;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 98F54143AB4E86B28C3A0000 /* Project object */;
+}

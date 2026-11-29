@@ -1,0 +1,16 @@
+# CODEOWNERS for the SlashVibe App repository.
+#
+# The last matching pattern wins. Owners are requested for review automatically.
+
+# Default: everything
+*                                              @SlashVibeTeam/app-maintainers
+
+# Device protocols and plugin protocol — changes affect the firmware too
+/docs/modules/SlashVibeDeviceProtocols/        @SlashVibeTeam/app-maintainers @SlashVibeTeam/firmware-maintainers
+/docs/modules/EmbeddedSystemIntegration/       @SlashVibeTeam/app-maintainers @SlashVibeTeam/firmware-maintainers
+/Sources/SlashVibeDeviceProtocols/             @SlashVibeTeam/app-maintainers @SlashVibeTeam/firmware-maintainers
+/Tests/Fixtures/DeviceProtocols/               @SlashVibeTeam/app-maintainers @SlashVibeTeam/firmware-maintainers
+
+# Build, release and repository settings
+/.github/                                      @SlashVibeTeam/app-maintainers
+/Scripts/                                      @SlashVibeTeam/app-maintainers

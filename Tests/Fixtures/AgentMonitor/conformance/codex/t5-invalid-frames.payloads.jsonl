@@ -1,0 +1,4 @@
+{}
+{"session_id":"019fb7ba-cb18-7a21-9581-be2727c87793","transcript_path":"/Users/example/.codex/sessions/2026/07/31/rollout-2026-07-31T18-31-40-019fb7ba-cb18-7a21-9581-be2727c87793.jsonl","cwd":"/Users/example/Projects/codex-fixture-collector","hook_event_name":"FabricatedEvent","model":"deepseek-v4-flash","permission_mode":"default","source":"startup"}
+{"session_id":"019fb7ba-cb18-7a21-9581-be2727c87793","turn_id":"019fb7bb-21b1-7dd2-8fb8-0ba0ca1740cd","transcript_path":"/Users/example/.codex/sessions/2026/07/31/rollout-2026-07-31T18-31-40-019fb7ba-cb18-7a21-9581-be2727c87793.jsonl","cwd":"/Users/example/Projects/codex-fixture-collector","hook_event_name":"PreToolUse","model":"deepseek-v4-flash","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"curl -s -o /dev/null -w '%{http_code}' https://httpbin.org/status/200"}}
+not-json-at-all

@@ -1,0 +1,32 @@
+{
+  "id": "slashvibe.example.openai-transcribe",
+  "kind": "speech-recognition",
+  "displayName": "OpenAI-compatible Transcription",
+  "version": "1.1.0",
+  "author": "SlashVibe Examples",
+  "description": "Any OpenAI-compatible /audio/transcriptions service (OpenAI, Groq, a local whisper.cpp server).",
+  "entry": "adapter.py",
+  "engine": {
+    "type": "python",
+    "version": "3.9"
+  },
+  "config": [
+    {
+      "key": "apiKey",
+      "title": "API Key",
+      "type": "secret"
+    },
+    {
+      "key": "model",
+      "title": "Model",
+      "type": "string",
+      "defaultValue": "whisper-1"
+    },
+    {
+      "key": "endpoint",
+      "title": "API base URL",
+      "type": "string",
+      "defaultValue": "https://api.openai.com/v1"
+    }
+  ]
+}

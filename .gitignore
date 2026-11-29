@@ -1,0 +1,67 @@
+.DS_Store
+.build/
+build/
+Vendor/SwiftWhisper/build/
+dist/
+# The dist inside a plugin source directory is the plugin's own build output and is checked in with the source.
+!plugins/*/dist/
+# The SDK's build output is likewise checked in with the source; the SDK's dev dependencies exist only on the local machine.
+sdk/**/node_modules/
+sdk/**/.build/
+sdk/templates/swift-pixel/pixels
+!sdk/node/dist/
+release/
+DerivedData/
+.codex-derived/
+*.xcodeproj/
+!SlashVibe.xcodeproj/
+!SlashVibe.xcodeproj/project.pbxproj
+!SlashVibe.xcodeproj/xcshareddata/
+!SlashVibe.xcodeproj/xcshareddata/xcschemes/
+!SlashVibe.xcodeproj/xcshareddata/xcschemes/*.xcscheme
+*.xcworkspace/
+!SlashVibe.xcworkspace/
+!SlashVibe.xcworkspace/contents.xcworkspacedata
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+.worktrees/
+.superpowers/
+.zcode/
+.obsidian/
+buildServer.json
+.scratch/
+/Scripts/hardware/esp32_manual_ota_images/*.bin
+
+# Python bytecode caches
+__pycache__/
+*.py[cod]
+
+# Local-only SwiftUI preview harnesses (never commit)
+Sources/**/PreviewScratch/
+XcodeSupport/**/PreviewScratch/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.env
+.env.*
+*.p12
+*.mobileprovision
+*.cer
+*.key
+*.pem
+*.db
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.dmg
+*.zip
+*.app
+Library/
+.zcodeignore
+
+!Scripts/build/
+!Scripts/build/**
+
+# Local secrets files; never checked in
+Config/*.local.env

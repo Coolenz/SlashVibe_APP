@@ -1,0 +1,36 @@
+{
+  "name": "slashvibe",
+  "version": "0.1.0",
+  "description": "Client library for SlashVibe plugins: speaks PluginLink v1 to the SlashVibe app.",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "default": "./dist/protocol.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "default": "./dist/types.js"
+    }
+  },
+  "engines": {
+    "node": ">=22.4"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test \"test/*.test.js\"",
+    "test:swift": "mkdir -p .build && swiftc -O ../swift/PluginLinkClient.swift ../swift/tests/ConformanceMain.swift -o .build/swift-driver && SLASHVIBE_TEST_DRIVER=\"$PWD/.build/swift-driver\" node --test \"test/library.test.js\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "ajv": "^8.17.1",
+    "typescript": "^5.9.3"
+  }
+}

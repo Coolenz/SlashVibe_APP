@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PluginLink v1 text-frame messages",
+  "description": "One WebSocket text frame carries exactly one JSON object that validates against this schema. Field names are case-sensitive. Unknown fields are rejected here so that misspelled fields fail in your own tests; the host itself ignores unknown fields. Binary frames (an op byte followed by a payload) are not JSON and are described in sdk/docs/protocol.md, section \"Binary frames\".",
+  "$ref": "#/definitions/message",
+  "definitions": {
+    "message": {
+      "oneOf": [
+        { "$ref": "#/definitions/hello" },
+        { "$ref": "#/definitions/helloAck" },
+        { "$ref": "#/definitions/error" },
+        { "$ref": "#/definitions/ready" },
+        { "$ref": "#/definitions/shutdown" },
+        { "$ref": "#/definitions/ping" },
+        { "$ref": "#/definitions/pong" },
+        { "$ref": "#/definitions/displayAvailable" },
+        { "$ref": "#/definitions/displayStart" },
+        { "$ref": "#/definitions/displayStartDenied" },
+        { "$ref": "#/definitions/displayStarted" },
+        { "$ref": "#/definitions/displayStop" },
+        { "$ref": "#/definitions/displayStopped" },
+        { "$ref": "#/definitions/displayFrameRejected" },
+        { "$ref": "#/definitions/joystickState" },
+        { "$ref": "#/definitions/keyState" },
+        { "$ref": "#/definitions/micSubscribe" },
+        { "$ref": "#/definitions/micUnsubscribe" },
+        { "$ref": "#/definitions/micSubscribed" },
+        { "$ref": "#/definitions/micSubscribeDenied" },
+        { "$ref": "#/definitions/micStopped" },
+        { "$ref": "#/definitions/pagePost" },
+        { "$ref": "#/definitions/pageMessage" },
+        { "$ref": "#/definitions/badge" },
+        { "$ref": "#/definitions/displayView" },
+        { "$ref": "#/definitions/languageChanged" }
+      ]
+    },
+    "opOnly": {
+      "type": "object",
+      "properties": {
+        "op": { "type": "string" }
+      },
+      "required": ["op"],
+      "additionalProperties": false
+    },
+    "hello": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "hello" },
+        "protocolVersion": { "type": "integer", "minimum": 1 },
+        "token": { "type": "string", "minLength": 1 }
+      },
+      "required": ["op", "protocolVersion", "token"],
+      "additionalProperties": false
+    },
+    "helloAck": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "helloAck" },
+        "protocolVersion": { "type": "integer", "minimum": 1 },
+        "capabilities": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["op", "protocolVersion"],
+      "additionalProperties": false
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "error" },
+        "code": { "enum": ["unauthorized", "unsupportedVersion", "invalidMessage"] },
+        "message": { "type": "string" }
+      },
+      "required": ["op", "code", "message"],
+      "additionalProperties": false
+    },
+    "ready": {
+      "allOf": [{ "$ref": "#/definitions/opOnly" }, { "properties": { "op": { "const": "ready" } } }]
+    },
+    "shutdown": {
+      "allOf": [{ "$ref": "#/definitions/opOnly" }, { "properties": { "op": { "const": "shutdown" } } }]
+    },
+    "ping": {
+      "allOf": [{ "$ref": "#/definitions/opOnly" }, { "properties": { "op": { "const": "ping" } } }]
+    },
+    "pong": {
+      "allOf": [{ "$ref": "#/definitions/opOnly" }, { "properties": { "op": { "const": "pong" } } }]
+    },
+    "displayAvailable": {
+      "allOf": [{ "$ref": "#/definitions/opOnly" }, { "properties": { "op": { "const": "displayAvailable" } } }]
+    },
+    "displayStart": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "displayStart" },
+        "fps": { "enum": [15, 30, 45, 60] }
+      },
+      "required": ["op"],
+      "additionalProperties": false
+    },
+    "displayStartDenied": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "displayStartDenied" },
+        "reason": { "enum": ["busy", "deviceUnavailable"] }
+      },
+      "required": ["op", "reason"],
+      "additionalProperties": false
+    },
+    "displayStarted": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "displayStarted" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "logicalWidth": { "type": "integer", "minimum": 1 },
+        "logicalHeight": { "type": "integer", "minimum": 1 },
+        "format": { "type": "string" },
+        "maxFrameBytes": { "type": "integer", "minimum": 1 },
+        "fps": { "enum": [15, 30, 45, 60] }
+      },
+      "required": ["op", "width", "height", "logicalWidth", "logicalHeight", "format", "maxFrameBytes", "fps"],
+      "additionalProperties": false
+    },
+    "displayStop": {
+      "allOf": [{ "$ref": "#/definitions/opOnly" }, { "properties": { "op": { "const": "displayStop" } } }]
+    },
+    "displayStopped": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "displayStopped" },
+        "reason": { "enum": ["pluginRequested", "deviceUnavailable", "hostStopping"] }
+      },
+      "required": ["op", "reason"],
+      "additionalProperties": false
+    },
+    "displayFrameRejected": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "displayFrameRejected" },
+        "reason": { "enum": ["tooLarge", "malformed", "progressive", "sizeMismatch", "invalidView"] }
+      },
+      "required": ["op", "reason"],
+      "additionalProperties": false
+    },
+    "joystickState": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "joystickState" },
+        "direction": { "enum": ["center", "left", "right", "up", "down"] },
+        "reset": { "const": true },
+        "sequence": { "type": "integer", "minimum": 0 },
+        "eventTimeMs": { "type": "integer", "minimum": 0 },
+        "generation": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["op", "sequence", "eventTimeMs", "generation"],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": ["direction"],
+          "properties": { "reset": false }
+        },
+        {
+          "required": ["reset"],
+          "properties": { "direction": false }
+        }
+      ]
+    },
+    "keyState": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "keyState" },
+        "key": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "pressed": { "type": "boolean" },
+        "sequence": { "type": "integer", "minimum": 0 },
+        "eventTimeMs": { "type": "integer", "minimum": 0 },
+        "generation": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["op", "key", "pressed", "sequence", "eventTimeMs", "generation"],
+      "additionalProperties": false
+    },
+    "micSubscribe": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "micSubscribe" },
+        "source": { "enum": ["deviceMic", "systemMic"] }
+      },
+      "required": ["op", "source"],
+      "additionalProperties": false
+    },
+    "micUnsubscribe": {
+      "allOf": [{ "$ref": "#/definitions/opOnly" }, { "properties": { "op": { "const": "micUnsubscribe" } } }]
+    },
+    "micSubscribed": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "micSubscribed" },
+        "sampleRate": { "type": "integer", "minimum": 1 },
+        "channels": { "type": "integer", "minimum": 1 },
+        "encoding": { "type": "string" },
+        "source": { "enum": ["deviceMic", "systemMic"] }
+      },
+      "required": ["op", "sampleRate", "channels", "encoding", "source"],
+      "additionalProperties": false
+    },
+    "micSubscribeDenied": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "micSubscribeDenied" },
+        "reason": { "enum": ["deviceUnavailable", "inputUnavailable", "permissionDenied"] }
+      },
+      "required": ["op", "reason"],
+      "additionalProperties": false
+    },
+    "micStopped": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "micStopped" },
+        "reason": { "enum": ["deviceUnavailable", "inputUnavailable", "interrupted"] }
+      },
+      "required": ["op", "reason"],
+      "additionalProperties": false
+    },
+    "pagePost": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "pagePost" },
+        "data": {}
+      },
+      "required": ["op", "data"],
+      "additionalProperties": false
+    },
+    "pageMessage": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "pageMessage" },
+        "data": {}
+      },
+      "required": ["op", "data"],
+      "additionalProperties": false
+    },
+    "badge": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "badge" },
+        "text": { "type": ["string", "null"] }
+      },
+      "required": ["op"],
+      "additionalProperties": false
+    },
+    "displayView": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "displayView" },
+        "tree": { "$ref": "view.schema.json" }
+      },
+      "required": ["op", "tree"],
+      "additionalProperties": false
+    },
+    "languageChanged": {
+      "type": "object",
+      "properties": {
+        "op": { "const": "languageChanged" },
+        "language": { "enum": ["en", "zh-Hans"] }
+      },
+      "required": ["op", "language"],
+      "additionalProperties": false
+    }
+  }
+}

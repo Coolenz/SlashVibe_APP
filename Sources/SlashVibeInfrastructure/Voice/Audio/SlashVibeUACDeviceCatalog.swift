@@ -1,0 +1,216 @@
+import CoreAudio
+import Foundation
+import SlashVibeDeviceProtocols
+import IOKit
+
+/// Adds SlashVibe USB identity to the shared CoreAudio inventory.
+public enum SlashVibeUACDeviceCatalog {
+    public static let slashVibeVendorID: UInt16 = 0x303A
+    public static let slashVibeScreenProductID: UInt16 = 0x40A2
+
+    public static func availableInputDevices() -> [SlashVibeUACAudioDeviceDescriptor] {
+        describing(AudioInputDeviceCatalog.availableInputDevices())
+    }
+
+    /// Device with an output stream. V6's microphone and speaker are the input stream and output stream of the same CoreAudio device,
+    /// so the output device's description has the same shape as the input device's.
+    public static func availableOutputDevices() -> [SlashVibeUACAudioDeviceDescriptor] {
+        describing(AudioInputDeviceCatalog.availableOutputDevices())
+    }
+
+    private static func describing(
+        _ devices: [AudioInputDeviceDescriptor]
+    ) -> [SlashVibeUACAudioDeviceDescriptor] {
+        let identities = attachedUSBDeviceIdentities()
+        return devices.compactMap { device in
+            guard let deviceID = AudioInputDeviceCatalog.deviceID(forUID: device.uid) else { return nil }
+            let described = SlashVibeUACAudioDeviceDescriptor(
+                uid: device.uid,
+                name: device.name,
+                manufacturer: manufacturer(for: deviceID),
+                transportType: transportType(for: deviceID),
+                modelUID: modelUID(for: deviceID)
+            )
+            return attachingUSBIdentity(to: described, identities: identities)
+        }
+    }
+
+    static func attachingUSBIdentity(
+        to device: SlashVibeUACAudioDeviceDescriptor,
+        identities: [USBDeviceIdentity]
+    ) -> SlashVibeUACAudioDeviceDescriptor {
+        guard let identity = matchingUSBIdentity(
+            audioName: device.name,
+            audioManufacturer: device.manufacturer,
+            identities: identities
+        ) else { return device }
+        return SlashVibeUACAudioDeviceDescriptor(
+            uid: device.uid,
+            name: device.name,
+            manufacturer: device.manufacturer,
+            transportType: device.transportType,
+            modelUID: device.modelUID,
+            vendorID: identity.vendorID,
+            productID: identity.productID,
+            productName: identity.productName
+        )
+    }
+
+    public static func slashVibeUACDevice(preferredUID: String? = nil) -> SlashVibeUACAudioDeviceDescriptor? {
+        matchingSlashVibeUAC(preferredUID: preferredUID, in: availableInputDevices())
+    }
+
+    /// SlashVibe device with an output stream: the plugin's speaker PCM plays out from it.
+    public static func slashVibeSpeakerDevice() -> SlashVibeUACAudioDeviceDescriptor? {
+        matchingSlashVibeUAC(in: availableOutputDevices())
+    }
+
+    /// A CoreAudio UID identifies the current OS instance, not the physical USB
+    /// product forever. Prefer it when present, then recover after re-enumeration
+    /// using the bounded USB + SlashVibe product identity predicate.
+    public static func matchingSlashVibeUAC(
+        preferredUID: String? = nil,
+        in devices: [SlashVibeUACAudioDeviceDescriptor]
+    ) -> SlashVibeUACAudioDeviceDescriptor? {
+        if let preferredUID,
+           let exactMatch = devices.first(where: { $0.uid == preferredUID && $0.isSlashVibeUAC }) {
+            return exactMatch
+        }
+        return devices.first(where: { $0.isSlashVibeUAC })
+    }
+
+    struct USBDeviceIdentity {
+        let vendorID: UInt16
+        let productID: UInt16
+        let productName: String?
+        let manufacturer: String?
+    }
+
+    private static func matchingUSBIdentity(
+        audioName: String,
+        audioManufacturer: String?,
+        identities: [USBDeviceIdentity]
+    ) -> USBDeviceIdentity? {
+        let audioIdentity = [audioName, audioManufacturer]
+            .compactMap { $0 }
+            .joined(separator: " ")
+            .lowercased()
+        guard audioIdentity.contains("slashvibe") else { return nil }
+
+        return identities.first {
+            guard $0.vendorID == slashVibeVendorID,
+                  $0.productID == slashVibeScreenProductID else { return false }
+            let usbIdentity = [$0.productName, $0.manufacturer]
+                .compactMap { $0 }
+                .joined(separator: " ")
+                .lowercased()
+            return usbIdentity.contains("slashvibe")
+        }
+    }
+
+    private static func attachedUSBDeviceIdentities() -> [USBDeviceIdentity] {
+        guard let matching = IOServiceMatching("IOUSBHostDevice") else { return [] }
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS
+        else { return [] }
+        defer { IOObjectRelease(iterator) }
+
+        var identities: [USBDeviceIdentity] = []
+        while true {
+            let service = IOIteratorNext(iterator)
+            guard service != 0 else { break }
+            defer { IOObjectRelease(service) }
+            guard let vendorID = registryNumber(service, key: "idVendor"),
+                  let productID = registryNumber(service, key: "idProduct") else { continue }
+            identities.append(USBDeviceIdentity(
+                vendorID: vendorID.uint16Value,
+                productID: productID.uint16Value,
+                productName: registryString(service, key: "USB Product Name"),
+                manufacturer: registryString(service, key: "USB Vendor Name")
+            ))
+        }
+        return identities
+    }
+
+    private static func registryNumber(_ service: io_registry_entry_t, key: String) -> NSNumber? {
+        IORegistryEntryCreateCFProperty(
+            service,
+            key as CFString,
+            kCFAllocatorDefault,
+            0
+        )?.takeRetainedValue() as? NSNumber
+    }
+
+    private static func registryString(_ service: io_registry_entry_t, key: String) -> String? {
+        IORegistryEntryCreateCFProperty(
+            service,
+            key as CFString,
+            kCFAllocatorDefault,
+            0
+        )?.takeRetainedValue() as? String
+    }
+
+    private static func manufacturer(for deviceID: AudioDeviceID) -> String? {
+        readStringProperty(
+            objectID: deviceID,
+            selector: kAudioObjectPropertyManufacturer,
+            scope: kAudioObjectPropertyScopeGlobal
+        )
+    }
+
+    private static func modelUID(for deviceID: AudioDeviceID) -> String? {
+        readStringProperty(
+            objectID: deviceID,
+            selector: kAudioDevicePropertyModelUID,
+            scope: kAudioObjectPropertyScopeGlobal
+        )
+    }
+
+    private static func transportType(for deviceID: AudioDeviceID) -> UInt32 {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyTransportType,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value: UInt32 = 0
+        var dataSize = UInt32(MemoryLayout<UInt32>.size)
+        let status = AudioObjectGetPropertyData(
+            deviceID,
+            &address,
+            0,
+            nil,
+            &dataSize,
+            &value
+        )
+        return status == noErr ? value : 0
+    }
+
+    private static func readStringProperty(
+        objectID: AudioObjectID,
+        selector: AudioObjectPropertySelector,
+        scope: AudioObjectPropertyScope
+    ) -> String? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: scope,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        var unmanagedValue: Unmanaged<CFString>?
+        var dataSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let status = AudioObjectGetPropertyData(
+            objectID,
+            &address,
+            0,
+            nil,
+            &dataSize,
+            &unmanagedValue
+        )
+
+        guard status == noErr, let cfString = unmanagedValue?.takeRetainedValue() else {
+            return nil
+        }
+
+        return cfString as String
+    }
+}

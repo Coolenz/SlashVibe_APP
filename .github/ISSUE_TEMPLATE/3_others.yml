@@ -1,0 +1,10 @@
+name: 📝 Others
+description: Anything that doesn't fit the other templates
+title: '[Others]: '
+body:
+  - type: textarea
+    id: content
+    attributes:
+      label: Tell us more
+    validations:
+      required: true

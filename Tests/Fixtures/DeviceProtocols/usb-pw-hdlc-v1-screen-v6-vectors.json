@@ -1,0 +1,51 @@
+[
+  {
+    "name": "host_display_asleep",
+    "address": 1,
+    "payload_hex": "3301000000",
+    "wire_hex": "7e030333010000007d5e122d747e",
+    "deliver": true
+  },
+  {
+    "name": "host_display_awake",
+    "address": 1,
+    "payload_hex": "3301010000",
+    "wire_hex": "7e030333010100004978ef757e",
+    "deliver": true
+  },
+  {
+    "name": "other_capture_started",
+    "address": 1,
+    "payload_hex": "292a00000000000000650000000000000007000000000000000300000002",
+    "wire_hex": "7e0303292a00000000000000650000000000000007000000000000000300000002657817a27e",
+    "deliver": true
+  },
+  {
+    "name": "other_capture_failed",
+    "address": 1,
+    "payload_hex": "292a00000000000000650000000000000007000000000000000300000000",
+    "wire_hex": "7e0303292a000000000000006500000000000000070000000000000003000000004919194c7e",
+    "deliver": true
+  },
+  {
+    "name": "other_capture_final_text",
+    "address": 1,
+    "payload_hex": "292a00000000000000650000000000000007000000000000000300000001e5a5bd",
+    "wire_hex": "7e0303292a00000000000000650000000000000007000000000000000300000001e5a5bd7a9c540e7e",
+    "deliver": true
+  },
+  {
+    "name": "recording_started",
+    "address": 1,
+    "payload_hex": "2a01012a000000",
+    "wire_hex": "7e03032a01012a00000015fc75037e",
+    "deliver": true
+  },
+  {
+    "name": "recording_stopped",
+    "address": 1,
+    "payload_hex": "2a01022a000000",
+    "wire_hex": "7e03032a01022a000000c586d5447e",
+    "deliver": true
+  }
+]

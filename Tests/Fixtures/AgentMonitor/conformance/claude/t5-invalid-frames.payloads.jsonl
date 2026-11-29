@@ -1,0 +1,5 @@
+{}
+{"session_id":"6e3c1524-781f-48f1-8196-7b40b6e4c289","transcript_path":"/Users/user/.claude/projects/-Users-user-claude-fixture-collector/6e3c1524-781f-48f1-8196-7b40b6e4c289.jsonl","cwd":"/Users/user/claude_fixture_collector","hook_event_name":"FabricatedEvent","source":"startup","model":"claude-opus-4-8[1m]"}
+{"session_id":"6e3c1524-781f-48f1-8196-7b40b6e4c289","transcript_path":"/Users/user/.claude/projects/-Users-user-claude-fixture-collector/6e3c1524-781f-48f1-8196-7b40b6e4c289.jsonl","cwd":"/Users/user/claude_fixture_collector","permission_mode":"default","hook_event_name":"UserPromptSubmit","prompt":"#"}
+{"session_id":"6e3c1524-781f-48f1-8196-7b40b6e4c289","transcript_path":"/Users/user/.claude/projects/-Users-user-claude-fixture-collector/6e3c1524-781f-48f1-8196-7b40b6e4c289.jsonl","cwd":"/Users/user/claude_fixture_collector","prompt_id":"ec39b3cd-af40-4f35-9d0f-c34a5b6959d7","permission_mode":"default","effort":{"level":"high"},"hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion","tool_input":{}}
+not-json-at-all

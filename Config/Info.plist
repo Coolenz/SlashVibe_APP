@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>zh-Hans</string>
+    </array>
+    <key>CFBundleExecutable</key>
+    <string>SlashVibeApp</string>
+    <key>CFBundleIdentifier</key>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>$(SLASHVIBE_APP_NAME)</string>
+    <key>CFBundleDisplayName</key>
+    <string>$(SLASHVIBE_APP_NAME)</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key>
+    <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSAccessibilityUsageDescription</key>
+    <string>SlashVibe needs Accessibility access to listen for the right Command key and paste transcribed text into the focused input box.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>SlashVibe runs the AppleScript you assign to a key on your SlashVibe, which may control other apps.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>SlashVibe records audio while you use push-to-talk, then transcribes and inserts text into your current app.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>SlashVibe captures the current window only when visual context is enabled, so transcription can include on-screen context.</string>
+    <!-- Backend origins are expanded from Config/*.xcconfig and
+         Config/Environments/*.xcconfig. Missing or invalid values fail fast. -->
+    <key>SlashVibeSpeechOrigin</key>
+    <string>$(SLASHVIBE_SPEECH_ORIGIN)</string>
+    <key>SlashVibeAuthOrigin</key>
+    <string>$(SLASHVIBE_AUTH_ORIGIN)</string>
+    <key>SlashVibeUserOrigin</key>
+    <string>$(SLASHVIBE_USER_ORIGIN)</string>
+    <key>SlashVibeUpdateChannel</key>
+    <string>$(SLASHVIBE_UPDATE_CHANNEL)</string>
+    <!-- YES = official build checks for app updates; NO = open-source build
+         (build_app.sh --oss), no update check and no update entry. -->
+    <key>SlashVibeSoftwareUpdate</key>
+    <string>$(SLASHVIBE_SOFTWARE_UPDATE)</string>
+    <!-- slashvibe://open: the "Open SlashVibe" button on the browser sign-in callback page, which brings the app back to the front
+         (BrowserSignInConfiguration.appLink). Only open is accepted; all other links are ignored. -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>slashvibe</string>
+            </array>
+        </dict>
+    </array>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+</dict>
+</plist>

@@ -1,0 +1,321 @@
+{
+  "opencode": "opencode v2.2.5",
+  "run": "20261106T094442Z",
+  "scenarios": {
+    "plain-turn": {
+      "status": "passed",
+      "summary": "一轮纯文本",
+      "items": [
+        2,
+        13
+      ],
+      "sessions": {
+        "main": "ses_e4fc0f75effe3hIj9riZQ6WbE8"
+      },
+      "events": 13,
+      "tuis": {}
+    },
+    "shell-approve": {
+      "status": "passed",
+      "summary": "shell 审批：批准一次",
+      "items": [
+        3
+      ],
+      "sessions": {
+        "main": "ses_e4fc0efc4ffeDWEkmOCB5ZQDIb"
+      },
+      "events": 24,
+      "tuis": {}
+    },
+    "shell-reject": {
+      "status": "passed",
+      "summary": "shell 审批：拒绝（不带说明）",
+      "items": [
+        3
+      ],
+      "sessions": {
+        "main": "ses_e4fc0e929ffez7xAqY5V2lLlfc"
+      },
+      "events": 17,
+      "tuis": {}
+    },
+    "shell-reject-message": {
+      "status": "passed",
+      "summary": "shell 审批：拒绝并附说明",
+      "items": [
+        3
+      ],
+      "sessions": {
+        "main": "ses_e4fc0e2fdffeICeskRYLquTm7H"
+      },
+      "events": 23,
+      "tuis": {}
+    },
+    "parallel-approve": {
+      "status": "passed",
+      "summary": "同一步两条 shell 审批，先批准后到的",
+      "items": [
+        4
+      ],
+      "sessions": {
+        "main": "ses_e4fc0dc66ffepsquWtlPjqxAYh"
+      },
+      "events": 30,
+      "tuis": {}
+    },
+    "parallel-reject": {
+      "status": "passed",
+      "summary": "同一步两条 shell 审批，只拒绝第一条",
+      "items": [
+        5
+      ],
+      "sessions": {
+        "main": "ses_e4fc0d5caffeem6YnLbyPyduED"
+      },
+      "events": 23,
+      "tuis": {}
+    },
+    "subagent": {
+      "status": "passed",
+      "summary": "子代理读取文件并总结",
+      "items": [
+        7
+      ],
+      "sessions": {
+        "main": "ses_e4fc0cf9bffeaoEl9PF7ThSGBS",
+        "child": "ses_e4fc0cf7affex7p4a0PvbaB11B"
+      },
+      "events": 42,
+      "tuis": {}
+    },
+    "question-answer": {
+      "status": "passed",
+      "summary": "question 工具：作答",
+      "items": [
+        8
+      ],
+      "sessions": {
+        "main": "ses_e4fc0c89bffeWaJTbLkw5hcGWp"
+      },
+      "events": 23,
+      "tuis": {}
+    },
+    "question-cancel": {
+      "status": "passed",
+      "summary": "question 工具：取消",
+      "items": [
+        8
+      ],
+      "sessions": {
+        "main": "ses_e4fc0c1fdffeNxAfaigh0r5xqt"
+      },
+      "events": 17,
+      "tuis": {}
+    },
+    "todo": {
+      "status": "passed",
+      "summary": "todowrite 工具（需配置 experimental.todo，沙箱已打开）",
+      "items": [],
+      "sessions": {
+        "main": "ses_e4fc0bbccffe4Gr3bWwZWOxf9P"
+      },
+      "events": 21,
+      "tuis": {}
+    },
+    "session-lifecycle": {
+      "status": "passed",
+      "summary": "改名、归档、取消归档、删除",
+      "items": [],
+      "sessions": {
+        "main": "ses_e4fc0b532fferVXXw7ddzTvpjC"
+      },
+      "events": 18,
+      "tuis": {}
+    },
+    "second-location": {
+      "status": "passed",
+      "summary": "第二个工作目录：插件实例按目录划分",
+      "items": [],
+      "sessions": {
+        "workspace-b": "ses_e4fc0aeceffexhECBFDFtsT9Yq"
+      },
+      "events": 14,
+      "tuis": {}
+    },
+    "interrupt-running-tool": {
+      "status": "passed",
+      "summary": "工具运行中中断",
+      "items": [
+        6
+      ],
+      "sessions": {
+        "main": "ses_e4fc0a7dcffetnrFOdC0a257K2"
+      },
+      "events": 18,
+      "tuis": {}
+    },
+    "interrupt-pending-approval": {
+      "status": "passed",
+      "summary": "审批挂起时中断",
+      "items": [
+        6
+      ],
+      "sessions": {
+        "main": "ses_e4fc097b6ffeQQ1tBNh3JHcERw"
+      },
+      "events": 16,
+      "tuis": {}
+    },
+    "interrupt-streaming": {
+      "status": "passed",
+      "summary": "流式回复中中断",
+      "items": [
+        6
+      ],
+      "sessions": {
+        "main": "ses_e4fc08f97ffeRHbEW71y6h7ygl"
+      },
+      "events": 14,
+      "tuis": {}
+    },
+    "steer-during-turn": {
+      "status": "passed",
+      "summary": "轮次进行中追加消息（默认 steer）",
+      "items": [
+        2
+      ],
+      "sessions": {
+        "main": "ses_e4fc082e4ffeeBOs0KcRk9j4Z8"
+      },
+      "events": 21,
+      "tuis": {}
+    },
+    "queue-during-turn": {
+      "status": "passed",
+      "summary": "轮次进行中追加消息（delivery=queue）",
+      "items": [
+        2
+      ],
+      "sessions": {
+        "main": "ses_e4fc06c67ffei2OwklJc7A0rcP"
+      },
+      "events": 21,
+      "tuis": {}
+    },
+    "run-text": {
+      "status": "passed",
+      "summary": "opencode run：纯文本",
+      "items": [
+        9
+      ],
+      "sessions": {
+        "main": "ses_e4fc055aaffeBqkp5IfARAPmDk"
+      },
+      "events": 14,
+      "tuis": {}
+    },
+    "run-shell": {
+      "status": "passed",
+      "summary": "opencode run：shell 审批由客户端自动拒绝",
+      "items": [
+        9
+      ],
+      "sessions": {
+        "main": "ses_e4fc04cf5ffenEXtRzFs59N9wO"
+      },
+      "events": 23,
+      "tuis": {}
+    },
+    "tui-route": {
+      "status": "passed",
+      "summary": "TUI：首页、切到本目录会话、切到另一目录会话、切到不存在的会话、退出",
+      "items": [
+        12
+      ],
+      "sessions": {
+        "a": "ses_e4fc0447affeiPC7zvzieL9J8R",
+        "b": "ses_e4fc04400ffeoyDhUsTMdmD8wx"
+      },
+      "events": 28,
+      "tuis": {
+        "route": "tui-route.tui-route.jsonl"
+      }
+    },
+    "tui-multi": {
+      "status": "passed",
+      "summary": "两个 TUI 在不同目录，交叉切换会话",
+      "items": [
+        12
+      ],
+      "sessions": {
+        "a": "ses_e4fc03255ffe8tQRFBhX4hRqNy",
+        "b": "ses_e4fc031e5ffebo2yqGtYu02XZo"
+      },
+      "events": 28,
+      "tuis": {
+        "one": "tui-multi.tui-one.jsonl",
+        "two": "tui-multi.tui-two.jsonl"
+      }
+    },
+    "plugin-reload-idle": {
+      "status": "passed",
+      "summary": "插件热重载（空闲）",
+      "items": [
+        11
+      ],
+      "sessions": {
+        "main": "ses_e4fc02b3cffeGFVic5xI8rbxyR"
+      },
+      "events": 25,
+      "tuis": {}
+    },
+    "plugin-reload-busy": {
+      "status": "passed",
+      "summary": "插件热重载（流式回复中）",
+      "items": [
+        11
+      ],
+      "sessions": {
+        "main": "ses_e4fc0239effedgOBJ2KtHdVC7U"
+      },
+      "events": 16,
+      "tuis": {}
+    },
+    "service-restart-idle": {
+      "status": "passed",
+      "summary": "服务 SIGTERM 重启（空闲）",
+      "items": [
+        10
+      ],
+      "sessions": {
+        "main": "ses_e4fc003acffe5zRJmVQZOW4Dly"
+      },
+      "events": 25,
+      "tuis": {}
+    },
+    "service-restart-busy": {
+      "status": "passed",
+      "summary": "服务 SIGTERM 重启（工具运行中）",
+      "items": [
+        10
+      ],
+      "sessions": {
+        "main": "ses_e4fbff25effeVAUkp5lBArSjaM"
+      },
+      "events": 26,
+      "tuis": {}
+    },
+    "service-kill-busy": {
+      "status": "passed",
+      "summary": "服务 SIGKILL（工具运行中）后重启",
+      "items": [
+        10
+      ],
+      "sessions": {
+        "main": "ses_e4fbfd5a6ffeGTWO2gZtZI6YqZ"
+      },
+      "events": 27,
+      "tuis": {}
+    }
+  }
+}

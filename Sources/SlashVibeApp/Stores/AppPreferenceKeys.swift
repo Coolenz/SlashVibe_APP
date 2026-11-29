@@ -1,0 +1,110 @@
+import Foundation
+
+/// App-layer UserDefaults key registry: the single source of every preference key literal.
+///
+/// Rules (guarded by the preference hygiene check in `Scripts/checks/check-layer-boundaries.sh`):
+/// - New App-layer preference keys must be declared here; business code only references the constants, and scattered string literals are forbidden.
+/// - Production code must not use the UserDefaults standard singleton directly; Composition injects it explicitly.
+///   The only exceptions are listed in the script's DEFAULTS_STANDARD_ALLOWLIST (AppLocale startup bootstrap read,
+///   the one-time popup flag of Infrastructure's AccessibilityPermissionManager).
+/// - Creating an independent defaults suite with suiteName is a test-only technique
+///   (see Tests/SlashVibeTests/Support/EphemeralDefaults.swift) and must not appear in Sources/.
+///
+/// Keys owned by SlashVibeInfrastructure itself (credentials `credentials.<service>.<account>`,
+/// `slashvibe.auth.username/displayName`, `permissions.accessibility.promptRequested`)
+/// stay in their original module due to layering constraints; the full list is in docs/modules/SlashVibeApp/preferences.md.
+enum AppPreferenceKeys {
+    /// UI language: en / zh-Hans. Compatible with the historical zh value.
+    /// `app.previewLocale` is an old key with no remaining code references.
+    enum Locale {
+        static let selection = "app.locale"
+    }
+
+    #if DEBUG
+    enum Debug {
+        static let uiHotReloadEnvironment = "debug.uiHotReload.environment"
+    }
+    #endif
+
+    enum Appearance {
+        static let selection = "app.appearance"
+    }
+
+    /// Days to keep transcription records; 0 or unset = keep forever.
+    enum Records {
+        static let retentionDays = "records.retentionDays"
+    }
+
+    /// Whether the default value for launch at login has been applied (applied only once; the switch's own state follows the system login items).
+    enum LaunchAtLogin {
+        static let defaultApplied = "app.launchAtLogin.defaultApplied"
+    }
+
+    /// Identity of the update reminder bubble that was dismissed (UpdateBadgeNotice.identity); the same identity no longer pops up automatically.
+    enum Update {
+        static let snoozedNoticeIdentity = "update.notice.snoozedIdentity"
+    }
+
+    /// Developer mode: controls whether the engineering-level section in the settings page is shown.
+    enum Developer {
+        static let mode = "developer.mode"
+    }
+
+    /// Look-back days for home stats; values are 7 / 14 / 30, any other value is treated as 7.
+    enum Dashboard {
+        static let reviewDays = "dashboard.reviewDays"
+    }
+
+    /// Microphone input selection: a device UID, or a built-in selection value of `AudioInputSettingsStore`.
+    enum AudioInput {
+        static let selectedDeviceUID = "audio.input.selectedDeviceUID"
+    }
+
+    /// Device speaker volume (slider position 0...1, default 0.25): when the host forwards plugin PCM, gain is converted with a square law.
+    enum DeviceSpeaker {
+        static let volume = "device.speaker.volume"
+    }
+
+    /// Device screen brightness (integer percentage 20...100): the value the host sends to the device; the coordinator reconciles delivery at startup
+    /// and when the device connects. Default 20, same as the protocol's `wireDefaults`.
+    enum DeviceScreen {
+        static let brightness = "device.screen.brightness"
+        static let defaultBrightness: UInt8 = 20
+    }
+
+    /// Speech settings snapshot (JSON encoding of SpeechSettingsSnapshot).
+    enum SpeechSettings {
+        static let configuration = "speech.settings.configuration"
+    }
+
+    /// Auto-add to dictionary (Settings > Speech): after pasting, see what the user changed and add misheard words to the dictionary. Treated as on when never set.
+    enum Dictionary {
+        static let autoLearnEnabled = "dictionary.autoLearn.enabled"
+    }
+
+    /// AgentIsland panel preferences.
+    enum AgentIsland {
+        /// Debug panel switch, Settings > Developer. Treated as off when never set.
+        static let enabled = "agentIsland.enabled"
+        static let peekSizeWidth = "agentIsland.peekSize.width"
+        static let peekSizeHeight = "agentIsland.peekSize.height"
+        static let showTasks = "agentIsland.showTasks"
+    }
+
+    enum DeviceWindow {
+        /// Simulated device switch, Settings > Developer. Treated as off when never set.
+        static let enabled = "deviceWindow.enabled"
+        /// The user has hidden the simulated device: it is not opened automatically on later launches. Treated as not hidden when never set.
+        static let hiddenByUser = "deviceWindow.hiddenByUser"
+        /// Simulated device microphone: the selected input device UID. No value when never selected; the device microphone is unavailable.
+        static let microphoneUID = "deviceWindow.microphoneUID"
+        /// Simulated device speaker: the selected output device UID. No value when never selected; the device speaker is silent.
+        static let speakerUID = "deviceWindow.speakerUID"
+    }
+
+    /// Device Session list (Settings > Agent connection).
+    enum AgentSessions {
+        /// `AgentSessionOrdering.rawValue`; when never set or unrecognized, the default "freshness first" is used.
+        static let ordering = "agentSessions.ordering"
+    }
+}

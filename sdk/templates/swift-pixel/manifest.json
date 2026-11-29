@@ -1,0 +1,13 @@
+{
+  "$schema": "../../../schemas/manifest.schema.json",
+  "id": "com.example.pixels",
+  "displayName": "Pixels",
+  "entry": "pixels",
+  "version": "0.1.0",
+  "author": "Your name",
+  "description": "A moving pattern drawn pixel by pixel on the device screen, with the keys as controls.",
+  "config": [
+    { "key": "pixels.color", "title": "Color", "type": "choice", "options": ["green", "blue", "orange"], "defaultValue": "green" },
+    { "key": "pixels.speed", "title": "Speed (0.25 to 8)", "type": "number", "defaultValue": 1 }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "provider": "codex",
+  "organized_at": "2026-08-25T05:30:01Z",
+  "raw_dir": "/Users/user/Projects/slashvibe/lab/agent-monitoring/fixtures/staging/raw",
+  "session_count": 8,
+  "sessions": [
+    {
+      "session_id": "01a03752-b610-75e0-b920-4a7b3eb52506",
+      "file": "session-01a03752-b610-75e0-b920-4a7b3eb52506.payloads.jsonl",
+      "event_count": 14,
+      "first_captured_at": "20260825T051008Z",
+      "last_captured_at": "20260825T051049Z"
+    },
+    {
+      "session_id": "01a03754-bf53-7220-9222-263610a3ec0c",
+      "file": "session-01a03754-bf53-7220-9222-263610a3ec0c.payloads.jsonl",
+      "event_count": 14,
+      "first_captured_at": "20260825T051143Z",
+      "last_captured_at": "20260825T051212Z"
+    },
+    {
+      "session_id": "01a03755-d450-7170-8ba9-b922f0ff0db7",
+      "file": "session-01a03755-d450-7170-8ba9-b922f0ff0db7.payloads.jsonl",
+      "event_count": 10,
+      "first_captured_at": "20260825T051253Z",
+      "last_captured_at": "20260825T051319Z"
+    },
+    {
+      "session_id": "019fb7b7-eb7b-70b3-beb8-a1b228ae0b03",
+      "file": "session-019fb7b7-eb7b-70b3-beb8-a1b228ae0b03.payloads.jsonl",
+      "event_count": 1,
+      "first_captured_at": "20260731T103113Z",
+      "last_captured_at": "20260731T103113Z"
+    },
+    {
+      "session_id": "019fb7ba-cb18-7a21-9581-be2727c87793",
+      "file": "session-019fb7ba-cb18-7a21-9581-be2727c87793.payloads.jsonl",
+      "event_count": 33,
+      "first_captured_at": "20260731T103143Z",
+      "last_captured_at": "20260731T103240Z"
+    },
+    {
+      "session_id": "019fb7bb-e813-7990-b40c-e0b9a3b43634",
+      "file": "session-019fb7bb-e813-7990-b40c-e0b9a3b43634.payloads.jsonl",
+      "event_count": 6,
+      "first_captured_at": "20260731T103257Z",
+      "last_captured_at": "20260731T103417Z"
+    },
+    {
+      "session_id": "019fb7bf-5b5b-7cb0-8169-3d1b6312b850",
+      "file": "session-019fb7bf-5b5b-7cb0-8169-3d1b6312b850.payloads.jsonl",
+      "event_count": 5,
+      "first_captured_at": "20260731T103705Z",
+      "last_captured_at": "20260731T103718Z"
+    },
+    {
+      "session_id": "019fb7c1-1d30-7980-a1b7-fbfb1011a605",
+      "file": "session-019fb7c1-1d30-7980-a1b7-fbfb1011a605.payloads.jsonl",
+      "event_count": 6,
+      "first_captured_at": "20260731T103854Z",
+      "last_captured_at": "20260731T103939Z"
+    }
+  ],
+  "redaction": "none (raw)"
+}

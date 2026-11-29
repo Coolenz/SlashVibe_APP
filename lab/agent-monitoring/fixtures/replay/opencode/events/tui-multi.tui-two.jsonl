@@ -1,0 +1,7 @@
+{"captured_at": "2026-11-06T09:45:34.406Z", "kind": "instance", "pid": 16120, "ppid": 15554, "argv": ["bun", "/$bunfs/root/opencode", "--server", "$SERVER"], "cwd": "$RUN/workspace-b", "tty": "/dev/ttys002", "env": {}, "api": {"router_current": "function", "router_navigate": "function", "session_root": "function"}}
+{"captured_at": "2026-11-06T09:45:34.406Z", "kind": "route", "route": {"type": "home"}, "root": null}
+{"captured_at": "2026-11-06T09:45:34.912Z", "kind": "command-applied", "select": "ses_e4fc03255ffe8tQRFBhX4hRqNy"}
+{"captured_at": "2026-11-06T09:45:34.913Z", "kind": "route", "route": {"type": "session", "sessionID": "ses_e4fc03255ffe8tQRFBhX4hRqNy"}, "root": "ses_e4fc03255ffe8tQRFBhX4hRqNy"}
+{"captured_at": "2026-11-06T09:45:35.414Z", "kind": "command-applied", "select": "ses_e4fc031e5ffebo2yqGtYu02XZo"}
+{"captured_at": "2026-11-06T09:45:35.415Z", "kind": "route", "route": {"type": "session", "sessionID": "ses_e4fc031e5ffebo2yqGtYu02XZo"}, "root": "ses_e4fc031e5ffebo2yqGtYu02XZo"}
+{"captured_at": "2026-11-06T09:45:35.601Z", "kind": "cleanup"}

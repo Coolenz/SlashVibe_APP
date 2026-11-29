@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Component tree sent in displayView.tree",
+  "description": "A component tree is one root node. Every node is an object with a `type` discriminator. The host silently defaults unknown values of `axis`, `style` and `tone` and clamps `spacing` and `progress.value`; it rejects the whole tree (displayFrameRejected with reason invalidView) for an unknown `type`, more than 200 nodes, more than 50 list or hint items, any string longer than 500 characters, or an image path outside the plugin directory. The node-count limit cannot be expressed here; keep trees under 200 nodes yourself.",
+  "$ref": "#/definitions/node",
+  "definitions": {
+    "text": { "type": "string", "maxLength": 500 },
+    "tone": { "enum": ["normal", "accent", "warning", "error"] },
+    "node": {
+      "oneOf": [
+        { "$ref": "#/definitions/stack" },
+        { "$ref": "#/definitions/textNode" },
+        { "$ref": "#/definitions/list" },
+        { "$ref": "#/definitions/stat" },
+        { "$ref": "#/definitions/progress" },
+        { "$ref": "#/definitions/timer" },
+        { "$ref": "#/definitions/icon" },
+        { "$ref": "#/definitions/image" },
+        { "$ref": "#/definitions/hints" }
+      ]
+    },
+    "stack": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "stack" },
+        "axis": { "enum": ["vertical", "horizontal"] },
+        "spacing": { "type": "number", "minimum": 0, "maximum": 200 },
+        "children": { "type": "array", "items": { "$ref": "#/definitions/node" } }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "textNode": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "text" },
+        "text": { "$ref": "#/definitions/text" },
+        "style": { "enum": ["title", "body", "caption"] },
+        "tone": { "$ref": "#/definitions/tone" }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "list": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "list" },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": { "$ref": "#/definitions/text" },
+              "caption": { "$ref": "#/definitions/text" },
+              "tone": { "$ref": "#/definitions/tone" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "selected": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "stat": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "stat" },
+        "value": { "type": ["string", "number"], "maxLength": 500 },
+        "label": { "$ref": "#/definitions/text" }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "progress": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "progress" },
+        "value": { "type": "number", "minimum": 0, "maximum": 1 },
+        "style": { "const": "ring" }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "timer": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "timer" },
+        "until": { "$ref": "#/definitions/text" },
+        "since": { "$ref": "#/definitions/text" },
+        "style": { "const": "large" }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "icon": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "icon" },
+        "name": { "$ref": "#/definitions/text" }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "image" },
+        "path": { "$ref": "#/definitions/pluginRelativePath" }
+      },
+      "required": ["type", "path"],
+      "additionalProperties": false
+    },
+    "hints": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "hints" },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": { "$ref": "#/definitions/text" },
+              "label": { "$ref": "#/definitions/text" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "pluginRelativePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^~/]",
+      "not": { "pattern": "(^|/)\\.\\.(/|$)" }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "slashvibe.example.whisper-cpp",
+  "kind": "speech-recognition",
+  "displayName": "whisper.cpp (offline)",
+  "version": "1.1.0",
+  "author": "SlashVibe Examples",
+  "description": "Local whisper-cli, fully offline. Build whisper.cpp and download a ggml model first.",
+  "entry": "adapter.py",
+  "engine": {
+    "type": "python",
+    "version": "3.9"
+  },
+  "config": [
+    {
+      "key": "model",
+      "title": "ggml model path",
+      "type": "string",
+      "defaultValue": "~/whisper.cpp/models/ggml-large-v3-turbo.bin"
+    },
+    {
+      "key": "whisperCli",
+      "title": "whisper-cli path",
+      "type": "string",
+      "defaultValue": "~/whisper.cpp/build/bin/whisper-cli"
+    }
+  ]
+}

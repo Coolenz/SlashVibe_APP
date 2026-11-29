@@ -1,0 +1,16 @@
+#include "Environments/dev.xcconfig"
+
+// Human-readable app identity; preserve the TCC and data bundle identifier.
+SLASHVIBE_APP_NAME = SlashVibe
+
+// SwiftUI body injection; deliberately absent from Release.
+OTHER_LDFLAGS = $(inherited) -Xlinker -interposable_list -Xlinker "$(SRCROOT)/Config/DebugUIHotReload.symbols"
+EMIT_FRONTEND_COMMAND_LINES = YES
+COMPILATION_CACHE_ENABLE_CACHING = NO
+// Xcode's split debug dylib can leave interposed Swift outlined helpers unresolved.
+ENABLE_DEBUG_DYLIB = NO
+DEAD_CODE_STRIPPING = NO
+
+// Whether to wire up the software update check (Info.plist SlashVibeSoftwareUpdate).
+// Official builds use YES; open-source builds are overridden to NO by build_app.sh --oss, so they do not fetch the update manifest or show an update entry.
+SLASHVIBE_SOFTWARE_UPDATE = YES

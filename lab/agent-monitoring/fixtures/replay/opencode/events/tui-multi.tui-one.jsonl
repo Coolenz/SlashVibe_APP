@@ -1,0 +1,7 @@
+{"captured_at": "2026-11-06T09:45:34.206Z", "kind": "instance", "pid": 16118, "ppid": 15554, "argv": ["bun", "/$bunfs/root/opencode", "--server", "$SERVER"], "cwd": "$REPO/lab/agent-monitoring/tools/collector-cwd/opencode", "tty": "/dev/ttys001", "env": {}, "api": {"router_current": "function", "router_navigate": "function", "session_root": "function"}}
+{"captured_at": "2026-11-06T09:45:34.206Z", "kind": "route", "route": {"type": "home"}, "root": null}
+{"captured_at": "2026-11-06T09:45:34.718Z", "kind": "command-applied", "select": "ses_e4fc031e5ffebo2yqGtYu02XZo"}
+{"captured_at": "2026-11-06T09:45:34.718Z", "kind": "route", "route": {"type": "session", "sessionID": "ses_e4fc031e5ffebo2yqGtYu02XZo"}, "root": "ses_e4fc031e5ffebo2yqGtYu02XZo"}
+{"captured_at": "2026-11-06T09:45:35.213Z", "kind": "command-applied", "select": "ses_e4fc03255ffe8tQRFBhX4hRqNy"}
+{"captured_at": "2026-11-06T09:45:35.214Z", "kind": "route", "route": {"type": "session", "sessionID": "ses_e4fc03255ffe8tQRFBhX4hRqNy"}, "root": "ses_e4fc03255ffe8tQRFBhX4hRqNy"}
+{"captured_at": "2026-11-06T09:45:35.493Z", "kind": "cleanup"}

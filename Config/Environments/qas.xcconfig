@@ -1,0 +1,6 @@
+// TODO(prod): before the production launch, add prod.xcconfig pointing at the production domain and make the prod level of build_app.sh select it;
+// currently both the official and the open-source builds connect to the test environment (risk list: docs/modules/Auth/browser-sign-in.md).
+SLASHVIBE_SPEECH_ORIGIN = https:/$()/api.qas.slashvibe.ai
+SLASHVIBE_AUTH_ORIGIN = $(SLASHVIBE_SPEECH_ORIGIN)
+SLASHVIBE_USER_ORIGIN = $(SLASHVIBE_SPEECH_ORIGIN)
+SLASHVIBE_UPDATE_CHANNEL = qas

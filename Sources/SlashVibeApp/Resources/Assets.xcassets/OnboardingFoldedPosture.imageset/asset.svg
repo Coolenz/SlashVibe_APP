@@ -1,0 +1,19 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="336" height="230" viewBox="0 0 336 230" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Joystick folded out &#194;&#183; posture diagram">
+<path id="Vector" d="M220 105H14C8.47715 105 4 109.477 4 115V207C4 212.523 8.47715 217 14 217H220C225.523 217 230 212.523 230 207V115C230 109.477 225.523 105 220 105Z" fill="#929292" stroke="#505050" stroke-width="3"/>
+<g id="Vector_2">
+<path d="M79 105V217ZM154 105V217Z" fill="black"/>
+<path d="M79 105V217M154 105V217" stroke="#535353" stroke-width="2"/>
+</g>
+<path id="Vector_3" d="M35 150H47M41 144V156M108 161L101 154L108 147M101 154H119M183 147V161M189 142V166M195 146V162" stroke="#EEEEEE" stroke-width="2"/>
+<path id="Vector_4" d="M320 12H242C235.373 12 230 17.3726 230 24V205C230 211.627 235.373 217 242 217H320C326.627 217 332 211.627 332 205V24C332 17.3726 326.627 12 320 12Z" fill="#8E8E8E" stroke="#505050" stroke-width="3"/>
+<path id="Vector_5" d="M281 103C302.539 103 320 85.5391 320 64C320 42.4609 302.539 25 281 25C259.461 25 242 42.4609 242 64C242 85.5391 259.461 103 281 103Z" fill="#535353"/>
+<path id="Vector_6" d="M281 91C295.912 91 308 78.9117 308 64C308 49.0883 295.912 37 281 37C266.088 37 254 49.0883 254 64C254 78.9117 266.088 91 281 91Z" fill="#A7A7A7" stroke="#707070" stroke-width="3"/>
+<g id="Vector_7">
+<path d="M230 113H331Z" fill="black"/>
+<path d="M230 113H331" stroke="#484848" stroke-width="2"/>
+</g>
+<path id="Vector_8" d="M219 96C209 67.3333 215.333 45.3333 238 30" stroke="#00FF00" stroke-width="2"/>
+<path id="Vector_9" d="M228 30H238V41" stroke="#00FF00" stroke-width="2"/>
+</g>
+</svg>
