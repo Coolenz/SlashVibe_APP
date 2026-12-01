@@ -36,10 +36,10 @@ SIGNING_IDENTITY=- ./Scripts/build/build_app.sh --local-signing
 Run the tests:
 
 ```sh
-SLASHVIBE_TEST_CODESIGN_IDENTITY=- ./Scripts/testing/run_tests.sh
+./Scripts/testing/run_tests.sh
 ```
 
-`SLASHVIBE_TEST_CODESIGN_IDENTITY=-` ad-hoc signs the app-hosted tests, so they build without a development team; leave it out if your own team is set in the project.
+The app-hosted tests build without a development team: a project that names none is signed ad-hoc for the test run. A project that names a team keeps its own signing settings.
 
 macOS ties microphone and accessibility permissions to the app's signature. If you change how the app is signed, macOS will ask for those permissions again. Always launch the built `.app` bundle, not the bare executable.
 

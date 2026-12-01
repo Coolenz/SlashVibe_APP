@@ -156,13 +156,16 @@ else
     DERIVED_DATA_PATH=""
     DERIVED_DATA_ARGS=()
 fi
-typeset -a CODESIGN_OVERRIDE_ARGS
-CODESIGN_OVERRIDE_ARGS=()
+# Test builds have no team to sign with on a clean checkout; signing.zsh decides and names the choice,
+# the same way run_tests.sh does (ad-hoc when the project names no team).
+source "$ROOT_DIR/Scripts/lib/signing.zsh"
+set_test_signing_overrides "$PROJECT_PATH"
 typeset -a PHASE_LABELS
 typeset -A PHASE_BUNDLES PHASE_LOGS PHASE_EXITS PHASE_HOST_READY PHASE_ELAPSED
 TEST_RUN_LABEL="single-${ACTION}"
 source "$ROOT_DIR/Scripts/lib/test-run-common.zsh"
 
+print -r -- "test signing: $TEST_SIGNING_DESCRIPTION"
 print -r -- "test run: scheme=$SCHEME_NAME config=$XCODE_CONFIGURATION action=$ACTION test=${TEST_ID:-all} cache=$([[ -n "$DERIVED_DATA_PATH" ]] && print -r -- isolated || print -r -- shared)  live log: $BUILD_LOG"
 
 record_metric "$ACTION" "started" "$(date +%s)"

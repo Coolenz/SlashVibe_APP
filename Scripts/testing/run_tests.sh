@@ -56,9 +56,9 @@ usage() {
     print -r -- "after each phase (unit tests should stay fast). Tune with"
     print -r -- "SLASHVIBE_TEST_SLOW_TEST_SECONDS (0=off)."
     print -r -- ""
-    print -r -- "Machines without team signing certificates (CI runners) set"
-    print -r -- "SLASHVIBE_TEST_CODESIGN_IDENTITY='-' to ad-hoc sign the app"
-    print -r -- "target so hosted tests can build. Empty = project signing settings."
+    print -r -- "Signing: a project that names no development team is signed ad-hoc for the test"
+    print -r -- "run, so the app-hosted tests build; a project that names a team keeps its own settings."
+    print -r -- "The choice is printed at startup."
 }
 
 SCOPE="software"
@@ -173,15 +173,12 @@ HOSTED_TEST_TARGET="SlashVibeTests"
 LOGIC_SCHEME="SlashVibeLogicTests"
 LOGIC_TEST_TARGET="SlashVibeLogicTests"
 
-# Ad-hoc override for machines without team certificates (CI), via the shared
-# signing helper (Manual + concrete/ad-hoc identity + empty DEVELOPMENT_TEAM).
-typeset -ga CODESIGN_OVERRIDE_ARGS
-if [[ -n "${SLASHVIBE_TEST_CODESIGN_IDENTITY:-}" ]]; then
-    source "$ROOT_DIR/Scripts/lib/signing.zsh"
-    set_codesign_overrides "$SLASHVIBE_TEST_CODESIGN_IDENTITY" || {
-        print -u2 -r -- "error: signing identity not found: $SLASHVIBE_TEST_CODESIGN_IDENTITY"
-        exit 1
-    }
+# Test builds have no team to sign with on a clean checkout; signing.zsh decides and names the choice
+# (ad-hoc when the project names no team, the project's own settings otherwise).
+source "$ROOT_DIR/Scripts/lib/signing.zsh"
+set_test_signing_overrides "$PROJECT_PATH"
+if [[ -z "${SLASHVIBE_TEST_CHILD:-}" ]]; then
+    print -r -- "test signing: $TEST_SIGNING_DESCRIPTION"
 fi
 
 cd "$ROOT_DIR"

@@ -23,7 +23,7 @@ When a change involves a trade-off, these decide it.
 - Build and run: open `SlashVibe.xcworkspace`, scheme `SlashVibe`.
 - Tests: `./Scripts/testing/run_tests.sh [software|device|all]`. It runs the pre-checks first. The default `software` scope skips every Device suite; run `device` or `all` before landing changes under `SlashVibeDevice*` or a `Tests/*/Device/` folder.
 - One feature area: `./Scripts/testing/run_tests.sh --filter <Substring>`. One test: `./Scripts/testing/run_single_test.sh <TestIdentifier>`.
-- On a machine without a development team, set `SLASHVIBE_TEST_CODESIGN_IDENTITY=-` so the app-hosted tests build.
+- The test runners sign the test run themselves: a project that names no development team is signed ad-hoc so the app-hosted tests build, and the choice is printed at startup.
 - Do not call `xcodebuild test -only-testing:` directly: the default parallel workers can run the same test twice and fail spuriously.
 - Build, sign, package and release: [Scripts/README.md](Scripts/README.md).
 - Plugin SDK: `cd sdk/node && npm test`; start from [sdk/AGENTS.md](sdk/AGENTS.md).

@@ -69,4 +69,27 @@ if /usr/libexec/PlistBuddy -c 'Print :com.apple.security.cs.disable-library-vali
     echo "ERROR: production entitlements must retain library validation" >&2
     exit 1
 fi
+
+# A test run signs itself: a project that names no development team (a clean checkout) is signed ad-hoc, so the app that
+# hosts tests builds; a project that names a team keeps its own signing settings.
+project_without_team="$(mktemp)"
+project_with_team="$(mktemp)"
+trap 'rm -f "$project_without_team" "$project_with_team"' EXIT
+printf '\t\t\tDEVELOPMENT_TEAM = "";\n' > "$project_without_team"
+# The two ways Xcode writes a named team: bare, and quoted.
+printf '\t\t\tDEVELOPMENT_TEAM = ABCDE12345;\n\t\t\tDEVELOPMENT_TEAM = "ABCDE12345";\n' > "$project_with_team"
+set_test_signing_overrides "$project_without_team"
+assert_arg CODE_SIGN_STYLE=Manual
+assert_arg CODE_SIGN_IDENTITY=-
+assert_arg DEVELOPMENT_TEAM=
+[[ "$TEST_SIGNING_DESCRIPTION" == ad-hoc* ]]
+set_test_signing_overrides "$project_with_team"
+(( ${#CODESIGN_OVERRIDE_ARGS} == 0 ))
+[[ "$TEST_SIGNING_DESCRIPTION" == "the project's own settings"* ]]
+# No runner takes a signing setting any more: the test run decides for itself.
+if grep -q SLASHVIBE_TEST_CODESIGN_IDENTITY "$ROOT_DIR/Scripts/testing/run_tests.sh" "$ROOT_DIR/Scripts/testing/run_single_test.sh"; then
+    echo "ERROR: a test runner still reads SLASHVIBE_TEST_CODESIGN_IDENTITY" >&2
+    exit 1
+fi
+
 echo "PASS: local signing is explicit; distribution signing stays protected"

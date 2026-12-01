@@ -38,7 +38,7 @@ For anything larger than a small fix, open an issue first so we can agree on the
 
 Features without tests are considered non-existent. Add or update tests for the behavior you change, and make sure the existing tests pass. All tests can be run locally:
 
-- **App** — `SLASHVIBE_TEST_CODESIGN_IDENTITY=- ./Scripts/testing/run_tests.sh` (ad-hoc signing for the app-hosted tests; leave the variable out if your own development team is set in the project)
+- **App** — `./Scripts/testing/run_tests.sh` (the app-hosted tests build without a development team: a project that names none is signed ad-hoc for the test run)
 - **Firmware** — see the SlashVibe_Screen repository.
 
 Say in your pull request whether you tested on a real SlashVibe device, and on which firmware version.

@@ -51,6 +51,22 @@ set_codesign_overrides() {
     )
 }
 
+# set_test_signing_overrides <path to project.pbxproj>
+# A clean checkout names no development team: team-specific settings are kept out of the repository, so every DEVELOPMENT_TEAM in
+# the project is empty and xcodebuild cannot sign the app that hosts tests ("Signing for "SlashVibe" requires a development team").
+# Such a project is signed ad-hoc, which is enough to build and launch the app for a test run; hardened runtime is off for it.
+# A project that names a team keeps its own signing settings. The choice is named in TEST_SIGNING_DESCRIPTION.
+set_test_signing_overrides() {
+    CODESIGN_OVERRIDE_ARGS=()
+    # Xcode writes a named team without quotes (ABCDE12345;) and an empty one as "".
+    if grep -qE '^[[:space:]]*DEVELOPMENT_TEAM = ("[^"]+"|[A-Za-z0-9]+);' "$1"; then
+        TEST_SIGNING_DESCRIPTION="the project's own settings (it names a development team)"
+        return 0
+    fi
+    set_codesign_overrides '-'
+    TEST_SIGNING_DESCRIPTION="ad-hoc (the project names no development team)"
+}
+
 # App-only policy: a self-signed certificate has no Apple TeamIdentifier, so
 # hardened library validation cannot load its embedded frameworks. Opt into
 # local testing explicitly; never silently weaken the distribution profile.

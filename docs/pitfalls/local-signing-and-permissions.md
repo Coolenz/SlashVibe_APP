@@ -45,7 +45,7 @@ tccutil reset Accessibility com.slashvibe.desktop
 tccutil reset ListenEvent com.slashvibe.desktop
 ```
 
-- On machines without a development team, run hosted tests with `SLASHVIBE_TEST_CODESIGN_IDENTITY=-`; for local self-signed smoke builds pass `--local-signing` explicitly (kept disabled for distribution and notarization). Switching back to Apple team signing requires one re-authorization.
+- On machines without a development team, the test runners sign the hosted-test app ad-hoc themselves (the choice is printed at startup); for local self-signed smoke builds pass `--local-signing` explicitly (kept disabled for distribution and notarization). Switching back to Apple team signing requires one re-authorization.
 - Certificate setup, build flags, and notarization steps live in [Scripts/README.md](../../Scripts/README.md); the full permissions inventory lives in [permissions.md](../modules/App/permissions.md).
 
 ## Related
