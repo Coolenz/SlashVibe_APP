@@ -2,6 +2,8 @@
 
 Welcome! SlashVibe is built in the open, and contributors of every level are welcome. This guide covers the SlashVibe App. The screen firmware has its own repository and guide: [SlashVibe_Screen](https://github.com/SlashVibeTeam/SlashVibe_Screen).
 
+If you work with a coding agent, start it on [AGENTS.md](AGENTS.md).
+
 ## How to Contribute
 
 - **Contribute code** — add features or improve existing code. Follow the conventions of the code around your change and make sure all tests pass.
@@ -61,13 +63,20 @@ You can generate a signed commit using:
 git commit --signoff -m "Your commit message"
 ```
 
+### Commit Messages
+
+- Start the subject with a Conventional Commits type and an optional scope: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` — for example `fix(agent-monitor): restore terminal jump`.
+- One commit does one thing, and its subject says what that is.
+- Sign off every commit, as described above.
+
 ### Getting Code Reviewed/Merged
 
 1. Fork the repository and create a branch from `main`.
 2. Keep each pull request focused on one change.
-3. Fill in the pull request template: what changed, why, and how you verified it. Include screenshots or a short recording for UI changes.
+3. Use a Conventional Commits title for the pull request — it becomes the squash commit subject on `main`.
+4. Fill in the pull request template: what changed, why, and how you verified it. Include screenshots or a short recording for UI changes.
 
-A maintainer reviews every pull request and decides whether it is merged. Please run the tests locally before you open it. Maintainers aim to review within a reasonable time; if yours is stuck, leave a comment on the pull request or the related issue.
+A maintainer reviews every pull request and decides whether it is merged. Maintainers squash-merge so `main` keeps a linear history, and preserve your `Signed-off-by` trailer in the squash commit. Please run the tests locally before you open it. Maintainers aim to review within a reasonable time; if yours is stuck, leave a comment on the pull request or the related issue.
 
 ### Other Suggestions
 
