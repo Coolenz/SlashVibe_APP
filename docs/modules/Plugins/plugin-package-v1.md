@@ -32,13 +32,13 @@ Import can also directly select a plugin folder (containing `manifest.json`): th
 "kind": "speech-recognition"
 ```
 
-| Value | Meaning |
-|----|------|
-| Absent or `"device"` | Device plugin: a resident process that talks over PluginLink and may declare `page` |
-| `"speech-recognition"` | Speech recognition plugin: the entry is the adapter of the [adapter protocol v1](../VoiceInput/speech-adapter-protocol-v1.md); not resident, not over PluginLink, launched once per dictation by the recognition chain ([custom-speech](../VoiceInput/custom-speech.md)) |
+| `kind` | Process | Device screen | In-App page |
+|----|------|----|----|
+| Absent or `"device"` | Long-running: launched with the host, talks over PluginLink | Can take it over; an enabled device plugin is a candidate of the KEY4 display-source cycle | May declare `page` |
+| `"speech-recognition"` | One-shot: the entry is the adapter of the [adapter protocol v1](../VoiceInput/speech-adapter-protocol-v1.md), launched once per dictation by the recognition chain ([custom-speech](../VoiceInput/custom-speech.md)), not over PluginLink | No | Cannot declare `page` |
 
+- What the host may do with a plugin is fixed by its kind along the three columns above, and the host reads that binding instead of comparing kinds: the KEY4 display-source cycle, the screen preview, the restart entry and the in-App page follow it. The manifest cannot override it, and a new kind is a new row.
 - When `kind` is present it must be a recognized non-empty string; an unrecognized value is an error on import, and a manually dropped directory goes into the scan failure list and is **never launched as a device plugin**.
-- A speech recognition plugin cannot declare `page`.
 - The three switches of Screen context, OCR, and hot words are managed by the host for each speech recognition plugin and need not be declared in the manifest ([custom-speech](../VoiceInput/custom-speech.md)).
 - The three reserved config items of a speech recognition plugin have fixed types: `apiKey` must be `secret` (injected via `SLASHVIBE_API_KEY`), `model` is `string` or `choice` (goes into `start.model`), and `endpoint` is `string` (goes into `start.endpoint`); a type mismatch is an error on import. Other config items are read by the plugin itself via `SLASHVIBE_PLUGIN_CONFIG`. `apiKey` is trimmed of leading and trailing whitespace before saving, and invisible or non-ASCII characters are rejected.
 

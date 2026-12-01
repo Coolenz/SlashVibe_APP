@@ -8,6 +8,16 @@ public enum PluginKind: String, Sendable, Equatable {
     /// The entry is a speech recognition adapter (docs/modules/VoiceInput/speech-adapter-protocol-v1.md):
     /// no resident process, launched once per dictation by the recognition pipeline.
     case speechRecognition = "speech-recognition"
+
+    /// The attributes of this kind, bound here and nowhere else; host mechanisms read them instead of comparing kinds (`PluginKindAttributes`).
+    public var attributes: PluginKindAttributes {
+        switch self {
+        case .device:
+            PluginKindAttributes(lifecycle: .longRunning, showsOnDeviceScreen: true, allowsPage: true)
+        case .speechRecognition:
+            PluginKindAttributes(lifecycle: .oneShot, showsOnDeviceScreen: false, allowsPage: false)
+        }
+    }
 }
 
 /// Reserved config items of a speech recognition plugin: whichever is declared, the host hands it to the adapter per protocol v1

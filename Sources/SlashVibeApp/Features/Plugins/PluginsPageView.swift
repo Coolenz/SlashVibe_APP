@@ -464,8 +464,8 @@ struct PluginsPageView: View {
         return VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
             detailHeader(plugin, status: status)
             PluginDetailBody {
-                // A speech recognition plugin does not go on screen and has no device screen preview.
-                if status?.isSpeechRecognition != true {
+                // A plugin whose kind does not take over the device screen has no device screen preview.
+                if status?.manifest.kind.attributes.showsOnDeviceScreen != false {
                     devicePreview(plugin)
                 }
             } content: {
@@ -571,10 +571,10 @@ struct PluginsPageView: View {
                 .background(Theme.Colors.error.opacity(0.12),
                             in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
             }
-            // Uptime and crash restarts are facts of a resident process, which a speech recognition plugin does not have.
-            if status?.isSpeechRecognition != true {
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                PluginStatTiles(tiles: [
+            // Uptime and crash restarts are facts of a long-running process.
+            if status?.manifest.kind.attributes.lifecycle != .oneShot {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    PluginStatTiles(tiles: [
                     PluginStatTile(title: AppCopy.pluginsColumnCPU, value: cpuText(id),
                                    help: model.resourceUsage[id]?.cpuPercent == nil ? AppCopy.pluginsMetricNotMeasured : nil),
                     PluginStatTile(title: AppCopy.pluginsColumnMemory, value: memoryText(id),
@@ -636,15 +636,14 @@ struct PluginsPageView: View {
         let enabled = isEnabled(plugin.pluginID)
         // The page entry follows the same rule as the sidebar: a disabled plugin does not offer opening its page.
         let hasPage = enabled && status?.pageURL != nil
-        let canRestart = enabled && status?.isSpeechRecognition != true
+        let canRestart = enabled && status?.manifest.kind.attributes.lifecycle != .oneShot
         return Group {
             if hasPage || canRestart {
                 HStack(spacing: Theme.Spacing.sm) {
                     if hasPage {
                         SVOverlayButton(title: AppCopy.pluginsOpenPage) { onOpenPage(plugin.pluginID) }
                     }
-                    // Every enabled plugin can be restarted: when start failed it is an explicit retry of the persistent failure.
-                    // A speech recognition plugin has no resident process, so there is nothing to restart.
+                    // Every enabled long-running plugin can be restarted: when start failed it is an explicit retry of the persistent failure.
                     if canRestart {
                         SVOverlayButton(title: CreatorCopy.pluginsRestart) {
                             Task { await model.restart(pluginID: plugin.pluginID) }

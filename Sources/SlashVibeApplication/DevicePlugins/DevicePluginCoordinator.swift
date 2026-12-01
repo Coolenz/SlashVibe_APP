@@ -274,8 +274,8 @@ public actor DevicePluginCoordinator {
     public func enablePlugin(pluginID: String) async throws(DevicePluginEnablementStoreError) {
         guard !stopped, !removalInFlight.contains(pluginID),
               let plugin = await assets.plugin(pluginID) else { return }
-        // The recognition plugin has no resident process: enabling only makes it appear in the recognition service dropdown.
-        if plugin.manifest.kind == .speechRecognition {
+        // A one-shot plugin has nothing to launch: enabling only records the state (a recognition plugin then appears in the recognition service dropdown).
+        if plugin.manifest.kind.attributes.lifecycle == .oneShot {
             try await assets.setEnabled(pluginID, true)
             publishSnapshot()
             return
@@ -357,8 +357,8 @@ public actor DevicePluginCoordinator {
         // The badge was reported by the old version's process and is not carried over to the new version.
         badges.removeValue(forKey: id)
         speechEngineIssues.removeValue(forKey: id)
-        if draft.manifest.kind == .speechRecognition {
-            // The recognition plugin is not handed to process management; if a same-id replacement replaced a device plugin, the old process was already stopped above.
+        if draft.manifest.kind.attributes.lifecycle == .oneShot {
+            // A one-shot plugin is not handed to process management; if a same-id replacement replaced a long-running plugin, the old process was already stopped above.
             await process.forget(id)
             processStates.removeValue(forKey: id)
         } else {
@@ -424,10 +424,10 @@ public actor DevicePluginCoordinator {
         await assets.plugin(pluginID)?.directory
     }
 
-    /// Candidates for the KEY4 switching cycle: plugins whose enablement state is enabled, sorted by display name.
+    /// Candidates for the KEY4 switching cycle: enabled plugins that can take over the device screen, sorted by display name.
     public func displayCandidates() -> [DisplayCandidate] {
         inventory.plugins
-            .filter { assets.isEnabled($0.manifest.id) }
+            .filter { assets.isEnabled($0.manifest.id) && $0.manifest.kind.attributes.showsOnDeviceScreen }
             .map { DisplayCandidate(pluginID: $0.manifest.id, displayName: $0.manifest.displayName) }
             .sorted {
                 let order = $0.displayName.localizedStandardCompare($1.displayName)
@@ -449,7 +449,7 @@ public actor DevicePluginCoordinator {
     /// the process state is fetched synchronously, so the page never sees a frame of the manifest without a phase.
     private func applyInventory(_ inventory: DevicePluginInventory) async {
         self.inventory = inventory
-        for plugin in inventory.plugins where plugin.manifest.kind == .device {
+        for plugin in inventory.plugins where plugin.manifest.kind.attributes.lifecycle == .longRunning {
             await process.adopt(plugin.manifest.id)
         }
         processStates = await process.currentStates()
@@ -633,7 +633,8 @@ public actor DevicePluginCoordinator {
         updateRuntime()
         let plugins = inventory.plugins.map { plugin -> DevicePluginStatus in
             let id = plugin.manifest.id
-            if plugin.manifest.kind == .speechRecognition {
+            // A one-shot plugin has no process state: its phase is `.onDemand` when enabled.
+            if plugin.manifest.kind.attributes.lifecycle == .oneShot {
                 return DevicePluginStatus(
                     manifest: plugin.manifest,
                     process: assets.isEnabled(id) ? .onDemand : .disabled,

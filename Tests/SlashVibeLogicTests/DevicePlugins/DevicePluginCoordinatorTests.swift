@@ -879,4 +879,26 @@ struct DevicePluginCoordinatorTests {
         #expect(await environment.coordinator.displayCandidates() == expected)
         await environment.coordinator.stop()
     }
+
+    /// A speech recognition plugin has no device screen. Enabled, it is still no KEY4 display-source candidate: switched to, the device
+    /// could only show its name (docs/modules/Plugins/plugin-package-v1.md "Plugin Kind (`kind`)").
+    @Test(.bug(id: "speech-plugin-in-key4-display-cycle",
+               "An enabled speech recognition plugin was a KEY4 display-source candidate"))
+    func displayCandidatesLeaveOutEnabledSpeechRecognitionPlugins() async throws {
+        let environment = makeEnvironment()
+        await environment.manifests.setOutcomes([
+            .loaded(makePlugin(id: "a.device", folder: "device")),
+            .loaded(try makeSpeechPlugin(id: "b.asr")),
+        ])
+        await environment.collector.collect(await environment.coordinator.makeSnapshotStream())
+        await environment.coordinator.start()
+        // The precondition of the assertion: the recognition plugin is enabled (on-demand is an enabled phase).
+        try await waitUntil { await environment.collector.latestProcessPhase(pluginID: "b.asr") == .onDemand }
+        #expect(await environment.collector.latestProcessPhase(pluginID: "b.asr") == .onDemand)
+
+        let expected = [DisplayCandidate(pluginID: "a.device", displayName: "a.device")]
+        try await waitUntil { await environment.coordinator.displayCandidates() == expected }
+        #expect(await environment.coordinator.displayCandidates() == expected)
+        await environment.coordinator.stop()
+    }
 }

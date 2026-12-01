@@ -130,12 +130,16 @@ test('the manifest schema rejects manifests the host would reject', () => {
     { ...base, config: [{ key: 'mode', title: 'Mode', type: 'choice' }] },
     { ...base, config: [{ key: 'count', title: 'Count', type: 'number', defaultValue: '3' }] },
     { ...base, config: [{ key: 'on', title: 'On', type: 'boolean', options: ['a'] }] },
+    { ...base, kind: 'widget' },
+    { ...base, kind: 'speech-recognition', page: { title: 'Demo', entry: 'page/index.html' } },
   ];
   const accepted = [
     base,
     { ...base, $schema: '../../../schemas/manifest.schema.json' },
     { ...base, engine: { type: 'node', version: '22.4' } },
     { ...base, config: [{ key: 'on', title: 'On', type: 'boolean', defaultValue: false }] },
+    { ...base, kind: 'device' },
+    { ...base, kind: 'speech-recognition' },
   ];
   for (const manifest of accepted) {
     assert.equal(validate(manifest), true, `expected to be accepted: ${JSON.stringify(manifest)}: ${ajvErrors(validate)}`);

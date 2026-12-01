@@ -524,7 +524,7 @@ public actor DevicePluginDisplayCoordinator {
         }
     }
 
-    /// Plugin orchestration pushes the candidates (enabled plugins sorted by display name). When the selected plugin leaves the candidates it falls back to the built-in source.
+    /// Plugin orchestration pushes the candidates (enabled plugins that can take over the device screen, sorted by display name). When the selected plugin leaves the candidates it falls back to the built-in source.
     public func updateCandidates(_ list: [DisplayCandidate]) async {
         guard !stopped, list != candidates else { return }
         candidates = list

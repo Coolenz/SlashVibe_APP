@@ -65,7 +65,10 @@ public struct DevicePluginManifest: Sendable, Equatable {
             }
         }
         if kind == .speechRecognition {
-            try Self.validateSpeechRecognition(config: config, page: page)
+            try Self.validateSpeechRecognition(config: config)
+        }
+        guard page == nil || kind.attributes.allowsPage else {
+            throw .invalidField(field: "page", reason: "\(kind.rawValue) plugins have no page")
         }
         self.id = id
         self.kind = kind
@@ -79,15 +82,10 @@ public struct DevicePluginManifest: Sendable, Equatable {
         self.page = page
     }
 
-    /// Recognition plugins have no resident process or PluginLink, so the page has no channel to talk; the type of a reserved config item determines how it is handed to
-    /// the adapter (`apiKey` must be secret: masked in the form, the value never logged).
+    /// The type of a reserved config item determines how it is handed to the adapter (`apiKey` must be secret: masked in the form, the value never logged).
     private static func validateSpeechRecognition(
-        config: [DevicePluginConfigField],
-        page: DevicePluginPage?
+        config: [DevicePluginConfigField]
     ) throws(DevicePluginManifestError) {
-        guard page == nil else {
-            throw .invalidField(field: "page", reason: "speech-recognition plugins have no page")
-        }
         for field in config {
             let expected: String
             let accepted: Bool

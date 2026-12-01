@@ -11,6 +11,11 @@
       "pattern": "^[A-Za-z0-9._-]{1,64}$",
       "description": "Stable identity. The host isolates config, enablement and the data directory by this value, and an import with an already-installed id replaces that plugin. Never change it after release."
     },
+    "kind": {
+      "enum": ["device", "speech-recognition"],
+      "default": "device",
+      "description": "What the app may do with a plugin is fixed by its kind along three lines: how its process runs, whether it can take over the device screen, and whether it may declare `page`. A manifest declares only the kind; it cannot override any of the three. `device` (also when `kind` is absent): a long-running process over PluginLink that can take over the device's screen, keys, microphone and speaker, and may declare `page`; an enabled device plugin is a candidate of the device's KEY4 display-source cycle. `speech-recognition`: a one-shot process the app starts once per dictation; no device screen and no page. An unrecognized value is rejected when the package is imported."
+    },
     "displayName": { "type": "string", "minLength": 1 },
     "entry": { "$ref": "#/definitions/pluginRelativePath" },
     "version": { "type": "string", "minLength": 1, "maxLength": 256 },
@@ -44,6 +49,12 @@
       "items": { "$ref": "#/definitions/configField" }
     }
   },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "speech-recognition" } }, "required": ["kind"] },
+      "then": { "not": { "required": ["page"] } }
+    }
+  ],
   "definitions": {
     "pluginRelativePath": {
       "type": "string",

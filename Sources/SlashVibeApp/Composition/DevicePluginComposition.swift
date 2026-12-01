@@ -220,7 +220,7 @@ enum DevicePluginComposition {
         }
     }
 
-    /// Plugin orchestration snapshot change → screen display service's KEY4 candidates (enabled plugins sorted by display name).
+    /// Plugin orchestration snapshot change → screen display service's KEY4 candidates (enabled plugins that can take over the device screen, sorted by display name).
     private static func forwardDisplayCandidates(
         coordinator: DevicePluginCoordinator,
         display: DevicePluginDisplayCoordinator
