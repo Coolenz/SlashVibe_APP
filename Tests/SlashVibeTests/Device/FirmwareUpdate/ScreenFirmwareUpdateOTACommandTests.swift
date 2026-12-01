@@ -122,23 +122,7 @@ struct ScreenFirmwareUpdateOTACommandTests {
         #expect(try await requestTask.value.command == .reconcile)
     }
 
-    @Test(arguments: ["preflight", "install"])
-    func noImagePathSelectsBundledFirmware(command: String) async throws {
-        let fixture = try OTACommandServerFixture()
-        defer { fixture.remove() }
-        let requestTask = fixture.serve { request in
-            let metadata = DeviceFirmwareImageMetadata(target: .rx, productID: "AC710RX", version: "1.0.0.36",
-                revision: 16777252, byteCount: 318616, sha256: String(repeating: "a", count: 64))
-            return try JSONEncoder().encode(ScreenFirmwareUpdateControlResponse(id: request.id, ok: true,
-                snapshot: nil, deviceSnapshot: .init(target: .rx, phase: .succeeded, image: metadata)))
-        }
-        let result = try runHelper(arguments: ["ota", command, "--target", "rx", "--socket-path", fixture.socketURL.path])
-        let request = try await requestTask.value
-        #expect(result.exitCode == EXIT_SUCCESS)
-        #expect(request.target == .rx && request.path == nil && request.manifestPath == nil)
-    }
-
-    @Test(arguments: ["update", "workflow-status", "cancel-waiting", "workflow-reconcile", "reset-failed"])
+    @Test(arguments: ["workflow-status", "cancel-waiting", "workflow-reconcile", "reset-failed"])
     func workflowCommandsUseOneTypedBatchSnapshot(command: String) async throws {
         let fixture = try OTACommandServerFixture()
         defer { fixture.remove() }
@@ -287,8 +271,11 @@ struct ScreenFirmwareUpdateOTACommandTests {
     @Test(arguments: [
         ["ota"],
         ["ota", "unknown"],
+        ["ota", "update"],
         ["ota", "status", "--image", "/tmp/screen.bin"],
         ["ota", "preflight"],
+        ["ota", "preflight", "--target", "rx"],
+        ["ota", "install", "--target", "rx"],
         ["ota", "install", "--image", "relative.bin"],
         ["ota", "reconcile", "--unexpected", "value"],
         ["debug", "screen", "shipping"],
@@ -500,7 +487,7 @@ private func successfulResponse(
     return switch request.command {
     case .hallQuery, .hallStart, .hallCancel, .hallStatus, .hallRange, .hallStream, .hallLED, .hallCapture, .hallCaptureStop, .hallLabel:
         .init(id: request.id, ok: true, snapshot: nil, hallSnapshot: .init())
-    case .update, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
+    case .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
         .init(id: request.id, ok: true, snapshot: nil, workflowSnapshot: .init())
     case .status, .restart:
         ScreenFirmwareUpdateControlResponse(

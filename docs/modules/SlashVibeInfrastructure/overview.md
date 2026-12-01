@@ -85,7 +85,7 @@ Sources/SlashVibeInfrastructure/
 
 Sources/SlashVibeInfrastructure/
   Voice/Audio/          # Generic CoreAudio enumeration, UAC product identification, device description and capture
-  FirmwareUpdate/       # Bundled firmware catalog, firmware artifact parsing, activation archive and journal
+  FirmwareUpdate/       # Remote firmware staging, firmware artifact parsing, activation archive and journal
   Display/      # DefaultDisplaySnapshotBuilder, screen alert sound asset preparation, host session jump and session scroll adapters
 ```
 

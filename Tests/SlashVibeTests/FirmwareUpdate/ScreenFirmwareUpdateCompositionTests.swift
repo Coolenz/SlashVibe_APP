@@ -20,20 +20,20 @@ struct ScreenFirmwareUpdateCompositionTests {
             deviceInspector: OfflineFirmwareDeviceInspector(), deviceRestarter: OfflineFirmwareDeviceRestarter(),
             currentScreenEndpoint: { nil }, isVoiceBusy: { false },
             journalURL: directory.appendingPathComponent("screen-activation.json"))
-        // The package carries no firmware: it goes through the remote staging slot to the production catalog source, the same path as one-click install on the update page.
+        // The package is passed in, the same way the install workflow hands each target its package.
         let fixture = try MicImageFixture(target: target, directory: directory)
-        composition.mergedFirmwareCatalog.installRemote([target: .init(imageURL: fixture.image,
-            manifestURL: fixture.manifestURL, assetsURL: nil, totalBytes: Int64(fixture.bytes.count))])
+        let package = StagedDeviceFirmwareFiles(imageURL: fixture.image, manifestURL: fixture.manifestURL,
+            assetsURL: nil, totalBytes: Int64(fixture.bytes.count))
 
         if target == .tx {
             await #expect(throws: ControllerUSBCheckError.self) {
-                try await composition.deviceCoordinator.install(target: target)
+                try await composition.deviceCoordinator.install(target: target, files: package)
             }
             #expect(provider.acquireCount == 1)
             #expect(provider.debugCommands == ["SVDBG:TXUSB STATUS"])
         } else {
             await #expect(throws: MicFirmwareTransportError.self) {
-                try await composition.deviceCoordinator.install(target: target)
+                try await composition.deviceCoordinator.install(target: target, files: package)
             }
             #expect(provider.acquireCount == 1)
             #expect(provider.debugCommands.isEmpty)
@@ -112,19 +112,23 @@ struct ScreenFirmwareUpdateCompositionTests {
             .appendingPathComponent("screen-activation.json", isDirectory: false))
     }
 
-    /// The release package does not ship device firmware: the built-in catalog is an empty manifest, the available targets are empty and this is not a fault;
-    /// when the product entry fetches the package it explicitly reports "not declared", and does not pretend to succeed.
-    @Test
-    func shippedApplicationShipsNoDeviceFirmware() async throws {
+    /// The app ships no device firmware of its own, so the engineering entry points have no built-in package to fall back to:
+    /// a per-target preflight or install names its image, and a missing image is refused before anything reaches the device.
+    @Test(arguments: [ScreenFirmwareUpdateControlCommand.preflight, .install])
+    func engineeringDeviceEntriesRequireAnImagePath(command: ScreenFirmwareUpdateControlCommand) async throws {
+        let provider = OfflineFirmwareSessionStarter()
         let composition = ScreenFirmwareUpdateComposition.make(
-            provider: OfflineFirmwareSessionStarter(), deviceInspector: OfflineFirmwareDeviceInspector(),
+            provider: provider, deviceInspector: OfflineFirmwareDeviceInspector(),
             deviceRestarter: OfflineFirmwareDeviceRestarter(), currentScreenEndpoint: { nil }, isVoiceBusy: { false })
-        #expect(try composition.mergedFirmwareCatalog.availableTargets().isEmpty)
+        let handler = ScreenFirmwareUpdateControlHandler(coordinator: composition.coordinator,
+            deviceCoordinator: composition.deviceCoordinator, imageInspector: composition.imageInspector)
         for target in [DeviceFirmwareTarget.p4, .tx, .rx] {
-            await #expect(throws: DeviceFirmwareUpdateError.self) {
-                try await composition.deviceCoordinator.preflight(target: target)
-            }
+            let response = await handler.handle(.init(id: UUID(), command: command, target: target))
+            #expect(!response.ok)
+            #expect(response.error?.code == "invalid_request")
+            #expect(response.error?.message == ScreenFirmwareUpdateControlHandlerError.pathRequired(command).errorDescription)
         }
+        #expect(provider.acquireCount == 0)
     }
 
     @Test

@@ -3,7 +3,6 @@ import Foundation
 
 enum ScreenFirmwareUpdateOTACommand {
     private enum Operation: String {
-        case update
         case workflowStatus = "workflow-status"
         case cancelWaiting = "cancel-waiting"
         case workflowReconcile = "workflow-reconcile"
@@ -18,7 +17,7 @@ enum ScreenFirmwareUpdateOTACommand {
 
         var responseTimeout: TimeInterval {
             switch self {
-            case .status, .inspect, .txusb, .restart, .preflight, .update, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
+            case .status, .inspect, .txusb, .restart, .preflight, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
                 30
             case .reconcile:
                 120
@@ -27,7 +26,7 @@ enum ScreenFirmwareUpdateOTACommand {
             }
         }
 
-        var isWorkflow: Bool { [.update, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed].contains(self) }
+        var isWorkflow: Bool { [.workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed].contains(self) }
 
         var requiresImage: Bool {
             self == .preflight || self == .install
@@ -180,12 +179,9 @@ enum ScreenFirmwareUpdateOTACommand {
         }
 
         if operation.requiresImage {
-            if let imagePath {
-                guard imagePath.hasPrefix("/"), imagePath.utf8.count <= maximumImagePathBytes else {
-                    throw CommandError.usage(usage)
-                }
-            } else {
-                guard target != nil, manifestPath == nil, assetsPath == nil else { throw CommandError.usage(usage) }
+            // preflight / install always name their image: the app holds no firmware of its own to fall back to.
+            guard let imagePath, imagePath.hasPrefix("/"), imagePath.utf8.count <= maximumImagePathBytes else {
+                throw CommandError.usage(usage)
             }
         } else if imagePath != nil || assetsPath != nil {
             throw CommandError.usage(usage)
@@ -221,7 +217,6 @@ enum ScreenFirmwareUpdateOTACommand {
         for operation: Operation
     ) -> ScreenFirmwareUpdateControlCommand {
         switch operation {
-        case .update: .update
         case .workflowStatus: .workflowStatus
         case .cancelWaiting: .cancelWaiting
         case .workflowReconcile: .workflowReconcile
@@ -298,7 +293,7 @@ enum ScreenFirmwareUpdateOTACommand {
         if response.ok {
             guard response.error == nil else { throw CommandError.malformedResponse }
             switch operation {
-            case .update, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
+            case .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
                 throw CommandError.malformedResponse
             case .status, .restart:
                 guard response.image == nil,
@@ -379,10 +374,10 @@ enum ScreenFirmwareUpdateOTACommand {
     }
 
     private static let usage = """
-    usage: slashvibe-device-bridge ota <update|workflow-status|cancel-waiting|workflow-reconcile|reset-failed> [--socket-path <absolute-path>]
-           slashvibe-device-bridge ota <status|inspect|preflight|install|reconcile> --target <p4|tx|rx>
-             [--image <absolute-bin>] [--manifest <absolute-json>] [--assets <absolute-pack>]
-             [--socket-path <absolute-path>]
+    usage: slashvibe-device-bridge ota <workflow-status|cancel-waiting|workflow-reconcile|reset-failed> [--socket-path <absolute-path>]
+           slashvibe-device-bridge ota <status|inspect|reconcile> --target <p4|tx|rx> [--socket-path <absolute-path>]
+           slashvibe-device-bridge ota <preflight|install> --target <p4|tx|rx> --image <absolute-bin>
+             [--manifest <absolute-json>] [--assets <absolute-pack>] [--socket-path <absolute-path>]
            slashvibe-device-bridge ota txusb [--socket-path <absolute-path>]
            slashvibe-device-bridge ota status [--socket-path <absolute-path>]
            slashvibe-device-bridge ota inspect [--socket-path <absolute-path>]

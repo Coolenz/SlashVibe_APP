@@ -15,9 +15,9 @@ This document starts from the point where the firmware artifacts are already rea
 
 ## Installation order and connection conditions
 
-`DeviceFirmwareWorkflowCoordinator` orchestrates the batch, and `DeviceFirmwareUpdateCoordinator` provides per-end pre-check, check, install and reconciliation. P4 uses the screen CDC, TX goes through the P4 USB Host/POGO, and RX goes through the P4 UART. The remotely staged artifacts handed over by the Settings page and the built-in engineering package share this executor. [Batch workflow](../../../Sources/SlashVibeApplication/FirmwareUpdate/DeviceFirmwareWorkflowCoordinator.swift) · [Per-end executor](../../../Sources/SlashVibeApplication/FirmwareUpdate/DeviceFirmwareUpdateCoordinator.swift)
+`DeviceFirmwareWorkflowCoordinator` orchestrates the batch, and `DeviceFirmwareUpdateCoordinator` provides per-end pre-check, check, install and reconciliation. P4 uses the screen CDC, TX goes through the P4 USB Host/POGO, and RX goes through the P4 UART. The remotely staged artifacts handed over by the Settings page and the engineering `--image` commands share this executor. [Batch workflow](../../../Sources/SlashVibeApplication/FirmwareUpdate/DeviceFirmwareWorkflowCoordinator.swift) · [Per-end executor](../../../Sources/SlashVibeApplication/FirmwareUpdate/DeviceFirmwareUpdateCoordinator.swift)
 
-1. **Pre-check.** After obtaining the targets in the current firmware catalog, first check the pending activation record; even if the catalog is empty or does not list the pending target, the last commit must be verified. With nothing pending and an empty catalog it returns to idle; otherwise the image and companion resources are pre-checked end by end.
+1. **Pre-check.** After taking the targets of the batch, first check the pending activation record; even if the batch is empty or does not list the pending target, the last commit must be verified. With nothing pending and an empty batch it returns to idle; otherwise the image and companion resources are pre-checked end by end.
 2. **Ordering.** Normally install TX → RX → P4 in turn, so that the P4 carrying the two peripheral links restarts last. When the P4 lacks the unified OTA page capability (no bit 4 of `0x85`), an installable P4 artifact is required: first upgrade the P4 through the firmware's own screen OTA page, reconfirm the page is available, and then continue with the peripherals.
 3. **Check and write.** Before writing each end, the running state is read again, and a same or higher version is recorded in `alreadyCurrentTargets`. Installation is allowed when connected but the running version is unknown. The P4 application and UI resources are companion artifacts, and a resource change requires raising the application version. TX must satisfy `state=READY usb_now=1 enum=1 protocol=1`, waiting up to 5 seconds for USB Host enumeration; RX is judged independently through a UART query. Neither P4 nor RX needs TX to be present.
 4. **Wrap-up.** When TX enumeration times out or a peripheral is unreadable it is recorded in `unavailableTargets` and the batch continues; the batch stops when the P4 check fails, the maintenance channel is busy, a pending transaction exists, or an actual install fails. If all targets are unreachable and there is no same-version confirmation it fails explicitly. Targets already installed stay in `completedTargets`, and later retries read the device again.
@@ -26,13 +26,11 @@ The whole-batch snapshot gives `plannedTargets`, `currentTarget`, three result s
 
 The P4 shows the current target, sequence number and progress on the unified OTA page, and restores the regular page 5 seconds after a normal finish. On an explicit failure it shows the failure; while waiting for a restart or self-verification it restores the regular page, and the host continues to verify. [OTA page control](#ota-page-control)
 
-## Built-in engineering package
+## Staged firmware and the engineering channel
 
-**The repository and the default build ship no firmware**: `targets` in `catalog.json` is empty and `provenance.json` is `{}`, so the App contains only these three metadata files. An empty set of available targets is not a fault -- the user update page only goes through post-sign-in remote distribution anyway (`DeviceFirmwareRemoteUpdateFlow` fetches the manifest, and after staging installs into the remote slot of `MergedDeviceFirmwareCatalog`); when not signed in, offline or on a server fault it shows "Online check unavailable", and when the remote has no new version it shows "Already up to date". First-time initialization, repair and Hall calibration do not read the firmware package and are unaffected.
+**The app ships no firmware of its own.** All firmware arrives through post-sign-in remote distribution: `DeviceFirmwareRemoteUpdateFlow` fetches the manifest, stages the packages on disk, and hands them to the install workflow. When not signed in, offline or on a server fault the page shows "Online check unavailable", and when the remote has no new version it shows "Already up to date". First-time initialization, repair and Hall calibration do not use staged firmware and are unaffected.
 
-The engineering catalog source is [DeviceFirmware.bundle](../../../Resources/DeviceFirmware.bundle). Xcode copies the whole bundle into the App's `Contents/Resources/` and includes it in signing. `catalog.json` version 1 supports any subset of P4, TX and RX, with each file bound to a SHA256. P4 can attach UI assets, and TX/RX each need their own manifest. The composition root locates the resources from `Bundle.main`, `BundledDeviceFirmwareCatalog` checks file boundaries and digests, and the per-end pre-check returns the version, product and digest.
-
-If a build needs built-in firmware, write the image, companion files, catalog digest and [provenance.json](../../../Resources/DeviceFirmware.bundle/Contents/Resources/provenance.json) together. At build time `check_device_firmware.py` verifies that the manifest files are tracked by Git, and the packaging stage checks the contents of the App, DMG staging, ZIP and the notarized DMG: declared files must be byte-identical, and a file in the bundle that is not in the manifest (for example an old image left in DerivedData) also fails; an empty manifest passes and prints "this build ships no device firmware". The Screen engineering baseline `AC710_Adaption` at `eb9b6c8e075eff379583f6f904fe0d5fbd92c36d` corresponds to the P4 bridge and `send_tx_usb_ota.py`, `send_rx_uart_ota.py`.
+The packages travel as a value. The flow passes them to `DeviceFirmwareWorkflowCoordinator.startStagedUpdate(files:)`, and the workflow hands each target its own package at preflight and install (`DeviceFirmwareWorkflowPort`); nothing looks the packages up in a shared place. The workflow keeps the packages for the life of the batch and replaces them at the next start, so within one App session a `workflow-reconcile` resumes the same batch. After an App restart there is no batch, and the reconcile only confirms the pending target.
 
 ## Manual commands
 
@@ -40,23 +38,22 @@ Use the helper from the same build product as the running App; the App must alre
 
 The P4's maintenance transactions go over address 5, with bytes implemented in `USBMaintenanceFrame`: the request header is 7 bytes (operation, non-zero sequence number, parameter), with at most 512 bytes of data; the reply header is 4 bytes (type, original operation, original sequence number), echoing the request it belongs to. `0x80` is ACK (parameter, accepted data length), `0x81` is an error (esp_err code and reason), `0x82` is the Screen OTA state, `0x83` is DONE, `0x84` is the TX/RX bridge state, `0x85` is the maintenance capabilities, and `0x86` is the UI resource transaction state.
 
-The engineering command `ota update` directly calls `workflowCoordinator.startBundledUpdate()`; when the remote slot is empty the App's built-in package is used; the default build's built-in package is empty, so the command returns to idle, and the remote firmware must first be staged through the update page, or the single-target command `--image` used to specify an image. [Control command entry](../../../Sources/SlashVibeApplication/FirmwareUpdate/ScreenFirmwareUpdateControlHandler.swift)
+The Settings page starts a batch; the engineering commands only observe, cancel, reconcile or reset it. `preflight` and `install` with `--target` always need `--image`, because the App holds no package of its own to fall back to. [Control command entry](../../../Sources/SlashVibeApplication/FirmwareUpdate/ScreenFirmwareUpdateControlHandler.swift)
 
 ```sh
 HELPER=./dist/SlashVibe.app/Contents/Resources/Helpers/slashvibe-device-bridge
 
-"$HELPER" ota update             # starts the batch in the current local catalog
 "$HELPER" ota workflow-status    # queries whole-batch progress and skipped/completed targets
 "$HELPER" ota cancel-waiting     # only valid while waiting for a connection
-"$HELPER" ota workflow-reconcile # after confirming the pending target, continues verifying the whole batch plan
+"$HELPER" ota workflow-reconcile # after confirming the pending target, continues the remaining plan of the same batch
 "$HELPER" ota reset-failed      # ends the local failed task: archives the pending journal and allows retry
 
 # Engineering single-target check and image pre-check
 "$HELPER" ota inspect --target tx
-"$HELPER" ota preflight --target tx
+"$HELPER" ota preflight --target tx --image /absolute/file.bin
 ```
 
-Engineering debugging can still pass `--image /absolute/file.bin` explicitly, using the file specified by the caller; without an image, no partial override of manifest/assets is accepted.
+Engineering debugging passes `--image /absolute/file.bin` explicitly and uses the file specified by the caller.
 In explicit-path mode, when `--manifest` is omitted for TX/RX, `<image>.manifest.json` is looked up; without a manifest the install is refused.
 P4 can take `--assets /absolute/ui_assets.bin`, TX/RX do not accept assets; P4 does not accept a manifest.
 `ota inspect` and `ota preflight` without `--target` target the P4; the `ota txusb` diagnostic command is likewise available.
@@ -68,7 +65,7 @@ If a timeout or App exit happens after END, check status first, then run:
 ```
 
 The single-target `ota reconcile --target …` only confirms the install corresponding to the existing journal, does not retransmit, and does not replay END.
-The batch `workflow-reconcile` continues the remaining plan after confirmation.
+The batch `workflow-reconcile` confirms the pending target and then continues the remaining plan of the same batch, which still holds its packages within one App session.
 `reset-failed` only ends the local failed task: the pending journal is moved as-is into `Archived/` in the same directory, no
 BEGIN/END or restart is sent to the device, and the upgrade is not recorded as successful; it suits an explicit user exit when confirmation cannot proceed.
 The product works with one set of devices per computer; after an App restart the pending install is queried and confirmed through the existing P4 flow, with no manual identity confirmation added.

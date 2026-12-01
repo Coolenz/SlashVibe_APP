@@ -22,7 +22,6 @@ enum SoftwareUpdateComposition {
         isVoiceBusy: @escaping @Sendable () async -> Bool,
         workflow: DeviceFirmwareWorkflowCoordinator,
         lightQueries: any DeviceLightMaintenanceSource,
-        mergedFirmwareCatalog: MergedDeviceFirmwareCatalog,
         checkInterval: Duration = .seconds(24 * 60 * 60)
     ) -> Result {
         let manifestClient = UpdateManifestClient(
@@ -70,13 +69,6 @@ enum SoftwareUpdateComposition {
             stager: RemoteDeviceFirmwareStager(),
             workflow: workflow,
             registry: registry,
-            applyRemoteFiles: { files in
-                guard let files else {
-                    mergedFirmwareCatalog.clearRemote()
-                    return
-                }
-                mergedFirmwareCatalog.installRemote(files)
-            },
             appVersion: appVersion,
             channel: channel)
 

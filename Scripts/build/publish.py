@@ -168,7 +168,6 @@ def finish(folder, wait_minutes=5):
         try:
             app = Path(mount) / 'SlashVibe.app'
             run('codesign', '--verify', '--deep', '--strict', app)
-            run('python3', ROOT / 'Scripts/check_device_firmware.py', '--app', app)
             run('spctl', '-a', '-t', 'exec', '-v', app)
         finally:
             run('hdiutil', 'detach', mount)

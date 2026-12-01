@@ -121,10 +121,10 @@ public protocol DeviceFirmwareWorkflowPort: Sendable {
     func snapshot() async -> DeviceFirmwareUpdateSnapshot
     func status(target: DeviceFirmwareTarget) async throws -> DeviceFirmwareUpdateSnapshot
     func makeSnapshotStream() async -> AsyncStream<DeviceFirmwareUpdateSnapshot>
-    func preflight(target: DeviceFirmwareTarget) async throws -> DeviceFirmwareImageMetadata
+    /// files: the target's staged package (image and companion files); the workflow passes the package of the batch it is running.
+    func preflight(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles) async throws -> DeviceFirmwareImageMetadata
     func inspect(target: DeviceFirmwareTarget, workflowID: UUID?) async throws -> DeviceFirmwareUpdateSnapshot
-    func bundledFirmwareMatches(_ observation: DeviceFirmwareUpdateSnapshot) async throws -> Bool
-    func install(target: DeviceFirmwareTarget, workflowID: UUID?) async throws -> DeviceFirmwareUpdateSnapshot
+    func install(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles, workflowID: UUID?) async throws -> DeviceFirmwareUpdateSnapshot
     func reconcile(target: DeviceFirmwareTarget) async throws -> DeviceFirmwareUpdateSnapshot
     func resetFailedUpdate() async throws
 }

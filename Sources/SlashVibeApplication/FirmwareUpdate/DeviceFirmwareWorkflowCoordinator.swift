@@ -3,13 +3,24 @@ import SlashVibeDomain
 import SlashVibeDeviceProtocols
 
 public actor DeviceFirmwareWorkflowCoordinator {
+    /// One target's part of a batch: the image metadata read at preflight and the staged package it was read from.
+    private struct PlannedInstall {
+        let image: DeviceFirmwareImageMetadata
+        let files: StagedDeviceFirmwareFiles
+    }
+
+    /// Install order: TX → RX → P4, so the P4 carrying the two peripheral links restarts last.
+    private static let installOrder: [DeviceFirmwareTarget] = [.tx, .rx, .p4]
+
     private let device: any DeviceFirmwareWorkflowPort
     private let screen: ScreenFirmwareUpdateCoordinator
     private let controller: any ControllerUSBSource
     private let display: any DeviceFirmwareWorkflowPresentationPort
-    private let availableTargets: @Sendable () throws -> [DeviceFirmwareTarget]
     private let controllerSettleTimeout: Duration
     private let controllerPollInterval: Duration
+    /// The staged packages of the current batch. A batch keeps its packages until the next startStagedUpdate replaces them,
+    /// so a reconcile resumes the same batch; after an app restart there is no batch, and a reconcile only verifies the pending target.
+    private var stagedFiles: [DeviceFirmwareTarget: StagedDeviceFirmwareFiles] = [:]
     private var task: Task<Void, Never>?
     private var current = DeviceFirmwareWorkflowSnapshot()
     private var subscribers: [UUID: AsyncStream<DeviceFirmwareWorkflowSnapshot>.Continuation] = [:]
@@ -18,11 +29,10 @@ public actor DeviceFirmwareWorkflowCoordinator {
     /// this is the hardware time for enumeration to stabilize, not waiting for the user to plug in a device — on timeout the target is skipped as "not connected".
     public init(device: any DeviceFirmwareWorkflowPort, screen: ScreenFirmwareUpdateCoordinator,
                 controller: any ControllerUSBSource, display: any DeviceFirmwareWorkflowPresentationPort,
-                availableTargets: @escaping @Sendable () throws -> [DeviceFirmwareTarget],
                 controllerSettleTimeout: Duration = .seconds(5),
                 controllerPollInterval: Duration = .seconds(1)) {
         self.device = device; self.screen = screen; self.controller = controller
-        self.display = display; self.availableTargets = availableTargets
+        self.display = display
         self.controllerSettleTimeout = controllerSettleTimeout
         self.controllerPollInterval = controllerPollInterval
     }
@@ -41,11 +51,9 @@ public actor DeviceFirmwareWorkflowCoordinator {
     public func refresh() async {
         guard task == nil else { return }
         do {
-            let targets = try availableTargets()
             let pending = try await device.status(target: .p4)
             guard task == nil else { return }
             var value = current
-            value.plannedTargets = [.tx, .rx, .p4].filter { targets.contains($0) }
             if pending.failure?.requiresReconciliation == true {
                 value.phase = .outcomeUnknown; value.currentTarget = pending.target
                 value.currentUpdate = pending; value.failure = pending.failure
@@ -56,16 +64,14 @@ public actor DeviceFirmwareWorkflowCoordinator {
         } catch { fail(error, update: nil) }
     }
 
-    public func startBundledUpdate() throws {
-        try startBundledUpdate(downloadedBytes: [:])
-    }
-
-    /// downloadedBytes: the bytes of the target package already on disk from the remote distribution flow (the live-read value for the first half of unified progress).
-    public func startBundledUpdate(downloadedBytes: [DeviceFirmwareTarget: Int64]) throws {
+    /// files: the staged packages of the batch, one per planned target. The package bytes already on disk are the first half of the unified progress.
+    public func startStagedUpdate(files: [DeviceFirmwareTarget: StagedDeviceFirmwareFiles]) throws {
         guard task == nil else { throw DeviceFirmwareUpdateError.busy }
+        stagedFiles = files
         var value = DeviceFirmwareWorkflowSnapshot()
-        value.operationID = UUID(); value.phase = .preparing; value.plannedTargets = current.plannedTargets
-        value.downloadedBytesByTarget = downloadedBytes.isEmpty ? nil : downloadedBytes
+        value.operationID = UUID(); value.phase = .preparing
+        value.plannedTargets = Self.installOrder.filter { files[$0] != nil }
+        value.downloadedBytesByTarget = files.isEmpty ? nil : files.mapValues(\.totalBytes)
         commit(value)
         task = Task { await run() }
     }
@@ -116,24 +122,25 @@ public actor DeviceFirmwareWorkflowCoordinator {
         var progressTask: Task<Void, Never>?
         defer { progressTask?.cancel() }
         do {
-            let targets = try availableTargets()
+            let package = Self.installOrder.compactMap { target in
+                stagedFiles[target].map { (target: target, files: $0) }
+            }
             var value = current
-            value.plannedTargets = [.tx, .rx, .p4].filter { targets.contains($0) }
+            value.plannedTargets = package.map { $0.target }
             commit(value)
-            // A new release may carry no images (or omit the pending target).
+            // The batch may carry no package at all, or omit the pending target.
             // Package selection must never hide a durable activation outcome.
             let pending = try await device.status(target: .p4)
             guard pending.failure?.requiresReconciliation != true else {
                 var blocked = current; blocked.currentTarget = pending.target; commit(blocked)
                 throw DeviceFirmwareUpdateError.unresolvedActivation
             }
-            guard !value.plannedTargets.isEmpty else {
+            guard !package.isEmpty else {
                 value.phase = .idle; commit(value); return
             }
-            var images: [DeviceFirmwareImageMetadata] = []
-            for target in value.plannedTargets { images.append(try await device.preflight(target: target)) }
+            let plan = try await Self.preflight(package, on: device)
             var weightsValue = current
-            weightsValue.packageByteWeights = Self.packageWeights(for: images)
+            weightsValue.packageByteWeights = Self.packageWeights(for: plan.map(\.image))
             commit(weightsValue)
             let stream = await device.makeSnapshotStream()
             progressTask = Task { [weak self] in
@@ -142,7 +149,6 @@ public actor DeviceFirmwareWorkflowCoordinator {
                     await self?.receive(update)
                 }
             }
-            let plan = images
             try await screen.withFirmwareWorkflow { [self] owner in
                 try await execute(plan, owner: owner)
                 try await display.presentFirmwareWorkflow(.init(phase: .succeeded, total: plan.count))
@@ -175,32 +181,33 @@ public actor DeviceFirmwareWorkflowCoordinator {
 
     /// Per target: connection snapshot → version verdict → install. TX/RX that are not connected or unreadable are skipped per target without waiting for assembly;
     /// P4 being unreadable is the CDC root cause (TX/RX both bridge through it), and the whole batch fails explicitly.
-    private func execute(_ images: [DeviceFirmwareImageMetadata], owner: UUID) async throws {
-        var remaining = images
+    private func execute(_ plan: [PlannedInstall], owner: UUID) async throws {
+        var remaining = plan
         // An old receiver can update itself with the existing P4 OTA page. Bootstrap
         // it within this click, then use the negotiated unified page for peripherals.
         do {
-            try await display.presentFirmwareWorkflow(.init(phase: .hidden, total: images.count))
+            try await display.presentFirmwareWorkflow(.init(phase: .hidden, total: plan.count))
         } catch DeviceFirmwareDisplayError.unsupported {
-            guard let p4 = images.first(where: { $0.target == .p4 }) else { throw DeviceFirmwareDisplayError.unsupported }
+            guard let p4 = plan.first(where: { $0.image.target == .p4 }) else { throw DeviceFirmwareDisplayError.unsupported }
             var value = current
-            value.plannedTargets = [.p4] + images.filter { $0.target != .p4 }.map(\.target)
+            value.plannedTargets = [.p4] + plan.filter { $0.image.target != .p4 }.map { $0.image.target }
             value.currentTarget = .p4
             commit(value)
             let before = try await device.inspect(target: .p4, workflowID: owner)
-            guard try DeviceFirmwareVersionPolicy.decision(image: p4, observation: before) == .install else {
+            guard try DeviceFirmwareVersionPolicy.decision(image: p4.image, observation: before) == .install else {
                 throw DeviceFirmwareUpdateError.invalidRequest("The receiver requires newer P4 firmware; same-version packages cannot bootstrap it.")
             }
             try Task.checkCancellation()
             value = current; value.phase = .installing; commit(value)
-            _ = try await device.install(target: p4.target, workflowID: owner)
+            _ = try await device.install(target: p4.image.target, files: p4.files, workflowID: owner)
             value = current; value.completedTargets.append(.p4); commit(value)
-            remaining = images.filter { $0.target != .p4 }
+            remaining = plan.filter { $0.image.target != .p4 }
             // A package that still cannot advertise the UI capability must fail explicitly.
             try await display.presentFirmwareWorkflow(.init(
-                phase: remaining.isEmpty ? .hidden : .waitingForController, total: images.count))
+                phase: remaining.isEmpty ? .hidden : .waitingForController, total: plan.count))
         }
-        for image in remaining {
+        for entry in remaining {
+            let image = entry.image
             let ordinal = (current.plannedTargets.firstIndex(of: image.target) ?? 0) + 1
             var value = current; value.currentTarget = image.target; value.currentUpdate = nil
             commit(value)
@@ -228,10 +235,10 @@ public actor DeviceFirmwareWorkflowCoordinator {
                 value = current; value.alreadyCurrentTargets.append(image.target); commit(value)
                 continue
             }
-            try await display.presentFirmwareWorkflow(.init(phase: .transferring, target: image.target, ordinal: ordinal, total: images.count))
+            try await display.presentFirmwareWorkflow(.init(phase: .transferring, target: image.target, ordinal: ordinal, total: plan.count))
             try Task.checkCancellation()
             value = current; value.phase = .installing; commit(value)
-            _ = try await device.install(target: image.target, workflowID: owner)
+            _ = try await device.install(target: image.target, files: entry.files, workflowID: owner)
             value = current; value.completedTargets.append(image.target); commit(value)
         }
         // The page allows tapping update only when there is a connected owing target; reaching here with no target reachable is an anomaly of the device
@@ -266,6 +273,17 @@ public actor DeviceFirmwareWorkflowCoordinator {
             guard ContinuousClock.now < deadline else { throw ControllerUSBCheckError.timeout }
             try await Task.sleep(for: controllerPollInterval)
         }
+    }
+
+    /// Pre-flight end by end; each target's package stays next to the image metadata read from it.
+    private static func preflight(_ package: [(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles)],
+                                  on device: any DeviceFirmwareWorkflowPort) async throws -> [PlannedInstall] {
+        var plan: [PlannedInstall] = []
+        for entry in package {
+            let image = try await device.preflight(target: entry.target, files: entry.files)
+            plan.append(.init(image: image, files: entry.files))
+        }
+        return plan
     }
 
     /// Composition of the unified progress denominator: target → image + assets byte counts (live-read from preflight metadata).

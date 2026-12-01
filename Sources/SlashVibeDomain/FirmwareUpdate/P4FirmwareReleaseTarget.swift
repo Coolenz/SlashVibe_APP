@@ -1,6 +1,6 @@
 import Foundation
 
-/// P4 target: image and UI asset bundle come as a pair (same structure as the built-in DeviceFirmware.bundle); assets omitted = image only.
+/// P4 target: image and UI asset bundle come as a pair; assets omitted = image only.
 /// url/sha256/sizeBytes are flattened to match the server wire format; `package` is the derived triple from the downloader's point of view.
 /// requiresTxVersion declares the minimum TX version this P4 firmware requires — when the TX reported by the device is lower than it,
 /// the client does not recommend this combination (prompts to contact support) and does not attempt to update TX.

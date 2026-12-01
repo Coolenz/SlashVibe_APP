@@ -9,8 +9,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test
     func endingFailedWorkCannotInterruptAnActiveWorkflow() async throws {
         let engine = WorkflowEngineDouble(connected: false)
-        let workflow = make(engine: engine, targets: [.tx])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.tx]))
         try await waitForCheck(engine)
         await #expect(throws: DeviceFirmwareUpdateError.busy) { try await workflow.resetFailedUpdate() }
         #expect(await engine.resets == 0)
@@ -21,8 +21,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test
     func resetReturnsOnlyAfterTheFailureHasBeenCleared() async throws {
         let engine = WorkflowEngineDouble(failingTarget: .rx)
-        let workflow = make(engine: engine, targets: [.rx])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.rx]))
         #expect(try await terminal(workflow).phase == .failed)
         let installed = await engine.installed
 
@@ -37,8 +37,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test(arguments: [DeviceFirmwareTarget.p4, .rx, .tx])
     func endingAnUncertainTaskAllowsRetryWithoutAutomaticInstallation(target: DeviceFirmwareTarget) async throws {
         let engine = WorkflowEngineDouble(failingTarget: target, uncertain: true)
-        let workflow = make(engine: engine, targets: [target])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([target]))
         #expect(try await terminal(workflow).phase == .outcomeUnknown)
         let installed = await engine.installed
         await engine.disconnect()
@@ -49,26 +49,28 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
         #expect(await engine.reconciled.isEmpty)
         await engine.allowRetry()
         await engine.connect()
-        try await workflow.startBundledUpdate()
+        try await workflow.startStagedUpdate(files: staged([target]))
         #expect(try await terminal(workflow).phase == .succeeded)
     }
 
     @Test
     func selectedTargetsRunInOrderWithP4Last() async throws {
         let engine = WorkflowEngineDouble()
-        let workflow = make(engine: engine, targets: [.p4, .rx, .tx])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.p4, .rx, .tx]))
         let result = try await terminal(workflow)
         #expect(result.phase == .succeeded)
         #expect(await engine.installed == [.tx, .rx, .p4])
+        // Each target is installed from the package handed over for it.
+        #expect(await engine.installedFiles.map(\.lastPathComponent) == ["tx.bin", "rx.bin", "p4.bin"])
         #expect(result.completedTargets == [.tx, .rx, .p4])
     }
 
     @Test(arguments: [true, false])
     func p4OnlyUpdatesWithoutControllerUSBIncludingOldReceiverBootstrap(uiSupported: Bool) async throws {
         let engine = WorkflowEngineDouble(uiSupported: uiSupported, connected: false)
-        let workflow = make(engine: engine, targets: [.p4], connectionTimeout: .milliseconds(10))
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine, connectionTimeout: .milliseconds(10))
+        try await workflow.startStagedUpdate(files: staged([.p4]))
         let result = try await terminal(workflow)
         #expect(result.phase == .succeeded)
         #expect(result.completedTargets == [.p4])
@@ -80,8 +82,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test
     func missingReceiverPackageCannotPretendToSupportTheNewPage() async throws {
         let engine = WorkflowEngineDouble(uiSupported: false)
-        let workflow = make(engine: engine, targets: [.rx])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.rx]))
         #expect(try await terminal(workflow).phase == .failed)
         #expect(await engine.installed.isEmpty)
     }
@@ -89,8 +91,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test
     func failureStopsRemainingTargetsAndRetainsCompletedOnes() async throws {
         let engine = WorkflowEngineDouble(failingTarget: .rx)
-        let workflow = make(engine: engine, targets: [.tx, .rx, .p4])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.tx, .rx, .p4]))
         let result = try await terminal(workflow)
         #expect(result.phase == .failed)
         #expect(result.completedTargets == [.tx])
@@ -101,8 +103,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     func emptyAndAlreadyCurrentPlansDoNotWriteFirmware() async throws {
         for targets in ([[], [.rx]] as [[DeviceFirmwareTarget]]) {
             let engine = WorkflowEngineDouble(alreadyCurrent: true)
-            let workflow = make(engine: engine, targets: targets)
-            try await workflow.startBundledUpdate()
+            let workflow = make(engine: engine)
+            try await workflow.startStagedUpdate(files: staged(targets))
             let result = try await terminal(workflow)
             #expect(await engine.installed.isEmpty)
             #expect(result.alreadyCurrentTargets == targets)
@@ -113,8 +115,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     func bootstrapCannotReflashEqualOrOlderP4(major: Int) async throws {
         let engine = WorkflowEngineDouble(uiSupported: false, connected: false)
         await engine.setRunning(target: .p4, major: major)
-        let workflow = make(engine: engine, targets: [.tx, .p4])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.tx, .p4]))
         #expect(try await terminal(workflow).phase == .failed)
         #expect(await engine.installed.isEmpty)
         #expect(await engine.inspected == [.p4])
@@ -129,8 +131,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
         let selected = targets.indices.filter { mask & (1 << $0) != 0 }
         let engine = WorkflowEngineDouble()
         for index in targets.indices { await engine.setRunning(target: targets[index], major: running[index]) }
-        let workflow = make(engine: engine, targets: selected.reversed().map { targets[$0] })
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged(selected.reversed().map { targets[$0] }))
         let result = try await terminal(workflow)
         let needsUpdate = selected.filter { running[$0] == 1 }.map { targets[$0] }
         let skipped = selected.filter { running[$0] != 1 }.map { targets[$0] }
@@ -149,38 +151,39 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
         let targets: [DeviceFirmwareTarget] = [.tx, .rx, .p4]
         let failedIndex = try #require(targets.firstIndex(of: failed))
         let engine = WorkflowEngineDouble(failingTarget: failed)
-        let first = make(engine: engine, targets: targets)
-        try await first.startBundledUpdate()
+        let first = make(engine: engine)
+        try await first.startStagedUpdate(files: staged(targets))
         let failure = try await terminal(first)
         #expect(failure.phase == .failed)
         #expect(failure.currentTarget == failed)
         #expect(failure.completedTargets == Array(targets.prefix(failedIndex)))
         await engine.allowRetry()
-        let retry = restart ? make(engine: engine, targets: targets) : first
-        try await retry.startBundledUpdate()
+        let retry = restart ? make(engine: engine) : first
+        try await retry.startStagedUpdate(files: staged(targets))
         let result = try await terminal(retry)
         #expect(result.phase == .succeeded)
         #expect(await engine.installed == Array(targets.suffix(from: failedIndex)))
         #expect(result.alreadyCurrentTargets == Array(targets.prefix(failedIndex)))
     }
 
+    /// A batch started while an activation is pending does not write anything; once the pending target is reconciled, that batch continues the plan.
     @Test(arguments: [DeviceFirmwareTarget.tx, .rx, .p4])
     func pendingActivationBlocksNewInstallAndReconcileContinuesThePlan(target: DeviceFirmwareTarget) async throws {
         let targets: [DeviceFirmwareTarget] = [.tx, .rx, .p4]
         let index = try #require(targets.firstIndex(of: target))
         let engine = WorkflowEngineDouble(failingTarget: target, uncertain: true)
-        let first = make(engine: engine, targets: targets)
-        try await first.startBundledUpdate()
+        let first = make(engine: engine)
+        try await first.startStagedUpdate(files: staged(targets))
         #expect(try await terminal(first).phase == .outcomeUnknown)
         await engine.allowRetry()
-        let restarted = make(engine: engine, targets: targets)
-        try await restarted.startBundledUpdate()
-        let blocked = try await terminal(restarted)
+        let next = make(engine: engine)
+        try await next.startStagedUpdate(files: staged(targets))
+        let blocked = try await terminal(next)
         #expect(blocked.phase == .outcomeUnknown)
         #expect(blocked.currentTarget == target)
         #expect(await engine.installed.isEmpty)
-        try await restarted.reconcile()
-        let result = try await terminal(restarted)
+        try await next.reconcile()
+        let result = try await terminal(next)
         #expect(result.phase == .succeeded)
         #expect(await engine.reconciled == [target])
         #expect(await engine.installed == Array(targets.dropFirst(index + 1)))
@@ -190,8 +193,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test
     func failedReconciliationRetainsUnknownResultAndDoesNotStartOtherTargets() async throws {
         let engine = WorkflowEngineDouble(failingTarget: .tx, uncertain: true)
-        let workflow = make(engine: engine, targets: [.tx, .rx, .p4])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.tx, .rx, .p4]))
         #expect(try await terminal(workflow).phase == .outcomeUnknown)
         await engine.allowRetry()
         await engine.rejectReconciliation()
@@ -203,42 +206,63 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
         #expect(await engine.installed.isEmpty)
     }
 
+    /// A batch keeps its own packages, so a package change can only arrive as a new batch, and a new batch cannot start while an
+    /// activation is pending. After an app restart there is no batch: the reconcile verifies the pending target and installs nothing.
     @Test
-    func changedPackageStillReconcilesOmittedPendingTargetBeforeUpdatingPresentTargets() async throws {
+    func restartedAppReconcilesThePendingTargetWithoutABatchToContinue() async throws {
         let engine = WorkflowEngineDouble(failingTarget: .tx, uncertain: true)
-        let first = make(engine: engine, targets: [.tx])
-        try await first.startBundledUpdate()
+        let first = make(engine: engine)
+        try await first.startStagedUpdate(files: staged([.tx]))
         #expect(try await terminal(first).phase == .outcomeUnknown)
         await engine.allowRetry()
-        let nextRelease = make(engine: engine, targets: [.rx])
-        await nextRelease.refresh()
-        try await nextRelease.reconcile()
-        let result = try await terminal(nextRelease)
-        #expect(result.phase == .succeeded)
-        #expect(await engine.reconciled == [.tx])
-        #expect(await engine.installed == [.rx])
-        #expect(result.plannedTargets == [.rx])
 
-        // An empty new bundle cannot mask a pending activation either: the outcome is still outcomeUnknown, and no end is reinstalled.
-        let emptyEngine = WorkflowEngineDouble(failingTarget: .tx, uncertain: true)
-        let firstEmpty = make(engine: emptyEngine, targets: [.tx])
-        try await firstEmpty.startBundledUpdate()
-        #expect(try await terminal(firstEmpty).phase == .outcomeUnknown)
-        await emptyEngine.allowRetry()
-        let emptyRelease = make(engine: emptyEngine, targets: [])
-        try await emptyRelease.startBundledUpdate()
+        let restarted = make(engine: engine)
+        await restarted.refresh()
+        try await restarted.reconcile()
+        let result = try await terminal(restarted)
+        #expect(result.phase == .idle)
+        #expect(await engine.reconciled == [.tx])
+        #expect(await engine.installed.isEmpty)
+    }
+
+    /// Within one app session the batch is still there: the reconcile verifies the pending target and resumes the rest of the same batch.
+    @Test
+    func reconcileResumesTheInterruptedBatchWithItsOwnPackages() async throws {
+        let engine = WorkflowEngineDouble(failingTarget: .rx, uncertain: true)
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.tx, .rx, .p4]))
+        #expect(try await terminal(workflow).phase == .outcomeUnknown)
+        await engine.allowRetry()
+        try await workflow.reconcile()
+        let result = try await terminal(workflow)
+        #expect(result.phase == .succeeded)
+        #expect(await engine.reconciled == [.rx])
+        #expect(await engine.installed == [.p4])
+        #expect(result.alreadyCurrentTargets == [.tx, .rx])
+    }
+
+    @Test
+    func emptyBatchCannotMaskAPendingActivation() async throws {
+        let engine = WorkflowEngineDouble(failingTarget: .tx, uncertain: true)
+        let first = make(engine: engine)
+        try await first.startStagedUpdate(files: staged([.tx]))
+        #expect(try await terminal(first).phase == .outcomeUnknown)
+        await engine.allowRetry()
+
+        let emptyRelease = make(engine: engine)
+        try await emptyRelease.startStagedUpdate(files: [:])
         let blocked = try await terminal(emptyRelease)
         #expect(blocked.phase == .outcomeUnknown)
         #expect(blocked.currentTarget == .tx)
         #expect(blocked.failure?.requiresReconciliation == true)
-        #expect(await emptyEngine.installed.isEmpty)
+        #expect(await engine.installed.isEmpty)
     }
 
     @Test(arguments: [DeviceFirmwareTarget.tx, .rx, .p4])
     func invalidPackageFailsBeforeUSBOrAnyFirmwareWrite(target: DeviceFirmwareTarget) async throws {
         let engine = WorkflowEngineDouble(preflightFailure: target)
-        let workflow = make(engine: engine, targets: [.tx, .rx, .p4])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.tx, .rx, .p4]))
         #expect(try await terminal(workflow).phase == .failed)
         #expect(await engine.installed.isEmpty)
         #expect(await engine.inspected.isEmpty)
@@ -249,8 +273,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     func peripheralInspectionFailureSkipsThatTargetAndContinuesOthers(target: DeviceFirmwareTarget) async throws {
         let engine = WorkflowEngineDouble(inspectionFailure: target)
         let targets: [DeviceFirmwareTarget] = [.tx, .rx, .p4]
-        let workflow = make(engine: engine, targets: targets)
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged(targets))
         let result = try await terminal(workflow)
         #expect(result.phase == .succeeded)
         #expect(result.unavailableTargets == [target])
@@ -263,8 +287,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test
     func p4InspectionFailureStillFailsTheBatch() async throws {
         let engine = WorkflowEngineDouble(inspectionFailure: .p4)
-        let workflow = make(engine: engine, targets: [.tx, .rx, .p4])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.tx, .rx, .p4]))
         let result = try await terminal(workflow)
         #expect(result.phase == .failed)
         #expect(result.currentTarget == .p4)
@@ -278,8 +302,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     func unknownVersionInstallsThatTarget(target: DeviceFirmwareTarget) async throws {
         let engine = WorkflowEngineDouble(versionMissing: target)
         let targets: [DeviceFirmwareTarget] = [.tx, .rx, .p4]
-        let workflow = make(engine: engine, targets: targets)
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged(targets))
         let result = try await terminal(workflow)
         #expect(result.phase == .succeeded)
         #expect(result.unavailableTargets.isEmpty)
@@ -289,8 +313,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test
     func allControllerUnreachableFailsInsteadOfPretendingSuccess() async throws {
         let engine = WorkflowEngineDouble(connected: false)
-        let workflow = make(engine: engine, targets: [.tx], connectionTimeout: .milliseconds(10))
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine, connectionTimeout: .milliseconds(10))
+        try await workflow.startStagedUpdate(files: staged([.tx]))
         let result = try await terminal(workflow)
         #expect(result.phase == .failed)
         #expect(result.unavailableTargets == [.tx])
@@ -300,16 +324,16 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test
     func waitingCanBeCancelledAndRestartedWithoutLosingReservation() async throws {
         let engine = WorkflowEngineDouble(connected: false)
-        let workflow = make(engine: engine, targets: [.tx])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.tx]))
         try await waitForCheck(engine)
-        await #expect(throws: DeviceFirmwareUpdateError.busy) { try await workflow.startBundledUpdate() }
+        await #expect(throws: DeviceFirmwareUpdateError.busy) { try await workflow.startStagedUpdate(files: staged([.tx])) }
         await workflow.cancelWaiting()
         #expect(try await terminal(workflow).phase == .idle)
         #expect(await engine.installed.isEmpty)
         #expect(await engine.displayPhases.last == .hidden)
         await engine.connect()
-        try await workflow.startBundledUpdate()
+        try await workflow.startStagedUpdate(files: staged([.tx]))
         #expect(try await terminal(workflow).phase == .succeeded)
         #expect(await engine.installed == [.tx])
     }
@@ -317,8 +341,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test
     func displayFailureCannotEraseTheUncertainActivation() async throws {
         let engine = WorkflowEngineDouble(failingTarget: .rx, uncertain: true, failErrorDisplay: true)
-        let workflow = make(engine: engine, targets: [.tx, .rx, .p4])
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine)
+        try await workflow.startStagedUpdate(files: staged([.tx, .rx, .p4]))
         let result = try await terminal(workflow)
         #expect(result.phase == .outcomeUnknown)
         #expect(result.failure?.requiresReconciliation == true)
@@ -330,8 +354,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
     @Test(arguments: [true, false])
     func uncertainP4BootstrapCanStillBeQueriedThroughTheOldReceiver(connected: Bool) async throws {
         let engine = WorkflowEngineDouble(uiSupported: false, failingTarget: .p4, uncertain: true)
-        let workflow = make(engine: engine, targets: [.p4, .tx], connectionTimeout: .milliseconds(100))
-        try await workflow.startBundledUpdate()
+        let workflow = make(engine: engine, connectionTimeout: .milliseconds(100))
+        try await workflow.startStagedUpdate(files: staged([.p4, .tx]))
         #expect(try await terminal(workflow).phase == .outcomeUnknown)
         await engine.allowRetry()
         await engine.rejectReconciliation()
@@ -351,8 +375,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
         switch target {
         case .tx:
             let engine = WorkflowEngineDouble(failingTarget: .tx, uncertain: true)
-            let workflow = make(engine: engine, targets: [.tx], connectionTimeout: .milliseconds(10))
-            try await workflow.startBundledUpdate()
+            let workflow = make(engine: engine, connectionTimeout: .milliseconds(10))
+            try await workflow.startStagedUpdate(files: staged([.tx]))
             #expect(try await terminal(workflow).phase == .outcomeUnknown)
             await engine.allowRetry()
             await engine.disconnect()
@@ -366,8 +390,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
             #expect(await engine.controllerChecks >= 2)
         case .rx:
             let engine = WorkflowEngineDouble(failingTarget: .rx, uncertain: true)
-            let workflow = make(engine: engine, targets: [.rx], connectionTimeout: .milliseconds(10))
-            try await workflow.startBundledUpdate()
+            let workflow = make(engine: engine, connectionTimeout: .milliseconds(10))
+            try await workflow.startStagedUpdate(files: staged([.rx]))
             #expect(try await terminal(workflow).phase == .outcomeUnknown)
             await engine.allowRetry()
             await engine.disconnect()
@@ -378,8 +402,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
             #expect(await engine.controllerChecks == 0)
         default:
             let engine = WorkflowEngineDouble(failingTarget: .p4, uncertain: true, connected: false)
-            let workflow = make(engine: engine, targets: [.p4], connectionTimeout: .milliseconds(10))
-            try await workflow.startBundledUpdate()
+            let workflow = make(engine: engine, connectionTimeout: .milliseconds(10))
+            try await workflow.startStagedUpdate(files: staged([.p4]))
             #expect(try await terminal(workflow).phase == .outcomeUnknown)
             await engine.allowRetry()
             try await workflow.reconcile()
@@ -400,12 +424,20 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
         throw DeviceFirmwareUpdateError.invalidRequest("Controller gate was never reached")
     }
 
-    private func make(engine: WorkflowEngineDouble, targets: [DeviceFirmwareTarget], connectionTimeout: Duration = .seconds(2)) -> DeviceFirmwareWorkflowCoordinator {
+    private func make(engine: WorkflowEngineDouble, connectionTimeout: Duration = .seconds(2)) -> DeviceFirmwareWorkflowCoordinator {
         let screen = ScreenFirmwareUpdateCoordinator(transfer: WorkflowScreenDouble(), deviceInspector: WorkflowScreenDouble(),
             activationJournal: WorkflowScreenDouble())
         return DeviceFirmwareWorkflowCoordinator(device: engine, screen: screen, controller: engine,
-            display: engine, availableTargets: { targets },
-            controllerSettleTimeout: connectionTimeout, controllerPollInterval: .milliseconds(10))
+            display: engine, controllerSettleTimeout: connectionTimeout, controllerPollInterval: .milliseconds(10))
+    }
+
+    /// Stand-in staged packages, one per target; the engine double reads only which target a package belongs to.
+    private func staged(_ targets: [DeviceFirmwareTarget]) -> [DeviceFirmwareTarget: StagedDeviceFirmwareFiles] {
+        Dictionary(uniqueKeysWithValues: targets.map { target in
+            (target, StagedDeviceFirmwareFiles(imageURL: URL(fileURLWithPath: "/tmp/staged/\(target.rawValue).bin"),
+                manifestURL: target == .p4 ? nil : URL(fileURLWithPath: "/tmp/staged/\(target.rawValue).json"),
+                assetsURL: nil, totalBytes: 10))
+        })
     }
 
     private func terminal(_ workflow: DeviceFirmwareWorkflowCoordinator) async throws -> DeviceFirmwareWorkflowSnapshot {
@@ -422,6 +454,8 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
 actor WorkflowEngineDouble: DeviceFirmwareWorkflowPort, ControllerUSBSource, DeviceFirmwareWorkflowPresentationPort {
     var resets = 0
     var installed: [DeviceFirmwareTarget] = []
+    /// The image the workflow handed over for each install, in call order.
+    var installedFiles: [URL] = []
     var inspected: [DeviceFirmwareTarget] = []
     var reconciled: [DeviceFirmwareTarget] = []
     var controllerChecks = 0
@@ -456,7 +490,7 @@ actor WorkflowEngineDouble: DeviceFirmwareWorkflowPort, ControllerUSBSource, Dev
     }
     func status(target: DeviceFirmwareTarget) -> DeviceFirmwareUpdateSnapshot { current }
     func makeSnapshotStream() -> AsyncStream<DeviceFirmwareUpdateSnapshot> { AsyncStream { $0.finish() } }
-    func preflight(target: DeviceFirmwareTarget) throws -> DeviceFirmwareImageMetadata {
+    func preflight(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles) throws -> DeviceFirmwareImageMetadata {
         if target == preflightFailure { throw DeviceFirmwareUpdateError.invalidRequest("Corrupt test package") }
         return .init(target: target, productID: target.rawValue, version: "2.0.0", revision: 0x02000000, byteCount: 1, sha256: "test")
     }
@@ -478,15 +512,15 @@ actor WorkflowEngineDouble: DeviceFirmwareWorkflowPort, ControllerUSBSource, Dev
         }
         return value
     }
-    func bundledFirmwareMatches(_ observation: DeviceFirmwareUpdateSnapshot) -> Bool { false }
     func setRunning(target: DeviceFirmwareTarget, major: Int) { running[target.rawValue] = major }
-    func allowRetry() { failingTarget = nil; installed = [] }
+    func allowRetry() { failingTarget = nil; installed = []; installedFiles = [] }
     func rejectReconciliation() { reconciliationFails = true }
     func connect() { connected = true }
     func disconnect() { connected = false }
-    func install(target: DeviceFirmwareTarget, workflowID: UUID?) throws -> DeviceFirmwareUpdateSnapshot {
+    func install(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles, workflowID: UUID?) throws -> DeviceFirmwareUpdateSnapshot {
         #expect(workflowID != nil)
         installed.append(target)
+        installedFiles.append(files.imageURL)
         if failingTarget == target {
             current = .init(target: target, phase: uncertain ? .outcomeUnknown : .failed)
             current.failure = .init(description: "test failure", requiresReconciliation: uncertain)

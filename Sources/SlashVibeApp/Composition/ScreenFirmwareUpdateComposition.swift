@@ -15,10 +15,6 @@ enum ScreenFirmwareUpdateComposition {
         let imageInspector: any ScreenFirmwareImageInspector
         /// OTA control plane handler: the CLI socket is served by the helper at the original fixed path (delivered back via IPC).
         let controlHandler: ScreenFirmwareUpdateControlHandler
-        /// Remote staging slot (in-package directory fallback): the landing point of applyRemoteFiles in the remote distribution flow.
-        /// The user update page recognizes only the remote verdict; the built-in fallback serves only the engineering control channel (screen-ota / esp32 scripts);
-        /// the default build's built-in directory is an empty manifest, so when the engineering channel carries no image path it too can only use remote staging.
-        let mergedFirmwareCatalog: MergedDeviceFirmwareCatalog
     }
 
     static func make(
@@ -70,17 +66,13 @@ enum ScreenFirmwareUpdateComposition {
             },
             isVoiceBusy: isVoiceBusy
         )
-        let firmwareBundleURL = Bundle.main.url(forResource: "DeviceFirmware", withExtension: "bundle")
-        let firmwareResources = firmwareBundleURL.flatMap { Bundle(url: $0)?.resourceURL }
-        let bundledFirmware = BundledDeviceFirmwareCatalog(resourcesURL: firmwareResources)
-        let mergedFirmware = MergedDeviceFirmwareCatalog(bundled: bundledFirmware)
         let assetsInspector = ScreenUIAssetImageInspector()
         let deviceCoordinator = DeviceFirmwareUpdateCoordinator(screen: coordinator, controller: maintenance,
             screenInspector: imageInspector, assetsInspector: assetsInspector,
             micInspector: TXRXFirmwareImageInspector(), provider: MicFirmwareMaintenanceSessionStarter(provider: provider),
-            journal: micJournal, bundledFirmware: { try mergedFirmware.files(for: $0) })
+            journal: micJournal)
         let workflowCoordinator = DeviceFirmwareWorkflowCoordinator(device: deviceCoordinator, screen: coordinator,
-            controller: maintenance, display: maintenance, availableTargets: { try mergedFirmware.availableTargets() })
+            controller: maintenance, display: maintenance)
         let controlHandler = ScreenFirmwareUpdateControlHandler(
             coordinator: coordinator,
             hallCoordinator: hallCoordinator,
@@ -100,8 +92,7 @@ enum ScreenFirmwareUpdateComposition {
             deviceCoordinator: deviceCoordinator,
             coordinator: coordinator,
             imageInspector: imageInspector,
-            controlHandler: controlHandler,
-            mergedFirmwareCatalog: mergedFirmware
+            controlHandler: controlHandler
         )
     }
 

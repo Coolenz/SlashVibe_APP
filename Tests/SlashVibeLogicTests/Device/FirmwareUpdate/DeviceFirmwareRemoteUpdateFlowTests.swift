@@ -8,6 +8,8 @@ import Testing
 
 actor FlowEngineDouble: DeviceFirmwareWorkflowPort, ControllerUSBSource, DeviceFirmwareWorkflowPresentationPort {
     private(set) var installed: [DeviceFirmwareTarget] = []
+    /// The package images the workflow handed over, in install order.
+    private(set) var installedFiles: [URL] = []
     private var running: [String: Int] = ["p4": 1, "tx": 1, "rx": 1]
     private var current = DeviceFirmwareUpdateSnapshot(target: .p4)
     private var controllerReady = true
@@ -19,7 +21,7 @@ actor FlowEngineDouble: DeviceFirmwareWorkflowPort, ControllerUSBSource, DeviceF
     func snapshot() -> DeviceFirmwareUpdateSnapshot { current }
     func status(target: DeviceFirmwareTarget) -> DeviceFirmwareUpdateSnapshot { current }
     func makeSnapshotStream() -> AsyncStream<DeviceFirmwareUpdateSnapshot> { AsyncStream { $0.finish() } }
-    func preflight(target: DeviceFirmwareTarget) throws -> DeviceFirmwareImageMetadata {
+    func preflight(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles) throws -> DeviceFirmwareImageMetadata {
         .init(target: target, productID: target.rawValue, version: "2.0.0",
               revision: 0x02000000, byteCount: 1, sha256: "test")
     }
@@ -38,9 +40,9 @@ actor FlowEngineDouble: DeviceFirmwareWorkflowPort, ControllerUSBSource, DeviceF
         }
         return value
     }
-    func bundledFirmwareMatches(_ observation: DeviceFirmwareUpdateSnapshot) -> Bool { false }
-    func install(target: DeviceFirmwareTarget, workflowID: UUID?) throws -> DeviceFirmwareUpdateSnapshot {
+    func install(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles, workflowID: UUID?) throws -> DeviceFirmwareUpdateSnapshot {
         installed.append(target)
+        installedFiles.append(files.imageURL)
         running[target.rawValue] = 2
         current = .init(target: target, phase: .succeeded)
         return current
@@ -84,28 +86,6 @@ actor StubStager: RemoteDeviceFirmwareStagingPort {
         if let failure { throw failure }
         progress?(targets.totalPackageBytes)
         return files
-    }
-}
-
-private final class RemoteSlotRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var applied: [[DeviceFirmwareTarget: StagedDeviceFirmwareFiles]?] = []
-    func record(_ value: [DeviceFirmwareTarget: StagedDeviceFirmwareFiles]?) {
-        lock.lock()
-        applied.append(value)
-        lock.unlock()
-    }
-    var values: [[DeviceFirmwareTarget: StagedDeviceFirmwareFiles]?] {
-        lock.lock()
-        defer { lock.unlock() }
-        return applied
-    }
-    /// Whether the last slot was explicitly cleared (a record exists and its content is nil, as opposed to never recorded).
-    var lastWasCleared: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if case .some(.none) = applied.last { return true }
-        return false
     }
 }
 
@@ -214,11 +194,10 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         recorded: DeviceFirmwareReportedVersions = DeviceFirmwareReportedVersions(
             p4: P4FirmwareVersion(string: "0.3.55"), tx: nil, rx: nil),
         probes: DeviceFirmwareProbes? = nil,
-        availableTargets: @escaping @Sendable () throws -> [DeviceFirmwareTarget] = { [.p4] },
         isVoiceBusy: Bool = false,
         stagerOverride: (any RemoteDeviceFirmwareStagingPort)? = nil
     ) -> (flow: DeviceFirmwareRemoteUpdateFlow, engine: FlowEngineDouble, stager: StubStager,
-          registry: UpdateActivityRegistry, slot: RemoteSlotRecorder, source: StubFlowManifestSource,
+          registry: UpdateActivityRegistry, source: StubFlowManifestSource,
           probe: ProbeDouble, recorded: RecordedDouble) {
         let engine = FlowEngineDouble()
         let screen = ScreenFirmwareUpdateCoordinator(
@@ -226,12 +205,10 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
             activationJournal: FlowScreenDouble())
         let workflow = DeviceFirmwareWorkflowCoordinator(
             device: engine, screen: screen, controller: engine, display: engine,
-            availableTargets: availableTargets,
             controllerSettleTimeout: .milliseconds(80), controllerPollInterval: .milliseconds(10))
         let stager = StubStager()
         let staging: any RemoteDeviceFirmwareStagingPort = stagerOverride ?? stager
         let registry = UpdateActivityRegistry(isVoiceBusy: { isVoiceBusy })
-        let slot = RemoteSlotRecorder()
         let source = StubFlowManifestSource(result: manifestResult)
         let probe = ProbeDouble(probes: probes ?? screenOnline)
         let recordedStore = RecordedDouble(initial: recorded)
@@ -243,10 +220,9 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
             stager: staging,
             workflow: workflow,
             registry: registry,
-            applyRemoteFiles: { slot.record($0) },
             appVersion: { "0.3.6" },
             channel: .prod)
-        return (flow, engine, stager, registry, slot, source, probe, recordedStore)
+        return (flow, engine, stager, registry, source, probe, recordedStore)
     }
 
     // MARK: Background verdict (manifest × local records, without touching the device)
@@ -254,7 +230,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
     /// The background ruling looks only at the manifest + local records and does not touch the device: all four conclusions come from the same entry.
     @Test(arguments: [
         "plansUpdateFromRecord", "upToDateWhenRecordCurrent",
-        "manifestFailureFallsBackToBundled", "requiresAppUpdate",
+        "manifestFailureIsUnavailable", "requiresAppUpdate",
     ])
     func refreshAdjudicatesFromRecordWithoutProbing(scenario: String) async throws {
         let manifestResult: Result<UpdateManifest, any Error>
@@ -263,7 +239,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
             manifestResult = .success(manifestWithP4("0.3.60"))
         case "upToDateWhenRecordCurrent":
             manifestResult = .success(manifestWithP4("0.3.55"))
-        case "manifestFailureFallsBackToBundled":
+        case "manifestFailureIsUnavailable":
             manifestResult = .failure(UpdateManifestError.offline)
         default:
             manifestResult = .success(manifest(with: DeviceFirmwareReleaseSet(
@@ -283,7 +259,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
             #expect(targets == [.p4])
         case "upToDateWhenRecordCurrent":
             #expect(snapshot.status == .upToDate)
-        case "manifestFailureFallsBackToBundled":
+        case "manifestFailureIsUnavailable":
             #expect(snapshot.status == .manifestUnavailable)
         default:
             #expect(snapshot.status == .requiresAppUpdate(minAppVersion: "0.4.0"))
@@ -349,8 +325,9 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         #expect(await disconnected.engine.installed.isEmpty)
     }
 
+    /// The workflow installs exactly the packages the stager handed over; afterwards the flow releases the mutual exclusion.
     @Test
-    func stageAndStartRunsWorkflowThenClearsRemoteSlot() async throws {
+    func stageAndStartRunsWorkflowWithTheStagedPackages() async throws {
         let made = make(manifestResult: .success(manifestWithP4("0.3.60")))
         await made.stager.setFiles([.p4: StagedDeviceFirmwareFiles(
             imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"),
@@ -365,11 +342,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         #expect(snapshot.plan == nil)
         let installed = await made.engine.installed
         #expect(installed == [.p4])
-        // The slot first holds the remote file and is cleared once the workflow wraps up
-        #expect(made.slot.values.count == 2)
-        let firstApplied = made.slot.values.first.flatMap { $0 }
-        #expect(firstApplied?[.p4] != nil)
-        #expect(made.slot.lastWasCleared)
+        #expect(await made.engine.installedFiles.map(\.lastPathComponent) == ["p4.bin"])
         // Mutual exclusion released
         #expect(await made.registry.activeKinds().isEmpty)
     }
@@ -380,8 +353,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         let set = DeviceFirmwareReleaseSet(
             id: "s1", minAppVersion: nil, notesZh: "n", notesEn: "n",
             p4: p4Target(version: "0.3.60"), tx: txTarget(version: "1.1.0.110"), rx: nil)
-        let made = make(manifestResult: .success(manifest(with: set)),
-                        availableTargets: { [.tx, .p4] })
+        let made = make(manifestResult: .success(manifest(with: set)))
         // TX is online at check time and drops offline at install time (controller not ready within the settle window → skipped as not connected).
         await made.engine.setControllerReady(false)
         await made.flow.refreshLive()
@@ -410,7 +382,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
     }
 
     @Test
-    func stageFailureReleasesMutexAndClearsSlotAndAllowsRetry() async throws {
+    func stageFailureReleasesMutexAndAllowsRetry() async throws {
         let made = make(manifestResult: .success(manifestWithP4("0.3.60")))
         await made.stager.setFiles([:], failure: URLError(.timedOut))
         await made.flow.refreshLive()
@@ -426,7 +398,6 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         }
         #expect(retryable)
         #expect(await made.registry.activeKinds().isEmpty)
-        #expect(made.slot.lastWasCleared)
         #expect(await made.engine.installed.isEmpty)
 
         // The same ruled plan can be retried (the withdraw-window re-check lives in the downloader).

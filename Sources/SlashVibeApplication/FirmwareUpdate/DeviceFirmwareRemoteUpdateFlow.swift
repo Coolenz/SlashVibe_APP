@@ -27,7 +27,7 @@ public enum DeviceFirmwareLiveCheckOutcome: Sendable, Equatable {
 }
 
 /// Pre-flow for remote firmware distribution: manifest verdict (DeviceUpdatePlanner) → staged download (including the recheck in the
-/// withdrawal window) → merge into the merged directory → trigger the existing OTA workflow and wait for it to wrap up.
+/// withdrawal window) → hand the staged packages to the install workflow and wait for it to wrap up.
 /// Progress and results of the install segment are carried by DeviceFirmwareWorkflowSnapshot; this flow publishes only the pre-segment.
 /// Mutual exclusion: stageAndStart holds .deviceFirmware throughout and releases it only when the workflow ends.
 public actor DeviceFirmwareRemoteUpdateFlow {
@@ -41,7 +41,6 @@ public actor DeviceFirmwareRemoteUpdateFlow {
     private let stager: any RemoteDeviceFirmwareStagingPort
     private let workflow: DeviceFirmwareWorkflowCoordinator
     private let registry: UpdateActivityRegistry
-    private let applyRemoteFiles: @Sendable ([DeviceFirmwareTarget: StagedDeviceFirmwareFiles]?) -> Void
     private let appVersion: @Sendable () -> String
     private let channel: UpdateChannel
 
@@ -60,7 +59,6 @@ public actor DeviceFirmwareRemoteUpdateFlow {
         stager: any RemoteDeviceFirmwareStagingPort,
         workflow: DeviceFirmwareWorkflowCoordinator,
         registry: UpdateActivityRegistry,
-        applyRemoteFiles: @escaping @Sendable ([DeviceFirmwareTarget: StagedDeviceFirmwareFiles]?) -> Void,
         appVersion: @escaping @Sendable () -> String,
         channel: UpdateChannel
     ) {
@@ -71,7 +69,6 @@ public actor DeviceFirmwareRemoteUpdateFlow {
         self.stager = stager
         self.workflow = workflow
         self.registry = registry
-        self.applyRemoteFiles = applyRemoteFiles
         self.appVersion = appVersion
         self.channel = channel
     }
@@ -173,17 +170,14 @@ public actor DeviceFirmwareRemoteUpdateFlow {
                     Task { await self?.receiveStagingProgress(bytes) }
                 })
 
-            applyRemoteFiles(files)
             var staged = current
             staged.status = .staged
             staged.stagedBytes = staged.stagedTotalBytes
             commit(staged)
 
-            try await workflow.startBundledUpdate(downloadedBytes: files.mapValues(\.totalBytes))
+            try await workflow.startStagedUpdate(files: files)
             await waitForWorkflowCompletion()
             await registry.end(.deviceFirmware)
-            // After the workflow wraps up, clear the remote slot: the next refresh decides again.
-            applyRemoteFiles(nil)
             let outcome = await workflow.snapshot()
             if outcome.phase == .succeeded {
                 // Write back only the targets actually installed this time; skipped (not connected) targets are not written back, and the debt is kept until the next reminder.
@@ -196,7 +190,6 @@ public actor DeviceFirmwareRemoteUpdateFlow {
             }
         } catch {
             await registry.end(.deviceFirmware)
-            applyRemoteFiles(nil)
             var value = current
             value.status = .failed(
                 description: error.localizedDescription,

@@ -126,9 +126,6 @@ if [[ ! -d "$APP_PATH" ]]; then
     exit 1
 fi
 
-# Also enforce this when --skip-build reuses an existing app.
-python3 "$ROOT_DIR/Scripts/check_device_firmware.py" --require-tracked --app "$APP_PATH"
-
 APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")"
 if [[ -z "$APP_VERSION" ]]; then
     echo "CFBundleShortVersionString missing in $APP_PATH/Contents/Info.plist" >&2
@@ -157,7 +154,6 @@ mkdir -p "$STAGING_DIR/.background"
 echo "==> Staging volume contents"
 # ditto preserves code signatures and metadata where cp -R does not.
 ditto "$APP_PATH" "$STAGING_DIR/$APP_NAME"
-python3 "$ROOT_DIR/Scripts/check_device_firmware.py" --app "$STAGING_DIR/$APP_NAME"
 ln -s /Applications "$STAGING_DIR/Applications"
 
 echo "==> Rendering installer background (v$APP_VERSION)"

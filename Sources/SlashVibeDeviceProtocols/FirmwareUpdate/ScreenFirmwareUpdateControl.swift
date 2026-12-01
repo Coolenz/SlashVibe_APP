@@ -12,7 +12,6 @@ public enum ScreenFirmwareUpdateControlCommand: String, Codable, Sendable, Equat
     case hallCapture = "hall-capture"
     case hallCaptureStop = "hall-capture-stop"
     case hallLabel = "hall-label"
-    case update
     case workflowStatus = "workflow-status"
     case cancelWaiting = "cancel-waiting"
     case workflowReconcile = "workflow-reconcile"

@@ -7,7 +7,7 @@ import Foundation
 /// connection state is kept separately in the snapshot's probes.
 public enum DeviceFirmwareRemotePlanStatus: Sendable, Equatable {
     case notChecked
-    /// The manifest is unavailable (not logged in / offline / never checked) → take the built-in catalog flow.
+    /// The manifest is unavailable (not logged in / offline / never checked): nothing is staged and nothing is installed.
     case manifestUnavailable
     case upToDate
     /// There are outstanding targets (including endpoints that are not connected).

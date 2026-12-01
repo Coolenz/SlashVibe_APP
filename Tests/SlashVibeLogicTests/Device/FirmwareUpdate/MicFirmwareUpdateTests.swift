@@ -248,11 +248,10 @@ struct MicFirmwareUpdateTests {
         defer { fixture.remove() }
         let session = MicSessionDouble(preEndRevisions: [1, revision])
         let journal = MicJournalDouble()
-        let imageURL = fixture.image
-        let pair = makeCoordinator(session: session, journal: journal, bundledFirmware: { _ in (imageURL, nil, nil) })
+        let pair = makeCoordinator(session: session, journal: journal)
         let workflow = DeviceFirmwareWorkflowCoordinator(device: pair.device, screen: pair.screen,
-            controller: ReadyController(), display: WorkflowDisplayDouble(), availableTargets: { [target] })
-        try await workflow.startBundledUpdate()
+            controller: ReadyController(), display: WorkflowDisplayDouble())
+        try await workflow.startStagedUpdate(files: [target: stagedPackage(fixture)])
         let result = try await waitForWorkflow(workflow)
         #expect(result.phase == .succeeded)
         #expect(await session.beginCount == 1)
@@ -265,15 +264,16 @@ struct MicFirmwareUpdateTests {
         defer { fixture.remove() }
         let gate = MicTestGate()
         let session = MicSessionDouble(gate: gate)
-        let imageURL = fixture.image
-        let pair = makeCoordinator(session: session, journal: MicJournalDouble(), bundledFirmware: { _ in (imageURL, nil, nil) })
+        let pair = makeCoordinator(session: session, journal: MicJournalDouble())
         let workflow = DeviceFirmwareWorkflowCoordinator(device: pair.device, screen: pair.screen,
-            controller: ReadyController(), display: WorkflowDisplayDouble(), availableTargets: { [.rx] })
-        try await workflow.startBundledUpdate()
+            controller: ReadyController(), display: WorkflowDisplayDouble())
+        let package = stagedPackage(fixture)
+        let files: [DeviceFirmwareTarget: StagedDeviceFirmwareFiles] = [.rx: package]
+        try await workflow.startStagedUpdate(files: files)
         await gate.waitUntilEntered()
         #expect(await workflow.snapshot().phase == .installing)
-        await #expect(throws: DeviceFirmwareUpdateError.busy) { try await workflow.startBundledUpdate() }
-        await #expect(throws: DeviceFirmwareUpdateError.busy) { try await pair.device.install(target: .rx) }
+        await #expect(throws: DeviceFirmwareUpdateError.busy) { try await workflow.startStagedUpdate(files: files) }
+        await #expect(throws: DeviceFirmwareUpdateError.busy) { try await pair.device.install(target: .rx, files: package) }
         await #expect(throws: ScreenFirmwareDeviceRestartError.operationAlreadyInProgress) { try await pair.screen.restartCurrentDevice() }
         await workflow.cancelWaiting()
         await gate.open()
@@ -476,17 +476,15 @@ struct MicFirmwareUpdateTests {
         #expect(try await installation.value.phase == .succeeded)
     }
 
+    /// The batch entry points take the target's package as an argument; the inspector reads the manifest sidecar next to the image.
     @Test
-    func productEntryUsesBundledFirmwareWithoutFileSelection() async throws {
+    func batchEntryPointsInstallThePackageHandedOverByTheWorkflow() async throws {
         let fixture = try MicImageFixture(target: .rx)
         defer { fixture.remove() }
-        let url = fixture.image
-        let pair = makeCoordinator(session: MicSessionDouble(), journal: MicJournalDouble(), bundledFirmware: { target in
-            #expect(target == .rx)
-            return (url, nil, nil)
-        })
-        #expect(try await pair.device.preflight(target: .rx).version == "1.2.3.4")
-        #expect(try await pair.device.install(target: .rx).phase == .succeeded)
+        let pair = makeCoordinator(session: MicSessionDouble(), journal: MicJournalDouble())
+        let package = stagedPackage(fixture)
+        #expect(try await pair.device.preflight(target: .rx, files: package).version == "1.2.3.4")
+        #expect(try await pair.device.install(target: .rx, files: package).phase == .succeeded)
     }
 
     /// Precondition gate that the controller is present for TX OTA IO (RX has no such gate, see rxReconciliation…).
@@ -497,13 +495,12 @@ struct MicFirmwareUpdateTests {
         let session = MicSessionDouble()
         let controller = WorkflowControllerDouble()
         let display = WorkflowDisplayDouble()
-        let url = fixture.image
         let pair = makeCoordinator(session: session, journal: MicJournalDouble(), controller: controller,
-            screenInspector: WorkflowP4Inspector(), bundledFirmware: { _ in (url, nil, nil) })
+            screenInspector: WorkflowP4Inspector())
         let workflow = DeviceFirmwareWorkflowCoordinator(device: pair.device, screen: pair.screen,
-            controller: controller, display: display, availableTargets: { [.tx] },
+            controller: controller, display: display,
             controllerSettleTimeout: .seconds(5), controllerPollInterval: .milliseconds(10))
-        try await workflow.startBundledUpdate()
+        try await workflow.startStagedUpdate(files: [.tx: stagedPackage(fixture)])
         for _ in 0..<200 {
             if await controller.checks > 0 { break }
             try await Task.sleep(for: .milliseconds(5))
@@ -525,15 +522,13 @@ struct MicFirmwareUpdateTests {
     func connectingControllerContinuesWithoutASecondClickAndSkipsAbsentTargets() async throws {
         let fixture = try MicImageFixture(target: .tx)
         defer { fixture.remove() }
-        let url = fixture.image
         let session = MicSessionDouble()
         let controller = WorkflowControllerDouble()
-        let pair = makeCoordinator(session: session, journal: MicJournalDouble(), controller: controller,
-            bundledFirmware: { target in #expect(target == .tx); return (url, nil, nil) })
+        let pair = makeCoordinator(session: session, journal: MicJournalDouble(), controller: controller)
         let workflow = DeviceFirmwareWorkflowCoordinator(device: pair.device, screen: pair.screen,
-            controller: controller, display: WorkflowDisplayDouble(), availableTargets: { [.tx] },
+            controller: controller, display: WorkflowDisplayDouble(),
             controllerSettleTimeout: .seconds(5), controllerPollInterval: .milliseconds(10))
-        try await workflow.startBundledUpdate()
+        try await workflow.startStagedUpdate(files: [.tx: stagedPackage(fixture)])
         for _ in 0..<200 {
             if await controller.checks > 0 { break }
             try await Task.sleep(for: .milliseconds(5))
@@ -899,10 +894,7 @@ private struct EmptyScreenJournal: ScreenFirmwareActivationJournalStore {
 private func makeCoordinator(session: MicSessionDouble, journal: MicJournalDouble, timeout: Duration = .seconds(2), stableDuration: Duration = .zero,
     pollInterval: Duration = .milliseconds(10),
     controller: any ControllerUSBSource = ReadyController(),
-    screenInspector: any ScreenFirmwareImageInspector = ESP32P4FirmwareImageInspector(policy: .init(maximumImageSize: 5 * 1024 * 1024, allowedProjectNames: ["lvgl_demo_v9"])),
-    bundledFirmware: @escaping DeviceFirmwareUpdateCoordinator.BundledFirmwareSource = { _ in
-        throw DeviceFirmwareUpdateError.invalidRequest("no test bundle")
-    })
+    screenInspector: any ScreenFirmwareImageInspector = ESP32P4FirmwareImageInspector(policy: .init(maximumImageSize: 5 * 1024 * 1024, allowedProjectNames: ["lvgl_demo_v9"])))
     -> (device: DeviceFirmwareUpdateCoordinator, screen: ScreenFirmwareUpdateCoordinator) {
     let screen = ScreenFirmwareUpdateCoordinator(transfer: UnusedScreenTransfer(), deviceInspector: UnusedScreenInspector(),
         activationJournal: EmptyScreenJournal(), validatePeripheralActivation: {
@@ -910,9 +902,14 @@ private func makeCoordinator(session: MicSessionDouble, journal: MicJournalDoubl
         })
     let device = DeviceFirmwareUpdateCoordinator(screen: screen, controller: controller, screenInspector: screenInspector,
         assetsInspector: ScreenUIAssetImageInspector(), micInspector: TXRXFirmwareImageInspector(), provider: session,
-        journal: journal, bundledFirmware: bundledFirmware, stableDuration: stableDuration,
+        journal: journal, stableDuration: stableDuration,
         confirmationTimeout: { _ in timeout }, confirmationPollInterval: pollInterval)
     return (device, screen)
+}
+
+/// The fixture's image as the target's staged package; the inspector reads the manifest sidecar next to the image.
+private func stagedPackage(_ fixture: MicImageFixture) -> StagedDeviceFirmwareFiles {
+    .init(imageURL: fixture.image, manifestURL: nil, assetsURL: nil, totalBytes: Int64(fixture.bytes.count))
 }
 
 actor MicTestGate {

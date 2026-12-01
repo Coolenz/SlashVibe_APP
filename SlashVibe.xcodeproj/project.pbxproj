@@ -395,7 +395,6 @@
 		B33333333333333333333333 /* Sources/SlashVibeInfrastructure */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeInfrastructure; sourceTree = SOURCE_ROOT; };
 		B44444444444444444444444 /* Sources/SlashVibeApplication */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeApplication; sourceTree = SOURCE_ROOT; };
 		B55555555555555555555555 /* Sources/SlashVibeApp */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (C11111111111111111111111 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = Sources/SlashVibeApp; sourceTree = SOURCE_ROOT; };
-		B77777777777777777777777 /* Resources */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Resources; sourceTree = SOURCE_ROOT; };
 		B88888888888888888888888 /* Tests/SlashVibeTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Tests/SlashVibeTests; sourceTree = SOURCE_ROOT; };
 		B99999999999999999999999 /* Config */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Config; sourceTree = SOURCE_ROOT; };
 		C2A00000000000000000001B /* Tests/SlashVibeTests/Support */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Tests/SlashVibeTests/Support; sourceTree = SOURCE_ROOT; };
@@ -545,14 +544,6 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		52D7C2BCB1E988E1406A000E /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				B77777777777777777777777 /* Resources */,
-			);
-			name = Resources;
-			sourceTree = "<group>";
-		};
 		A11111111111111111111111 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
@@ -570,7 +561,6 @@
 				F79553325769EC3F2B27000C /* Sources */,
 				A11111111111111111111111 /* Tests */,
 				B6D385978CEFF8500D93000D /* Config */,
-				52D7C2BCB1E988E1406A000E /* Resources */,
 				E5B1319D30AC4FBA00F20670 /* Sources/SlashVibeDeviceRuntime */,
 				E5B131A830AC504800F20670 /* Sources/SlashVibeDeviceRuntimeCore */,
 				00C45FD35CB0F9C5F7640002 /* Products */,
@@ -710,7 +700,6 @@
 			);
 			fileSystemSynchronizedGroups = (
 				B55555555555555555555555 /* Sources/SlashVibeApp */,
-				B77777777777777777777777 /* Resources */,
 			);
 			name = SlashVibe;
 			packageProductDependencies = (

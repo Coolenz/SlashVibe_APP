@@ -4,9 +4,6 @@ import SlashVibeDeviceProtocols
 
 /// Shared UI / CLI entry point. P4 keeps its existing activation implementation.
 public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
-    public typealias BundledFirmwareSource = @Sendable (DeviceFirmwareTarget) throws -> (imageURL: URL, manifestURL: URL?, assetsURL: URL?)
-
-    private let bundledFirmware: BundledFirmwareSource
     private let controller: any ControllerUSBSource
     private let screen: ScreenFirmwareUpdateCoordinator
     private let screenInspector: any ScreenFirmwareImageInspector
@@ -28,13 +25,9 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
                 micInspector: any MicFirmwareImageInspector,
                 provider: any MicFirmwareSessionStarter,
                 journal: any MicFirmwareActivationJournalStore,
-                bundledFirmware: @escaping BundledFirmwareSource = { _ in
-                    throw DeviceFirmwareUpdateError.invalidRequest("Bundled firmware source is not configured.")
-                },
                 stableDuration: Duration = .seconds(12),
                 confirmationTimeout: @escaping @Sendable (DeviceFirmwareTarget) -> Duration = { $0 == .tx ? .seconds(90) : .seconds(45) },
                 confirmationPollInterval: Duration = .milliseconds(500)) {
-        self.bundledFirmware = bundledFirmware
         self.controller = controller
         self.screen = screen
         self.screenInspector = screenInspector
@@ -99,18 +92,15 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
         return current
     }
 
-    /// Product entry points use only the firmware shipped with this application version.
-    public func preflight(target: DeviceFirmwareTarget) async throws -> DeviceFirmwareImageMetadata {
-        guard !busy else { throw DeviceFirmwareUpdateError.busy }
-        let files = try bundledFirmware(target)
-        return try await preflight(target: target, imageURL: files.imageURL,
+    /// Batch entry points: the workflow hands each target the staged package of the batch it is running.
+    public func preflight(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles) async throws -> DeviceFirmwareImageMetadata {
+        try await preflight(target: target, imageURL: files.imageURL,
             manifestURL: files.manifestURL, assetsURL: files.assetsURL)
     }
 
-    public func install(target: DeviceFirmwareTarget, workflowID: UUID? = nil) async throws -> DeviceFirmwareUpdateSnapshot {
-        guard !busy else { throw DeviceFirmwareUpdateError.busy }
-        let files = try bundledFirmware(target)
-        return try await install(target: target, imageURL: files.imageURL,
+    public func install(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles,
+                        workflowID: UUID? = nil) async throws -> DeviceFirmwareUpdateSnapshot {
+        try await install(target: target, imageURL: files.imageURL,
             manifestURL: files.manifestURL, assetsURL: files.assetsURL, workflowID: workflowID)
     }
 
@@ -124,22 +114,6 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
             return Self.metadata(image.metadata, assetsByteCount: assets?.metadata.byteCount)
         }
         return try micInspector.inspect(target: target, imageURL: imageURL, manifestURL: manifestURL).metadata
-    }
-
-    public func bundledFirmwareMatches(_ observation: DeviceFirmwareUpdateSnapshot) throws -> Bool {
-        let files = try bundledFirmware(observation.target)
-        if observation.target == .p4 {
-            let image = try screenInspector.inspectImage(at: files.imageURL)
-            let assets = try inspectScreenAssets(image: image, assetsURL: files.assetsURL)
-            guard let running = observation.inspection?.observation,
-                  running.version == image.metadata.version,
-                  image.metadata.elfSHA256 != nil, running.elfSHA256 == image.metadata.elfSHA256,
-                  running.runningPartition == running.configuredPartition, running.health?.otaActive != true,
-                  running.health?.state == "valid", running.health?.pendingVerify == false else { return false }
-            return assets == nil || (running.uiAssets?.sha256 == assets?.metadata.sha256 && running.uiAssets?.verified == true && running.uiAssets?.ready == true)
-        }
-        let image = try micInspector.inspect(target: observation.target, imageURL: files.imageURL, manifestURL: files.manifestURL)
-        return observation.observation?.isRunning == true && observation.observation?.revision == image.metadata.revision
     }
 
     public func inspect(target: DeviceFirmwareTarget, workflowID: UUID? = nil) async throws -> DeviceFirmwareUpdateSnapshot {

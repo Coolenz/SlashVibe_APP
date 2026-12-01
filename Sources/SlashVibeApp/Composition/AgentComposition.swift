@@ -19,7 +19,6 @@ enum AgentComposition {
         let deviceInitializationCoordinator: DeviceInitializationCoordinator
         let deviceFirmwareWorkflowCoordinator: DeviceFirmwareWorkflowCoordinator
         let deviceFirmwareUpdateCoordinator: DeviceFirmwareUpdateCoordinator
-        let mergedFirmwareCatalog: MergedDeviceFirmwareCatalog
         let screenFirmwareUpdateCoordinator: ScreenFirmwareUpdateCoordinator
         let screenFirmwareImageInspector: any ScreenFirmwareImageInspector
         let screenOTAControlHandler: ScreenFirmwareUpdateControlHandler
@@ -550,7 +549,6 @@ enum AgentComposition {
             deviceInitializationCoordinator: screenFirmwareUpdate.initializationCoordinator,
             deviceFirmwareWorkflowCoordinator: screenFirmwareUpdate.workflowCoordinator,
             deviceFirmwareUpdateCoordinator: screenFirmwareUpdate.deviceCoordinator,
-            mergedFirmwareCatalog: screenFirmwareUpdate.mergedFirmwareCatalog,
             screenFirmwareUpdateCoordinator: screenFirmwareUpdate.coordinator,
             screenFirmwareImageInspector: screenFirmwareUpdate.imageInspector,
             screenOTAControlHandler: screenFirmwareUpdate.controlHandler,

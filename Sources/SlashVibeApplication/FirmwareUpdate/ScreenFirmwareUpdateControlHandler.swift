@@ -65,7 +65,7 @@ public actor ScreenFirmwareUpdateControlHandler {
             if [.hallQuery, .hallStart, .hallCancel, .hallStatus, .hallRange, .hallStream, .hallLED, .hallCapture, .hallCaptureStop, .hallLabel].contains(request.command) {
                 return await handleHall(request)
             }
-            if [.update, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed].contains(request.command) {
+            if [.workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed].contains(request.command) {
                 return await handleWorkflow(request)
             }
             if request.target != nil { return await handleDevice(request) }
@@ -73,7 +73,7 @@ public actor ScreenFirmwareUpdateControlHandler {
                 throw DeviceFirmwareUpdateError.invalidRequest("Microphone options require an explicit target.")
             }
             switch request.command {
-            case .hallQuery, .hallStart, .hallCancel, .hallStatus, .hallRange, .hallStream, .hallLED, .hallCapture, .hallCaptureStop, .hallLabel, .update, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
+            case .hallQuery, .hallStart, .hallCancel, .hallStatus, .hallRange, .hallStream, .hallLED, .hallCapture, .hallCaptureStop, .hallLabel, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
                 throw DeviceFirmwareUpdateError.invalidRequest("Use the workflow control path.")
             case .status:
                 try rejectPath(in: request)
@@ -216,10 +216,9 @@ public actor ScreenFirmwareUpdateControlHandler {
         do {
             guard let workflowCoordinator, request.target == nil, request.path == nil,
                   request.assetsPath == nil, request.manifestPath == nil else {
-                throw DeviceFirmwareUpdateError.invalidRequest("Workflow commands use only the bundled update plan.")
+                throw DeviceFirmwareUpdateError.invalidRequest("Workflow commands accept no target or image options.")
             }
             switch request.command {
-            case .update: try await workflowCoordinator.startBundledUpdate()
             case .cancelWaiting: await workflowCoordinator.cancelWaiting()
             case .workflowReconcile: try await workflowCoordinator.reconcile()
             case .resetFailed: try await workflowCoordinator.resetFailedUpdate()
@@ -254,18 +253,8 @@ public actor ScreenFirmwareUpdateControlHandler {
                 default: result = try await deviceCoordinator.reconcile(target: target)
                 }
             case .preflight, .install:
-                if request.path == nil {
-                    guard request.manifestPath == nil, request.assetsPath == nil else {
-                        throw DeviceFirmwareUpdateError.invalidRequest("Bundled firmware does not accept external manifest/assets overrides.")
-                    }
-                    if request.command == .preflight {
-                        result = .init(target: target, image: try await deviceCoordinator.preflight(target: target))
-                    } else {
-                        result = try await deviceCoordinator.install(target: target)
-                    }
-                    break
-                }
-                guard let path = request.path, path.hasPrefix("/"),
+                guard let path = request.path else { throw ScreenFirmwareUpdateControlHandlerError.pathRequired(request.command) }
+                guard path.hasPrefix("/"),
                       request.manifestPath.map({ $0.hasPrefix("/") }) ?? true,
                       request.assetsPath.map({ $0.hasPrefix("/") }) ?? true else {
                     throw DeviceFirmwareUpdateError.invalidRequest("Absolute image / manifest / assets paths required.")
@@ -280,7 +269,7 @@ public actor ScreenFirmwareUpdateControlHandler {
                     result = try await deviceCoordinator.install(target: target,
                         imageURL: URL(fileURLWithPath: path), manifestURL: manifest, assetsURL: assets)
                 }
-            case .hallQuery, .hallStart, .hallCancel, .hallStatus, .hallRange, .hallStream, .hallLED, .hallCapture, .hallCaptureStop, .hallLabel, .restart, .txusb, .update, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
+            case .hallQuery, .hallStart, .hallCancel, .hallStatus, .hallRange, .hallStream, .hallLED, .hallCapture, .hallCaptureStop, .hallLabel, .restart, .txusb, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
                 throw DeviceFirmwareUpdateError.invalidRequest("Use the existing P4 command without --target.")
             }
             return .init(id: request.id, ok: true, snapshot: nil, deviceSnapshot: result)

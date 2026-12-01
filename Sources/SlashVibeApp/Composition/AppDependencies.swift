@@ -231,8 +231,7 @@ struct AppDependencies {
                 await voiceCoordinator.isBusyForDeviceMaintenance
             },
             workflow: agent.deviceFirmwareWorkflowCoordinator,
-            lightQueries: deviceRuntime.maintenance,
-            mergedFirmwareCatalog: agent.mergedFirmwareCatalog
+            lightQueries: deviceRuntime.maintenance
         )
         speech.coordinator.setUndoInputInterceptor {
             [weak display = agent.displayCoordinator] in

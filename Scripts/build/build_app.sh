@@ -107,13 +107,6 @@ SCHEME_NAME="SlashVibe"
 DERIVED_DATA_PATH="$ROOT_DIR/.build/xcode-derived-data"
 SIGNING_IDENTITY="${SIGNING_IDENTITY:-$DEFAULT_SIGNING_IDENTITY}"
 
-# Release inputs must survive a fresh checkout; do not depend on local drop folders.
-if [[ "$XCODE_CONFIGURATION" == "Release" ]]; then
-    python3 "$ROOT_DIR/Scripts/check_device_firmware.py" --require-tracked
-else
-    python3 "$ROOT_DIR/Scripts/check_device_firmware.py"
-fi
-
 # Optional release version override (CI passes the workflow-dispatch input so
 # releases are versioned outside the pbxproj edit loop).
 # Signing policy (all CLI builds: Manual + the concrete certificate name +
@@ -207,7 +200,6 @@ rsync -a --delete "$BUILT_APP_DIR/" "$APP_DIR/"
 # Signature gate: the app (and every nested framework / helper) must verify
 # before anything ships out of dist/.
 codesign --verify --deep --strict "$APP_DIR"
-python3 "$ROOT_DIR/Scripts/check_device_firmware.py" --app "$APP_DIR"
 
 if [[ "$APP_SIGNING_PROFILE" != "local" ]]; then
     if codesign -dvv "$APP_DIR" 2>&1 | grep '^TeamIdentifier=not set' >/dev/null; then

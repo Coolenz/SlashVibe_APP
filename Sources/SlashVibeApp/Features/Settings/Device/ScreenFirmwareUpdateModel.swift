@@ -7,7 +7,6 @@ protocol DeviceFirmwareWorkflowCoordination: Sendable {
     func snapshot() async -> DeviceFirmwareWorkflowSnapshot
     func makeSnapshotStream() async -> AsyncStream<DeviceFirmwareWorkflowSnapshot>
     func refresh() async
-    func startBundledUpdate() async throws
     func cancelWaiting() async
     func reconcile() async throws
     func resetFailedUpdate() async throws

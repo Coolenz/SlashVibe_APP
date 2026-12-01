@@ -106,7 +106,7 @@ Registration of OS frameworks on the `SlashVibeDeviceRuntimeCore` side (IOKit is
 | `DevicePlugins/IOKitPluginDisplayBulkVendorPipe.swift` | `IOKit` / `IOKit.usb`: user-space interface enumeration and bulk OUT writes for the pixel-frame vendor bulk; the rest of Core code accesses it via the `PluginDisplayBulkConnection` port |
 | `Transport/IOKitSerialPortEnumerator.swift` | `IOKit`: user-space node enumeration and USB identity tracing for CDC serial port discovery; the discovery entry is injected via the `CDCPortDiscovery` seam |
 
-Device-cooperation code that lives outside `SlashVibeDeviceRuntimeCore` and so needs no entry here: `RemoteDeviceFirmwareStager` (`SlashVibeInfrastructure`; inlines the same-algorithm CRC-16/XMODEM, see the `TXRXFirmwareImageInspector.crc16` contract pair), `DirectoryEventWatcher` (`SlashVibeInfrastructure`; owns its own `DirectoryEventFanout`), `FileTailPool` (`SlashVibeInfrastructure`; does not record `BackgroundWorkGauge`, whose reader lives in the device helper process), `BundledDeviceFirmwareCatalog` (`SlashVibeInfrastructure`; inlines the display resource byte limit).
+Device-cooperation code that lives outside `SlashVibeDeviceRuntimeCore` and so needs no entry here: `RemoteDeviceFirmwareStager` (`SlashVibeInfrastructure`; inlines the same-algorithm CRC-16/XMODEM, see the `TXRXFirmwareImageInspector.crc16` contract pair), `DirectoryEventWatcher` (`SlashVibeInfrastructure`; owns its own `DirectoryEventFanout`), `FileTailPool` (`SlashVibeInfrastructure`; does not record `BackgroundWorkGauge`, whose reader lives in the device helper process).
 
 When adding an exception, both this section and the `ALLOWED` array in the script must be updated.
 

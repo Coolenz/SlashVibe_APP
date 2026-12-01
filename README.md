@@ -66,7 +66,7 @@ Its screen needs the firmware rendering library from [SlashVibe_Screen](https://
 
 ## Firmware
 
-The source code of the screen firmware is in the [SlashVibe_Screen](https://github.com/SlashVibeTeam/SlashVibe_Screen) repository. Firmware for the controller and the receiver is provided as prebuilt packages.
+The source code of the screen firmware is in the [SlashVibe_Screen](https://github.com/SlashVibeTeam/SlashVibe_Screen) repository. Firmware updates for the controller and the receiver are prebuilt and delivered through in-app remote distribution after sign-in.
 
 ## Contributing
 

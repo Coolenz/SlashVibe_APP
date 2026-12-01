@@ -335,9 +335,6 @@ actor WorkflowModelDouble: DeviceFirmwareWorkflowCoordination {
     func makeSnapshotStream() -> AsyncStream<DeviceFirmwareWorkflowSnapshot> {
         AsyncStream { continuation in self.continuation = continuation; continuation.yield(value) }
     }
-    func startBundledUpdate() {
-        value.phase = .waitingForController; continuation?.yield(value)
-    }
     func cancelWaiting() { cancels += 1; value.phase = .idle; continuation?.yield(value) }
     func reconcile() {}
     func resetFailedUpdate() async throws {
