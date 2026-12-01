@@ -198,7 +198,7 @@ if [[ "$ACTION" != "build-for-testing" && -d "${PHASE_BUNDLES[single]}" ]]; then
     # The exit status is read right after the substitution: `|| status=$?` inside it would assign in the subshell only.
     # errexit is off for that one call; a non-zero status here is the verdict this block acts on, not a script failure.
     set +e
-    summary="$(python3 "$ROOT_DIR/Scripts/testing/test_summary.py" "${PHASE_BUNDLES[single]}" --expect "$TEST_ID")"
+    summary="$(python3 "$ROOT_DIR/Scripts/testing/test_summary.py" "${PHASE_BUNDLES[single]}" "${PHASE_LOGS[single]}" --expect "$TEST_ID")"
     summary_status=$?
     set -e
     print -r -- "$summary"

@@ -57,7 +57,7 @@ Official repo automation. Keep this directory small and documented. Pass `--help
 | `testing/run_single_test.sh` | Runs a single test identifier serially (auto-routes `SlashVibeLogicTests/` to the hostless scheme; `--build-only --logic` prebuilds it). |
 | `testing/suite_selection.py` | Internal helper for `run_tests.sh`: enumerates `@Suite` declarations, enforces `[A-Za-z0-9_]` identifiers, and plans shards/filters. |
 | `testing/phase_monitor.py` | Internal helper for `lib/test-run-common.zsh`: detects startup and per-test hangs, captures samples, and writes `stall-report.txt`. |
-| `testing/test_summary.py` | Internal helper for both test runners: emits compact per-suite xcresult summaries and slow-test warnings (`>= 30s`). |
+| `testing/test_summary.py` | Internal helper for both test runners: emits compact per-suite summaries and slow-test warnings (`>= 30s`); counts and failed identifiers come from the raw log, the xcresult bundle adds the wall clock and warning count. |
 
 ### `firmware-screen/`
 
@@ -104,6 +104,6 @@ Official repo automation. Keep this directory small and documented. Pass `--help
 - **Default test scope skips Device suites**: `run_tests.sh` defaults to `software`, which skips `Tests/SlashVibeLogicTests/Device/` and `Tests/SlashVibeTests/Device/`. Run `device` or `all` before landing `SlashVibeDevice*` changes.
 - **Never run test scripts concurrently**: `run_tests.sh` and `run_single_test.sh` share DerivedData (Xcode default, or `.build/xcode-derived-data` with `--isolated`); a concurrent `xcodebuild` fails with a locked build database (exit 65, zero tests run).
 - **Quiet build output & timeouts**: both test runners print the live log path once and stay quiet until each phase finishes — do not pipe them to `tail` in the foreground (run in background and read the printed live log for progress). Per-phase timeout defaults to 600s (`SLASHVIBE_TEST_PHASE_TIMEOUT_SECONDS=0` disables; raise to e.g. 1200 for `all` on a laptop). Failures and stalls retain raw logs, xcresult, and process samples under `.build/test-runs/` (`--keep-artifacts` retains them on pass).
-- **Verify passes in raw logs**: the compact xcresult summary has missed failures before; confirm no `✘` in the raw log under `.build/test-runs/` (or pass `--verbose`).
+- **Results come from the raw log**: the xcresult bundle has dropped Swift Testing failure events on some machines (xcodebuild then exits 0), so `test_summary.py` reads counts and failed identifiers from the raw log and uses the bundle only for the wall clock and warning count. The raw logs under `.build/test-runs/` remain the record to quote from; `--verbose` prints them.
 - **Ad-hoc test signing**: set `SLASHVIBE_TEST_CODESIGN_IDENTITY=-` on machines without a development team; it only overrides the test run and leaves project settings untouched.
 - **UI preview env vars are UI-only**: `dev.sh` accepts `SLASHVIBE_UI_PREVIEW` (`dashboard|dashboard-authorized|records|dictionary|settings|voice-capsule`) and `SLASHVIBE_ONBOARDING_PREVIEW` (`0...12`), which only swap UI routing and do **not** start Hook or device runtimes. For Hook or device integration testing, run `./Scripts/dev.sh` without preview variables and complete sign-in and onboarding.

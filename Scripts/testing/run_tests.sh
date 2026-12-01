@@ -357,7 +357,7 @@ for label in "${PHASE_LABELS[@]}"; do
     print
     print -r -- "[$label] scheme: $([[ "$label" == "logic" ]] && print -r -- "$LOGIC_SCHEME" || print -r -- "$HOSTED_SCHEME")"
     if [[ "$ACTION" != "build-for-testing" && -d "${PHASE_BUNDLES[$label]}" ]]; then
-        python3 "$ROOT_DIR/Scripts/testing/test_summary.py" "${PHASE_BUNDLES[$label]}" || true
+        python3 "$ROOT_DIR/Scripts/testing/test_summary.py" "${PHASE_BUNDLES[$label]}" "${PHASE_LOGS[$label]}" || true
     fi
     print -r -- "action: $ACTION  host-process-seen: ${PHASE_HOST_READY[$label]}  elapsed: ${PHASE_ELAPSED[$label]}s  (xcodebuild exit: ${PHASE_EXITS[$label]})"
 

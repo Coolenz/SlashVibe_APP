@@ -231,8 +231,9 @@ on_interrupt() {
     exit 130
 }
 
-# Fallback decision when the result bundle loses failure events: xcodebuild reports success and xcresult has no failure records,
-# but the raw log has ✘ lines (seen on this machine; failure events could not be written into the result bundle) → treat as a test failure and
+# Fallback verdict when the result bundle loses failure events. On Xcode 27.2 every failing Swift Testing expectation was seen to be
+# dropped from the bundle (xctest logs "Failed to handle event" right before the ✘ line): xcodebuild reports success and the bundle
+# holds no failure record, while the raw log has the ✘ lines. The raw log is the only record → treat it as a test failure and
 # return 65; otherwise return 0, keeping xcodebuild's original verdict. Usage:
 #   crosscheck_log_failures <test log> <xcodebuild exit code> || phase_exit=$?
 crosscheck_log_failures() {
