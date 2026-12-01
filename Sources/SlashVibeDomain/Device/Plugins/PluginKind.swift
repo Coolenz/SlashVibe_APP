@@ -5,7 +5,7 @@ import Foundation
 public enum PluginKind: String, Sendable, Equatable {
     /// Resident process, talks to the host through PluginLink, may declare an in-App page.
     case device
-    /// The entry is a speech recognition adapter (docs/modules/VoiceInput/speech-adapter-protocol-v1.md):
+    /// The entry is a speech recognition adapter (docs/modules/Plugins/speech-adapter-protocol-v1.md):
     /// no resident process, launched once per dictation by the recognition pipeline.
     case speechRecognition = "speech-recognition"
 

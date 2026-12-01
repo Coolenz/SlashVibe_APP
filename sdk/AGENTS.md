@@ -12,6 +12,7 @@ you need and this file is optional.
 
 | The task | Take | Read first |
 |---|---|---|
+| A speech recognition adapter: voice input through your own recognition service | No library. A program that reads and writes JSON Lines on standard input and output. Part 2 does not apply: there is no PluginLink connection | `docs/speech-recognition.md`, then the `kind` section of `docs/manifest.md` |
 | A plugin in JavaScript or TypeScript | The `node-widget` template and the Node library | `docs/quick-start.md`, then `docs/node.md` |
 | A plugin in Swift | The `swift-pixel` template and the Swift library | `docs/quick-start.md`, then `docs/swift.md` |
 | A plugin in another language | Implement the protocol: Part 2 below | `docs/protocol.md`, then `docs/implementing.md` |
@@ -20,6 +21,9 @@ you need and this file is optional.
 
 Rules of thumb:
 
+- Check the kind first. A speech recognition adapter is not a `device` plugin:
+  it has no screen, no PluginLink connection and no page. A manifest that
+  mixes the two is rejected at import.
 - Prefer a library. A hand-written client is the right choice for a language
   the libraries do not cover, not for a plugin that could use one.
 - Do not write a mock of the app to develop against. The app is the only

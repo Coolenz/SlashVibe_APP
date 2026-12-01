@@ -4,7 +4,7 @@ import Testing
 @testable import SlashVibeInfrastructure
 import SlashVibeDomain
 
-/// App-side behavior of the adapter protocol (docs/modules/VoiceInput/speech-adapter-protocol-v1.md):
+/// App-side behavior of the adapter protocol (docs/modules/Plugins/speech-adapter-protocol-v1.md):
 /// use a fake adapter (`start.model` selects the behavior) over a real process and standard input/output.
 @Suite("SpeechPluginSessionClient", .serialized)
 struct SpeechPluginSessionClientTests {

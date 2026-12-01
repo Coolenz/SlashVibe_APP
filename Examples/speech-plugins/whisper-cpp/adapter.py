@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """SlashVibe speech recognition plugin for a local whisper.cpp build (fully offline).
 
-Protocol: docs/modules/VoiceInput/speech-adapter-protocol-v1.md (JSON Lines on stdin/stdout).
+Protocol: docs/modules/Plugins/speech-adapter-protocol-v1.md (JSON Lines on stdin/stdout).
 whisper-cli transcribes whole files, so audio is collected and transcribed one segment at a
 time: at every `pause` hint and at `finish`.
 

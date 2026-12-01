@@ -39,6 +39,7 @@ takes effect after **Restart Plugin**.
 | `version` | string | yes | Your version, shown in the app. |
 | `author` | string | no | Non-empty when present. |
 | `description` | string | no | One or two sentences, shown in the app. Non-empty when present. |
+| `kind` | string | no | What the app may do with the plugin: `device` or `speech-recognition`. Section 2.3. |
 | `engine` | object | no | Runtime the entry needs. Without it, `entry` must be an executable file. Section 4. |
 | `page` | object | no | A web page the app shows. Section 5. |
 | `config` | array | no | Settings the user can edit in the app. Section 6. |
@@ -130,6 +131,44 @@ A `choice` field needs `options`.
 
 Two more rules are checked by the app, not by the schema: config keys must be
 unique, and the `defaultValue` of a `choice` must be one of its `options`.
+
+### 2.3 `kind`
+
+`kind` says what the app may do with your plugin. The manifest declares only
+the kind; it cannot change any of it by itself. Three things are fixed per
+kind: how the process runs, whether the plugin can take over the device screen,
+and whether it may declare `page`.
+
+| `kind` | Process | Device screen | `page` |
+|---|---|---|---|
+| `device`, also when `kind` is absent | Long-running: the app starts it and keeps it running | Can take it over | May |
+| `speech-recognition` | One-shot: the app starts it once per dictation | No | Cannot |
+
+Everything else in this page is about a `device` plugin. A `speech-recognition`
+plugin is a different kind of program: an adapter that receives audio on
+standard input and returns text on standard output, with no PluginLink
+connection. How to write one is in [speech-recognition.md](speech-recognition.md).
+
+A `speech-recognition` plugin is imported, enabled and configured like any
+other plugin, and is then listed under **Settings › Voice › Recognition
+service**.
+
+```json plugin-manifest
+{ "id": "com.example.my-asr", "kind": "speech-recognition", "displayName": "My recognition service", "entry": "adapter.py", "version": "1.0.0", "engine": { "type": "python", "version": "3.9" } }
+```
+
+An unknown `kind` is rejected: the app never guesses what to do with a plugin.
+
+```json plugin-manifest-invalid
+{ "id": "com.example.notes", "displayName": "Notes", "entry": "main.js", "version": "1.2.0", "kind": "widget" }
+```
+
+A `speech-recognition` plugin has no process for a page to talk to, so it
+cannot declare `page`.
+
+```json plugin-manifest-invalid
+{ "id": "com.example.my-asr", "kind": "speech-recognition", "displayName": "My recognition service", "entry": "adapter.py", "version": "1.0.0", "page": { "title": "Status", "entry": "status.html" } }
+```
 
 ## 3. Versions
 

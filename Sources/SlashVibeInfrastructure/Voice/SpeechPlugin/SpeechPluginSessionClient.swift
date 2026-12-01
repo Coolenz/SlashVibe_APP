@@ -4,7 +4,7 @@ import SlashVibeDomain
 
 /// One dictation = one adapter process: JSON Lines are written to stdin (start / audio / context / pause / finish / cancel),
 /// and JSON Lines are read from stdout (ready / partial / final / done / error).
-/// For the contract see docs/modules/VoiceInput/speech-adapter-protocol-v1.md.
+/// For the contract see docs/modules/Plugins/speech-adapter-protocol-v1.md.
 ///
 /// `final` is accumulated here and joined according to `SpeechPluginText` rules, and when `done` is received it emits once
 /// `final → utteranceEnded → closed`: when the runner joins multiple `final`s it always adds a space, which would insert spaces into Chinese.

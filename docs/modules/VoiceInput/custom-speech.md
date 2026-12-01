@@ -1,11 +1,11 @@
 # Speech recognition plugin: App-side implementation
 
-The App does not integrate third-party recognition services. Recognition is delegated to the **speech recognition plugin**: the plugin package's manifest states `"kind": "speech-recognition"`, the entry point is an adapter, and the two sides communicate per [speech-adapter-protocol-v1](speech-adapter-protocol-v1.md). For the plugin's package format see [plugin-package-v1](../Plugins/plugin-package-v1.md); the App-side routing and error handling are the rest of this document. The App is responsible only for a few things: recording, sending hints on pauses, writing the result to the input location or clipboard, and saving records and retrying.
+The App does not integrate third-party recognition services. Recognition is delegated to the **speech recognition plugin**: the plugin package's manifest states `"kind": "speech-recognition"`, the entry point is an adapter, and the two sides communicate per [speech-adapter-protocol-v1](../Plugins/speech-adapter-protocol-v1.md). For the plugin's package format see [plugin-package-v1](../Plugins/plugin-package-v1.md); the App-side routing and error handling are the rest of this document. The App is responsible only for a few things: recording, sending hints on pauses, writing the result to the input location or clipboard, and saving records and retrying.
 
 - SlashVibe Cloud recognition (`CloudSpeechSessionStarter`, `/v1/speech/ws`) is the built-in option and the default; enabled recognition plugins are listed after it. The cloud is not a plugin.
 - Recognition service is the same for the official build and the open-source build (`build_app.sh --oss`), and the cloud is gated only by login: when not logged in, the dropdown labels it "(sign-in required)", and pressing the dictation key prompts to sign in or connect a recognition plugin; recognition plugins do not require login.
 
-For user-facing integration instructions see [custom-speech-guide](custom-speech-guide.md); the example plugins are in `Examples/speech-plugins/`.
+For user-facing integration instructions see [custom-speech-guide](custom-speech-guide.md); for plugin authors see the SDK page `sdk/docs/speech-recognition.md`; the example plugins are in `Examples/speech-plugins/`. This document keeps only what the App does around the protocol; the messages, deadlines, termination and error codes are defined once, in the protocol.
 
 ## Pipeline and layering
 
@@ -22,19 +22,15 @@ The App does not require login at launch ([browser-sign-in](../Auth/browser-sign
 
 ## Process session (`SpeechPluginSessionClient`)
 
-- **Start**: on `start` the process is launched and a `start` message is written; it **does not wait for `ready`**, and after the key press it enters recording immediately, with audio queued first. If no `ready` is received within 10 seconds, `CUSTOM_ASR_UNREACHABLE` is reported.
+- **Start**: on `start` the process is launched and a `start` message is written; the App **does not wait for `ready`**, and after the key press it enters recording immediately, with audio queued first. A `ready` that arrives after the protocol's deadline is reported as unreachable (the deadlines are in the protocol, section 3).
 - **Uplink audio**:
   - Captured chunks are accumulated to about 100 ms before sending one `audio`. The device microphone produces 5 ms chunks, and sending chunk by chunk would accumulate encoding overhead.
   - The same audio is also fed to `SpeechPauseSegmenter`; at a cut point, all the accumulated audio is sent first, and then `pause`.
 - **Writing**: done on a separate serial queue so it does not block the audio pump.
   - Audio backlogged for over 10 seconds is handled as "adapter recognition failed", so memory is not occupied indefinitely.
   - Standard input is set with `F_SETNOSIGPIPE`: when the adapter exits early, a write only returns EPIPE and does not make the App receive SIGPIPE and get killed.
-- **Downlink**:
-  - `final` is accumulated first, and on `done` it is concatenated per the rules of `SpeechPluginText` (a space is added when both sides are ASCII, and Chinese/Japanese text is joined directly), and then `final → utteranceEnded → closed` is emitted once. The runner always adds a space when concatenating multiple `final`, which would insert spaces into Chinese, so concatenation is done here uniformly.
-  - `partial` is only counted.
-  - Unknown `type` is ignored; a line that is not JSON is handled as a failure.
-- **Ending the process**: first close standard input; if still alive after 2 seconds send `SIGTERM`, and if still alive after another 2 seconds send `SIGKILL`.
-- **Standard error**: read in parallel with standard output, keeping only the last 600 bytes, written to the log on failure, so the adapter's progress output cannot fill memory.
+- **Downlink**: `final` is accumulated and joined on `done` by `SpeechPluginText`, following the protocol's `final` rule. The joining is done here and not in the runner because the runner always adds a space between two `final`s, which would insert spaces into Chinese; then `final → utteranceEnded → closed` is emitted once.
+- **How the process is ended, and how much of standard error is kept**: defined by the protocol ([speech-adapter-protocol-v1](../Plugins/speech-adapter-protocol-v1.md), sections 1 and 3).
 
 ### Pause hint
 
@@ -54,22 +50,18 @@ It cuts only when "voice has been present, the pause is long enough, and the seg
 
 No automatic retry; whether to retry is up to the adapter itself. On error it sends a fatal `error` and ends the process. If recording is still in progress at the time of the error, the dictation flow only records the failure, recording continues and is saved in full, the error is reported after the key is released, and the user can retry from the record; the retry likewise chooses the pipeline by the current settings. The wrap-up budget is 130 seconds, i.e. the 120-second limit for `done` plus 10 seconds.
 
+The adapter's `error.code` values and the checks made before the process starts are cataloged in the protocol (section 4), with the error code each one maps to. The App adds the following:
+
 | Situation | Error code | What the user sees (`Voice.xcstrings`) |
 |------|--------|----------|
-| The selected recognition plugin is disabled or uninstalled (reported when the session opens; no switch to the cloud) | `CUSTOM_ASR_PLUGIN_UNAVAILABLE` | "The selected recognition plugin is disabled / Choose a recognition service in Settings" |
-| The adapter reports `not-configured` | `CUSTOM_ASR_NOT_CONFIGURED` | "Recognition service isn't set up yet / Check Settings" |
-| The plugin's managed config cannot be read (reported when the session opens) | `CUSTOM_ASR_KEY_UNREADABLE` | "Couldn't read the recognition plugin's settings / Check Plugins" |
-| The entry does not exist or is not executable, the declared engine is not ready, or launch failed (reported when the session opens) | `CUSTOM_ASR_COMMAND_UNAVAILABLE` | "Can't run the recognition plugin / Check Plugins" |
-| No `ready` within 10 seconds; the adapter reports `unreachable` | `CUSTOM_ASR_UNREACHABLE` | "Can't reach your recognition service" (+ "Recording saved" when saved) |
-| The adapter reports `network` | `CUSTOM_ASR_NETWORK_UNAVAILABLE` | Network unavailable (+ "Recording saved" when saved) |
-| The adapter reports `unauthorized` | `CUSTOM_ASR_UNAUTHORIZED` | "Your recognition service rejected the API key / Check Settings" |
-| The adapter reports `quota` | `CUSTOM_ASR_QUOTA_EXCEEDED` | Recognition service quota used up or rate limited |
-| Exit without replying `done`, output is not JSON, no `done` within 120 seconds, write backlog, reports `failed` or another unknown code | `CUSTOM_ASR_COMMAND_FAILED` | "Recognition plugin failed" (+ "Recording saved" when saved) |
+| Exit without replying `done`, output is not JSON, no `done` within the protocol's deadline, write backlog, `failed` or an unknown `code` | `CUSTOM_ASR_COMMAND_FAILED` | "Recognition plugin failed" (+ "Recording saved" when saved) |
 | Recognition result is empty | None | Reuse "No speech detected" |
 
 ## API Key and config storage
 
-- The Key is the recognition plugin's `apiKey` config item (`secret` type), stored together with the plugin's other config in the plugin managed config `~/.slashvibe/plugin-configs/<id>.json` (directory 0700, file 0600); plugin management and the settings page read and write the same copy. It is passed to the adapter only via the environment variable `SLASHVIBE_API_KEY`, and does not appear in command-line arguments, standard input or logs.
+The Key is the recognition plugin's `apiKey` config item (`secret` type). How it reaches the adapter is defined by the protocol (section 5): through `SLASHVIBE_API_KEY` and nothing else. On the App side:
+
+- It is stored together with the plugin's other config in the plugin managed config `~/.slashvibe/plugin-configs/<id>.json` (directory 0700, file 0600); plugin management and the settings page read and write the same copy.
 - Leading and trailing whitespace is trimmed before saving, and a Key containing invisible or non-ASCII characters is rejected (`SpeechAPIKeyFormat`, e.g. the `ß` typed by accidentally pressing Option+S in a masked input box).
 - When the managed file cannot be read, the form marks the read failure, `CUSTOM_ASR_KEY_UNREADABLE` is reported when the session opens, and **it is not treated as an empty Key and used anyway**.
 - Keychain entries under the account `speech.custom.*.apiKey` are not read by the App and not actively deleted; `Scripts/dev/reset_first_launch.sh` clears them.

@@ -2,7 +2,7 @@
 """SlashVibe speech recognition plugin for OpenAI-compatible /audio/transcriptions services
 (OpenAI, Groq, a local whisper.cpp server, ...).
 
-Protocol: docs/modules/VoiceInput/speech-adapter-protocol-v1.md (JSON Lines on stdin/stdout).
+Protocol: docs/modules/Plugins/speech-adapter-protocol-v1.md (JSON Lines on stdin/stdout).
 These services transcribe whole files, so audio is collected and sent one segment at a time:
 at every `pause` hint and at `finish`.
 

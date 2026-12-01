@@ -95,6 +95,8 @@ test('every manifest in the repository validates against the manifest schema', (
   const manifests = [
     ...expand('plugins/*/manifest.json'),
     ...expand('sdk/templates/*/manifest.json'),
+    // The speech recognition examples sit next to folders that are not plugins, so they are named one by one.
+    ...['openai-compatible', 'whisper-cpp'].map((name) => path.join(REPO_ROOT, 'Examples/speech-plugins', name, 'manifest.json')),
   ];
   assert.ok(manifests.length > 0, 'no manifests found');
   for (const file of manifests) {

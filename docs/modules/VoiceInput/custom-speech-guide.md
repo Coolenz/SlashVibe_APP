@@ -30,58 +30,9 @@ Steps:
 
 ## Write your own
 
-A recognition plugin = a folder:
+Writing an adapter is plugin development, so it is documented with the plugin SDK: [speech-recognition.md](../../../sdk/docs/speech-recognition.md) under `sdk/docs/` (the folder and the manifest, the three reserved config keys, one dictation as one process, the messages, the timeouts, and a minimal adapter). The complete contract is the [Speech recognition adapter protocol v1](../Plugins/speech-adapter-protocol-v1.md).
 
-```
-my-asr/
-  manifest.json
-  adapter.py        ← the adapter, written in any language
-```
-
-`manifest.json`:
-
-```json
-{
-  "id": "me.my-asr",
-  "kind": "speech-recognition",
-  "displayName": "My recognition service",
-  "version": "1.0.0",
-  "entry": "adapter.py",
-  "engine": { "type": "python", "version": "3.9" },
-  "config": [
-    { "key": "apiKey",   "title": "API Key", "type": "secret" },
-    { "key": "model",    "title": "Model",    "type": "choice", "options": ["fast", "accurate"] },
-    { "key": "endpoint", "title": "Service address", "type": "string" }
-  ]
-}
-```
-
-- `kind` must be `speech-recognition`, otherwise it is treated as a device plugin. A recognition plugin cannot declare `page`.
-- `engine` may be omitted, in which case the entry must be an executable file (with a shebang and `chmod +x`).
-- The three reserved config key names have fixed purposes and types: `apiKey` (must be `secret`) is handed to the adapter via the environment variable `SLASHVIBE_API_KEY`; `model` (`string` or `choice`, and `choice` is a dropdown in the UI) goes into `start.model`; `endpoint` (`string`) goes into `start.endpoint`. Those not needed may be left undeclared.
-- No need to declare screen context, OCR or hot-word switches: SlashVibe gives every recognition plugin these three switches, shown on the "Settings" tab in Plugins and in Settings › Voice. Screen context and OCR take effect only when the master switches in Settings › Voice are also on (when a master switch is off, the switch in the plugin is greyed out with the reason stated); hot words depend only on the plugin switch. When off, SlashVibe neither collects nor sends, and the adapter need not care.
-- Other config items can be named freely, and the adapter reads them from the JSON file pointed to by the environment variable `SLASHVIBE_PLUGIN_CONFIG`.
-
-For the adapter's full protocol see [Speech recognition adapter protocol v1](speech-adapter-protocol-v1.md); the key points are:
-
-- **One process per dictation**: started when the dictation key is pressed and exits after the dictation ends.
-- **Format**: read JSON line by line from standard input; you receive `start` first, then `audio` (base64-encoded 16-bit mono PCM, about 100 ms each), and finally `finish`. Along the way you may also receive `context` (text on screen) and `pause` (a hint of a pause in speech).
-- **Replies**: write JSON line by line to standard output. Write `ready` first (within 10 seconds), write `final` when text is recognized, and finally write `done` and exit; write `error` on errors.
-- **Runtime environment**: `PATH` is your login shell's `PATH`, the working directory is not fixed, and files should use absolute paths.
-
-A minimal adapter (replies only with fixed text, to confirm the pipe works):
-
-```python
-import json, sys
-print(json.dumps({"type": "ready"}), flush=True)
-for line in sys.stdin:
-    if json.loads(line)["type"] == "finish":
-        print(json.dumps({"type": "final", "text": "The adapter works"}), flush=True)
-        print(json.dumps({"type": "done"}), flush=True)
-        break
-```
-
-After writing it, select this folder with "Import Plugin" to install; after changing code, import again, and the same id is replaced directly with config kept.
+After writing one, select its folder with "Import plugin" to install; after changing code, import again, and the same id is replaced directly with config kept.
 
 ## What you see on errors
 

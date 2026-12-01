@@ -4,7 +4,7 @@ import SlashVibeDomain
 /// Session factory for the speech recognition plugin: when the dictation key is pressed, launch parameters are fetched on demand through `SpeechPluginLaunchSource`,
 /// and if any precondition is not met an error is reported at press time (`CUSTOM_ASR_PLUGIN_UNAVAILABLE` / `_KEY_UNREADABLE` /
 /// `_COMMAND_UNAVAILABLE`), rather than failing only after recording has started.
-/// For the protocol see docs/modules/VoiceInput/speech-adapter-protocol-v1.md.
+/// For the protocol see docs/modules/Plugins/speech-adapter-protocol-v1.md.
 public struct SpeechPluginSessionStarter: SpeechSessionStarter {
     private let pluginID: String
     private let launchSource: any SpeechPluginLaunchSource

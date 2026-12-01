@@ -45,6 +45,6 @@ Import reads a word list from a file:
 
 - Related: [[modules/VoiceInput/dictionary-auto-learn]]
 - Related: [[modules/VoiceInput/dictation-records]] (the manual retry sends hot words)
-- Related: [[modules/VoiceInput/speech-websocket-protocol]], [[modules/VoiceInput/speech-adapter-protocol-v1]] (the start frame of each engine)
+- Related: [[modules/VoiceInput/speech-websocket-protocol]], [[modules/Plugins/speech-adapter-protocol-v1]] (the start frame of each engine)
 - Implemented by: `Sources/SlashVibeDomain/Host/Dictionary/UserDictionary.swift`, `Sources/SlashVibeDomain/Host/Dictionary/UserDictionaryImport.swift`, `Sources/SlashVibeApplication/Dictionary/UserDictionaryCoordinator.swift`, `Sources/SlashVibeInfrastructure/Dictionary/SQLiteUserDictionaryStore.swift`, `Sources/SlashVibeInfrastructure/Dictionary/UserDictionaryImportFileReader.swift`, `Sources/SlashVibeApp/Features/Dictionary/`
 - Tests: `Tests/SlashVibeLogicTests/App/Dictionary/` (import, store and coordinator suites), `Tests/SlashVibeLogicTests/App/Voice/SpeechSessionRequestBuilderTests.swift`, `Tests/SlashVibeTests/Dictionary/`

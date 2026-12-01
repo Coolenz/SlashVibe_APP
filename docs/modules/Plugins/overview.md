@@ -26,11 +26,11 @@ Official plugins are not bundled with the App; like third-party plugins they are
 
 ### Writing plugins: the author-facing SDK
 
-The repo's `sdk/` is for plugin authors and is entirely in English: the Node and Swift client libraries, the protocol reference, JSON Schemas and two templates. The entry is [`sdk/README.md`](../../../sdk/README.md), and guidance for agents is in [`sdk/AGENTS.md`](../../../sdk/AGENTS.md). The authoritative documents below are the host-perspective contracts; `sdk/docs/` is the author-facing English reference of the same contract, kept consistent by tests and host code.
+The repo's `sdk/` is for plugin authors and is entirely in English: the Node and Swift client libraries, the protocol reference, the speech recognition adapter guide, JSON Schemas and two templates. The entry is [`sdk/README.md`](../../../sdk/README.md), and guidance for agents is in [`sdk/AGENTS.md`](../../../sdk/AGENTS.md). The authoritative documents below are the host-perspective contracts; `sdk/docs/` is the author-facing English reference of the same contract, kept consistent by tests and host code.
 
 ## Related
 
 - Protocol: [plugin-link-v1](plugin-link-v1.md) (handshake, display session, pixel frames, component-tree device UI, in-App pages, audio, speaker, message catalog)
 - Package format: [plugin-package-v1](plugin-package-v1.md) (manifest, plugin kinds, configuration items, page, import/export)
-- Speech recognition plugin: package format in [plugin-package-v1](plugin-package-v1.md), adapter protocol in [speech-adapter-protocol-v1](../VoiceInput/speech-adapter-protocol-v1.md)
+- Speech recognition plugin: package format in [plugin-package-v1](plugin-package-v1.md), adapter protocol in [speech-adapter-protocol-v1](speech-adapter-protocol-v1.md)
 - Decision: [ADR 0007](../../adr/0007-third-party-integration-sdk.md)

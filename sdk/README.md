@@ -8,7 +8,18 @@ This directory has everything that is written for plugin authors: the protocol
 reference, two client libraries, templates to start from, and the instructions
 a coding agent needs to do the work.
 
-## Three ways to write a plugin
+## Two kinds of plugin
+
+| Kind | What it is | Where |
+|---|---|---|
+| `device` | The default. A long-running program that takes over the device's screen, keys, joystick, microphone and speaker, and can add a page inside the app. | This page and all of `docs/`, except one |
+| `speech-recognition` | An adapter that receives the audio of one dictation on standard input and returns the recognized text on standard output. The app starts it once per dictation. | [speech-recognition.md](docs/speech-recognition.md) |
+
+Both are installed the same way, from a folder with a `manifest.json`. Its
+`kind` field says which one a plugin is ([manifest.md](docs/manifest.md),
+section 2.3).
+
+## Three ways to write a `device` plugin
 
 All three end in a plugin that the app runs the same way. Pick by what you know
 and how much control you want.
@@ -38,6 +49,7 @@ sdk/
 │   ├── protocol.md          PluginLink v1: every message, when it is valid, what happens otherwise
 │   ├── process.md           how the app launches, feeds and stops your process
 │   ├── manifest.md          the package and manifest.json, settings, runtimes
+│   ├── speech-recognition.md  a speech recognition adapter: one process per dictation, JSON Lines on stdin and stdout
 │   ├── display.md           the screen: component trees, pixel frames, keys, microphone, speaker
 │   ├── page.md              a web page inside the app
 │   ├── node.md              the Node library

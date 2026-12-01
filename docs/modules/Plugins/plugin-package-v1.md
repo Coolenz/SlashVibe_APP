@@ -35,7 +35,7 @@ Import can also directly select a plugin folder (containing `manifest.json`): th
 | `kind` | Process | Device screen | In-App page |
 |----|------|----|----|
 | Absent or `"device"` | Long-running: launched with the host, talks over PluginLink | Can take it over; an enabled device plugin is a candidate of the KEY4 display-source cycle | May declare `page` |
-| `"speech-recognition"` | One-shot: the entry is the adapter of the [adapter protocol v1](../VoiceInput/speech-adapter-protocol-v1.md), launched once per dictation by the recognition chain ([custom-speech](../VoiceInput/custom-speech.md)), not over PluginLink | No | Cannot declare `page` |
+| `"speech-recognition"` | One-shot: the entry is the adapter of the [adapter protocol v1](speech-adapter-protocol-v1.md), launched once per dictation by the recognition chain ([custom-speech](../VoiceInput/custom-speech.md)), not over PluginLink | No | Cannot declare `page` |
 
 - What the host may do with a plugin is fixed by its kind along the three columns above, and the host reads that binding instead of comparing kinds: the KEY4 display-source cycle, the screen preview, the restart entry and the in-App page follow it. The manifest cannot override it, and a new kind is a new row.
 - When `kind` is present it must be a recognized non-empty string; an unrecognized value is an error on import, and a manually dropped directory goes into the scan failure list and is **never launched as a device plugin**.

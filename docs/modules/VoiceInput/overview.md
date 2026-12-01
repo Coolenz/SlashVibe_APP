@@ -40,7 +40,7 @@ Read top to bottom: the session layer states the rules first and the mechanism s
 | Records and dictionary | Source app and scene of a record | [dictation-source-context](dictation-source-context.md) |
 | Records and dictionary | Dictionary and auto-learning | [dictionary](dictionary.md), [dictionary-auto-learn](dictionary-auto-learn.md) |
 | Recognition engine | Cloud WebSocket frames, fields and timing | [speech-websocket-protocol](speech-websocket-protocol.md) |
-| Recognition engine | Plugin protocol, App-side implementation, integration guide | [speech-adapter-protocol-v1](speech-adapter-protocol-v1.md), [custom-speech](custom-speech.md), [custom-speech-guide](custom-speech-guide.md) |
+| Recognition engine | Plugin protocol, App-side implementation, integration guide | [speech-adapter-protocol-v1](../Plugins/speech-adapter-protocol-v1.md), [custom-speech](custom-speech.md), [custom-speech-guide](custom-speech-guide.md) |
 
 ## Core Contract
 
