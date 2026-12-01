@@ -3,6 +3,9 @@ import SlashVibeDeviceProtocols
 import SlashVibeInfrastructure
 import SlashVibeDomain
 
+/// Developer-mode part of the microphone settings: which Mac input device the Mac microphone means, and the route diagnostics.
+/// The policy that chooses between the device microphone and the Mac microphone is under Settings › Voice for every user
+/// (`VoicePageView`).
 struct AudioInputSettingsSection: View {
 
     @Environment(\.locale) private var interfaceLocale
@@ -16,8 +19,9 @@ struct AudioInputSettingsSection: View {
         let _ = interfaceLocale
         SVSettingsGroupLabel(AppCopy.deviceMicrophone).padding(.top, Theme.Spacing.md)
         SVSettingsCard {
-            SVSettingsRow(title: L10n.AppDevice.deviceAudioSource, showsDivider: showsEngineering) {
-                SVSelect(values: sourceOptions, selection: selectionBinding)
+            SVSettingsRow(title: L10n.AppDevice.deviceAudioMacDevice, hint: L10n.AppDevice.deviceAudioMacDeviceHint,
+                          hintBelow: true, showsDivider: showsEngineering) {
+                SVSelect(values: deviceOptions, selection: deviceBinding)
             }
             if showsEngineering {
                 SVSettingsRow(title: L10n.AppDevice.deviceAudioCurrentRoute) {
@@ -33,17 +37,21 @@ struct AudioInputSettingsSection: View {
         }
     }
 
-    private var sourceOptions: [(String, String)] {
-        [(AudioInputSettingsStore.automaticSelectionID, L10n.AppDevice.deviceAudioAutomatic),
-         (AudioInputSettingsStore.slashVibeUACSelectionID, L10n.AppDevice.deviceAudioSlashVibeUAC),
-         (AudioInputSettingsStore.systemDefaultSelectionID, L10n.AppDevice.deviceAudioSystemDefault)]
-            + nonUACDevices.map { ($0.uid, $0.name) }
+    /// nil = the Mac's default input. The device's own USB microphone is not offered here: it is the device microphone of the policy.
+    private var deviceOptions: [(String?, String)] {
+        [(nil, L10n.AppDevice.deviceAudioSystemDefault)] + nonUACDevices.map { ($0.uid, $0.name) }
     }
 
-    private var selectionBinding: Binding<String> {
+    private var deviceBinding: Binding<String?> {
         Binding(
-            get: { settings.selectedSelectionID },
-            set: { settings.selectedSelectionID = $0 }
+            get: { settings.macMicrophoneDeviceUID },
+            set: { uid in
+                if let uid {
+                    settings.selectMacMicrophoneDevice(uid: uid)
+                } else {
+                    settings.useMacDefaultInput()
+                }
+            }
         )
     }
 

@@ -15,3 +15,4 @@ Start with [0001](0001-macos-app-as-business-source.md) and [0003](0003-retain-f
 5. [0008 Display source switching and microphone subscription](0008-source-switching-and-audio-session.md)
 6. [0009 Device runtime subprocess isolation](0009-device-runtime-process-isolation.md)
 7. [0010 The host app and the device side couple only through contracts](0010-host-device-contract-separation.md)
+8. [0013 Which microphone a dictation captures from](0013-dictation-microphone-policy.md)

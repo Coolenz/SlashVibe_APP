@@ -80,18 +80,19 @@ enum PhysicalControlComposition {
             systemAudioInputSource: systemAudioInputSource,
             uacAudioInputSource: deviceMicrophone,
             prefersUACProvider: {
-                if AudioInputSettingsStore.isAutomaticSelection(from: .standard) {
+                if AudioInputSettingsStore.microphonePolicy(from: .standard).usesDeviceMicrophoneForMacTriggers {
                     return true
                 }
-                if AudioInputSettingsStore.isSlashVibeUACSelected(from: .standard) {
-                    return true
-                }
+                // A device identifier that names the device's own USB microphone means the device microphone.
                 guard let selectedUID = AudioInputSettingsStore.preferredDeviceUID(from: .standard),
                       let uacDevice = SlashVibeUACDeviceCatalog.slashVibeUACDevice()
                 else {
                     return false
                 }
                 return selectedUID == uacDevice.uid
+            },
+            forcesDeviceMicrophoneForScreenKeyProvider: {
+                AudioInputSettingsStore.microphonePolicy(from: .standard).letsDeviceKeyChooseMicrophone
             },
             isUACAvailableProvider: {
                 SlashVibeUACDeviceCatalog.slashVibeUACDevice() != nil

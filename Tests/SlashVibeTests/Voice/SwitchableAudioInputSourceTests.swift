@@ -9,7 +9,7 @@ import SlashVibeDomain
 @Suite("SwitchableAudioInputSource")
 struct SwitchableAudioInputSourceTests {
     @Test
-    func automaticRoutePrefersUACWhenAvailable() async throws {
+    func preferredDeviceRouteUsesUACWhenAvailable() async throws {
         let system = MockAudioInputSource()
         let uac = MockAudioInputSource()
         let source = makeSource(system: system, uac: uac, prefersUAC: true, uacAvailable: true)
@@ -21,7 +21,7 @@ struct SwitchableAudioInputSourceTests {
     }
 
     @Test
-    func automaticRouteFallsBackToSystemWhenUACUnavailable() async throws {
+    func preferredDeviceRouteFallsBackToSystemWhenUACUnavailable() async throws {
         let system = MockAudioInputSource()
         let uac = MockAudioInputSource()
         let source = makeSource(system: system, uac: uac, prefersUAC: true, uacAvailable: false)
@@ -101,6 +101,26 @@ struct SwitchableAudioInputSourceTests {
         #expect(uac.startCallCount == 1)
         #expect(system.startCallCount == 0)
         #expect(await source.isCapturingFromDeviceMicrophone())
+    }
+
+    /// "Mac microphone only" is the one policy that overrides the device the user is holding
+    /// (docs/adr/0013-dictation-microphone-policy.md "Decision"): a key on the device then captures from the Mac microphone.
+    @Test
+    func screenKeyUsesTheMacMicrophoneUnderTheMacOnlyPolicy() async throws {
+        let system = MockAudioInputSource()
+        let uac = MockAudioInputSource()
+        let source = SwitchableAudioInputSource(
+            systemAudioInputSource: system,
+            uacAudioInputSource: uac,
+            forcesDeviceMicrophoneForScreenKeyProvider: { false }
+        )
+        await source.prepare(for: .screen)
+
+        _ = try await source.startCapture()
+
+        #expect(uac.startCallCount == 0)
+        #expect(system.startCallCount == 1)
+        #expect(!(await source.isCapturingFromDeviceMicrophone()))
     }
 
     /// The Screen voice key reads the current endpoint's device microphone (ADR 0008 decision 11): when the simulated device takes over it reads its selected

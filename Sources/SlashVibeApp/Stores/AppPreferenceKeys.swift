@@ -59,9 +59,11 @@ enum AppPreferenceKeys {
         static let reviewDays = "dashboard.reviewDays"
     }
 
-    /// Microphone input selection: a device UID, or a built-in selection value of `AudioInputSettingsStore`.
+    /// Dictation microphones: `selectedDeviceUID` holds the policy (`DictationMicrophonePolicy`, a value that names no policy is a device
+    /// identifier from before the policies existed); `macDeviceUID` is the Mac input device the Mac microphone means, nil for the default input.
     enum AudioInput {
         static let selectedDeviceUID = "audio.input.selectedDeviceUID"
+        static let macDeviceUID = "audio.input.macDeviceUID"
     }
 
     /// Device speaker volume (slider position 0...1, default 0.25): when the host forwards plugin PCM, gain is converted with a square law.

@@ -353,10 +353,6 @@ extension L10n {
             String(localized: LocalizedStringResource("device.initialization.transportFailed", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
         }
 
-        static var deviceAudioAutomatic: String {
-            String(localized: LocalizedStringResource("device.audio.automatic", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
         static var deviceAudioCurrentRoute: String {
             String(localized: LocalizedStringResource("device.audio.currentRoute", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
         }
@@ -371,6 +367,14 @@ extension L10n {
 
         static var deviceAudioIdle: String {
             String(localized: LocalizedStringResource("device.audio.idle", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
+        }
+
+        static var deviceAudioMacDevice: String {
+            String(localized: LocalizedStringResource("device.audio.macDevice", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
+        }
+
+        static var deviceAudioMacDeviceHint: String {
+            String(localized: LocalizedStringResource("device.audio.macDeviceHint", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
         }
 
         static var deviceAudioRefresh: String {

@@ -160,6 +160,7 @@ struct VoicePageView: View {
                          selection: setting(\.speechEngineID, update: speechSettings.setSpeechEngineID))
             }
         }
+        DictationMicrophoneRow(settings: appServices.audioInputSettings)
         if case .plugin(let id) = engine, isEnabledSpeechPlugin(id), let input = pluginConfig.inputs[id] {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {

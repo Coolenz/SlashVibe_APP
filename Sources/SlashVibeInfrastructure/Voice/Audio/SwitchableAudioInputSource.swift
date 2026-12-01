@@ -33,6 +33,7 @@ public final class SwitchableAudioInputSource: RoutableAudioInputSource, @unchec
     private let systemAudioInputSource: any AudioInputSource
     private let uacAudioInputSource: any AudioInputSource
     private let prefersUACProvider: @Sendable () -> Bool
+    private let forcesDeviceMicrophoneForScreenKeyProvider: @Sendable () -> Bool
     private let isUACAvailableProvider: @Sendable () -> Bool
     private let uacDeviceUIDProvider: @Sendable () -> String?
     private let systemDeviceUIDProvider: @Sendable () -> String?
@@ -51,6 +52,7 @@ public final class SwitchableAudioInputSource: RoutableAudioInputSource, @unchec
         systemAudioInputSource: any AudioInputSource,
         uacAudioInputSource: (any AudioInputSource)? = nil,
         prefersUACProvider: @escaping @Sendable () -> Bool = { false },
+        forcesDeviceMicrophoneForScreenKeyProvider: @escaping @Sendable () -> Bool = { true },
         isUACAvailableProvider: @escaping @Sendable () -> Bool = { false },
         uacDeviceUIDProvider: @escaping @Sendable () -> String? = { nil },
         systemDeviceUIDProvider: @escaping @Sendable () -> String? = { nil },
@@ -60,6 +62,7 @@ public final class SwitchableAudioInputSource: RoutableAudioInputSource, @unchec
         self.systemAudioInputSource = systemAudioInputSource
         self.uacAudioInputSource = uacAudioInputSource ?? systemAudioInputSource
         self.prefersUACProvider = prefersUACProvider
+        self.forcesDeviceMicrophoneForScreenKeyProvider = forcesDeviceMicrophoneForScreenKeyProvider
         self.isUACAvailableProvider = isUACAvailableProvider
         self.uacDeviceUIDProvider = uacDeviceUIDProvider
         self.systemDeviceUIDProvider = systemDeviceUIDProvider
@@ -122,9 +125,12 @@ public final class SwitchableAudioInputSource: RoutableAudioInputSource, @unchec
         return await audioInputSource(for: route).requestRecordPermission()
     }
 
-    /// The Screen voice key selects the capture route: the next capture is forced onto the Screen's own microphone, ignoring the user's input source selection.
+    /// A key on the device chooses the device's own microphone when the policy lets the trigger decide
+    /// (`forcesDeviceMicrophoneForScreenKeyProvider`, docs/adr/0013-dictation-microphone-policy.md): the next capture is forced onto it,
+    /// whatever the Mac-side selection is. Any other hardware source keeps the selected route.
     public func prepare(for source: PhysicalControlSourceKind) async {
-        let preparedRoute: AudioInputRoute? = source == .screen ? .uac : nil
+        let preparedRoute: AudioInputRoute? =
+            source == .screen && forcesDeviceMicrophoneForScreenKeyProvider() ? .uac : nil
         stateLock.withLock { forcedNextRoute = preparedRoute }
         hardwareDebugLog(
             "audio route prepared physicalControlSource=\(source.rawValue) " +

@@ -56,6 +56,30 @@ extension L10n {
             String(localized: LocalizedStringResource("voice.languageTitle", table: "AppVoice", locale: AppLocale.resolutionLocale, bundle: .main))
         }
 
+        static var voiceMicrophoneAutomatic: String {
+            String(localized: LocalizedStringResource("voice.microphone.automatic", table: "AppVoice", locale: AppLocale.resolutionLocale, bundle: .main))
+        }
+
+        static var voiceMicrophoneAutomaticHint: String {
+            String(localized: LocalizedStringResource("voice.microphone.automaticHint", table: "AppVoice", locale: AppLocale.resolutionLocale, bundle: .main))
+        }
+
+        static var voiceMicrophonePreferDevice: String {
+            String(localized: LocalizedStringResource("voice.microphone.preferDevice", table: "AppVoice", locale: AppLocale.resolutionLocale, bundle: .main))
+        }
+
+        static var voiceMicrophonePreferDeviceHint: String {
+            String(localized: LocalizedStringResource("voice.microphone.preferDeviceHint", table: "AppVoice", locale: AppLocale.resolutionLocale, bundle: .main))
+        }
+
+        static var voiceMicrophoneSystemOnly: String {
+            String(localized: LocalizedStringResource("voice.microphone.systemOnly", table: "AppVoice", locale: AppLocale.resolutionLocale, bundle: .main))
+        }
+
+        static var voiceMicrophoneSystemOnlyHint: String {
+            String(localized: LocalizedStringResource("voice.microphone.systemOnlyHint", table: "AppVoice", locale: AppLocale.resolutionLocale, bundle: .main))
+        }
+
         static var voiceModelDefault: String {
             String(localized: LocalizedStringResource("voice.modelDefault", table: "AppVoice", locale: AppLocale.resolutionLocale, bundle: .main))
         }

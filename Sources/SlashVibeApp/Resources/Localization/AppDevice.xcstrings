@@ -1,23 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "device.audio.automatic" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatic"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动选择"
-          }
-        }
-      }
-    },
     "device.audio.currentRoute" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -82,6 +65,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "空闲"
+          }
+        }
+      }
+    },
+    "device.audio.macDevice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac microphone device"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 麦克风设备"
+          }
+        }
+      }
+    },
+    "device.audio.macDeviceHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The input device the Mac microphone means, for every policy that uses it; a device that is unplugged falls back to the macOS default."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 麦克风具体指哪个输入设备，所有用到 Mac 麦克风的策略都生效；设备拔掉后回到 macOS 默认。"
           }
         }
       }

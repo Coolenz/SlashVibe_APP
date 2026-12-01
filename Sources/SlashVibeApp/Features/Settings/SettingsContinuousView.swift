@@ -122,8 +122,8 @@ struct SettingsContinuousView: View {
                                 // Ordering of the Agent session list on the device (it belongs to the device section).
                                 sessionOrderingSection
                                 // Ordinary users need only these in this chapter: whether it is connected, the firmware version, whether there is an update (the overview above).
-                                // Microphone source, screen and sound, indicator light, initialization, calibration, and so on are meaningless to ordinary users,
-                                // and the whole block is shown only when developer mode is on.
+                                // The Mac microphone device, screen and sound, indicator light, initialization, calibration, and so on are meaningless to ordinary users,
+                                // and the whole block is shown only when developer mode is on. Which microphone a dictation uses is set under Voice, for everyone.
                                 if developerMode {
                                 SettingsDeviceSection(
                                     audioInputSettings: appServices.audioInputSettings,

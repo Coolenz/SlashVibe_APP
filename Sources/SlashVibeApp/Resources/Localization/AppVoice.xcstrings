@@ -901,6 +901,108 @@
           }
         }
       }
+    },
+    "voice.microphone.automatic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
+          }
+        }
+      }
+    },
+    "voice.microphone.automaticHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A key on the device uses the device microphone; a shortcut or button on the Mac uses the Mac microphone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按设备上的按键时用设备麦克风；按 Mac 上的快捷键或按钮时用 Mac 麦克风。"
+          }
+        }
+      }
+    },
+    "voice.microphone.preferDevice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device microphone first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "优先设备麦克风"
+          }
+        }
+      }
+    },
+    "voice.microphone.preferDeviceHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device microphone whenever it can be used; when its capture cannot start, the Mac microphone is used instead and you are told."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尽量用设备麦克风；设备麦克风启动失败时改用 Mac 麦克风，并提示你。"
+          }
+        }
+      }
+    },
+    "voice.microphone.systemOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac microphone only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅 Mac 麦克风"
+          }
+        }
+      }
+    },
+    "voice.microphone.systemOnlyHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always the Mac microphone, even when the key is pressed on the device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终用 Mac 麦克风，按设备上的按键时也一样。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

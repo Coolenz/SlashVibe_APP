@@ -8,10 +8,10 @@ Device plugins that subscribe to the microphone are a separate consumer and do n
 
 `SwitchableAudioInputSource` chooses between two capture sources: the device microphone (`UACAudioInputSource`, the microphone the Screen provides over USB) and the system input (`SystemMicCaptureSource`). The choice is made once, when a capture starts.
 
-- **A capture started from Screen KEY1 is forced onto the device microphone**, ignoring the input-source setting. If it fails to start, the session fails instead of switching to the Mac's microphone: the user is speaking into the device, and another microphone would not pick it up.
-- **Other triggers follow the input-source setting.** With "automatic" or the SlashVibe microphone selected and the device present, the device microphone is used; otherwise the system input.
+- **A capture started from Screen KEY1 is forced onto the device microphone unless the policy is Mac-only**, ignoring the Mac-side selection ([ADR 0013](../../adr/0013-dictation-microphone-policy.md)). If it fails to start, the session fails instead of switching to the Mac's microphone: the user is speaking into the device, and another microphone would not pick it up.
+- **Other triggers follow the dictation microphone policy** (Settings › Voice › Input source): automatic, the default, uses the system input; device microphone first uses the device microphone when the device is present; Mac microphone only always uses the system input.
 - **When a non-forced device microphone fails to start, capture falls back to the system input.** A denied microphone permission is the exception: another microphone must not become a way around the permission.
-- **System input**: the device selected in settings is used if there is one, and a missing selected device fails the start; with no selection the system default input is followed.
+- **System input**: the Mac input device chosen under developer mode is used if there is one, and a missing selected device fails the start; with no selection the system default input is followed.
 
 The route each capture actually took, and the fallback reason, are written to the audio routing diagnostics (`AudioInputRoutingSnapshot`).
 
