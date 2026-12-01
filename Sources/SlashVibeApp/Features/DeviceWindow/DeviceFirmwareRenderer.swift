@@ -6,7 +6,7 @@ import SwiftUI
 import SlashVibeDeviceProtocols
 
 /// The real firmware UI of the device screen: the same rendering library `libSlashVibeFirmwareScreen.dylib` as the exploration version's simulated device
-/// (compiled from the screen firmware repository, packaging see `Scripts/demo/build_firmware_screen.sh`); give it a dashboard and take the 800 × 480 picture.
+/// (compiled from the screen firmware repository, packaging see `Scripts/firmware-screen/build_firmware_screen.sh`); give it a dashboard and take the 800 × 480 picture.
 /// The renderer is an in-process singleton and serves only one screen at a time: while the simulated device window is showing it belongs to the simulated device
 /// (`DeviceWindowPresence.ownsRenderer`), and the Settings page preview does not touch it; the library is initialized only once.
 /// Only `build_app.sh --firmware-screen` packs this library into the bundle; Xcode Run, DMG, and CI builds do not have it, and `shared` is nil then:

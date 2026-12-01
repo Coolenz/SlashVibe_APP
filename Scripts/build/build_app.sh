@@ -153,7 +153,7 @@ if [[ ! -d "$BUILT_APP_DIR" ]]; then
 fi
 
 # The device window and the device preview in the settings page are drawn with the real firmware UI (the same rendering library as the exploration edition's simulated Screen):
-# compiled from the screen firmware repository; for source caching and preparation see Scripts/demo/build_firmware_screen.sh.
+# compiled from the screen firmware repository; for source caching and preparation see Scripts/firmware-screen/build_firmware_screen.sh.
 # It is not embedded by default; when not embedded, both places show "Preview unavailable".
 FIRMWARE_SCREEN_EMBEDDED=0
 # Incremental DerivedData retains the rendering library embedded last time (including libNaturalMappingFirmware.dylib from before the rename),
@@ -166,7 +166,7 @@ for stale in libSlashVibeFirmwareScreen.dylib libNaturalMappingFirmware.dylib; d
     fi
 done
 if (( FIRMWARE_SCREEN )); then
-    "$ROOT_DIR/Scripts/demo/build_firmware_screen.sh"
+    "$ROOT_DIR/Scripts/firmware-screen/build_firmware_screen.sh"
     mkdir -p "$BUILT_APP_DIR/Contents/Frameworks"
     cp "$ROOT_DIR/.build/firmware-screen/libSlashVibeFirmwareScreen.dylib" "$BUILT_APP_DIR/Contents/Frameworks/"
     codesign --force --sign "$RESOLVED_SIGNING_KEY" --options runtime --timestamp=none \

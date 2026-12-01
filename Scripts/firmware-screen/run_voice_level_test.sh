@@ -2,8 +2,8 @@
 # voice_level.c regression (mirror beam amplitude == firmware mic level), then
 # checks the built dylib exports the voice level API when it exists.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-DIR="$ROOT/Scripts/demo/firmware-screen"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+DIR="$ROOT/Scripts/firmware-screen"
 OUT="$ROOT/.build/firmware-screen-voice-level-test"
 mkdir -p "$OUT"
 cc -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG \

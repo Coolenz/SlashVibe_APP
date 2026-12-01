@@ -28,7 +28,7 @@ fetch_archive() {
 fetch_archive lvgl https://codeload.github.com/lvgl/lvgl/tar.gz/refs/tags/v9.4.0 932c864de98431b38c5758a87f1de12bbee7b76943b8312bcf13d2f29ac14627
 fetch_archive sdl https://codeload.github.com/libsdl-org/SDL/tar.gz/fa24d868ac2f8fd558e4e914c9863411245db8fd d42659685433a84f8b93f6f317a327c6599e190d910081615933abc96c1ebcb6
 export PATH="$TOOLS:$PATH"
-cmake -S "$ROOT/Scripts/demo/firmware-screen" -B "$ROOT/.build/firmware-screen" -G Ninja \
+cmake -S "$ROOT/Scripts/firmware-screen" -B "$ROOT/.build/firmware-screen" -G Ninja \
     -DSLASHVIBE_SCREEN_SOURCE_ROOT="$CACHE/screen-$SCREEN_REVISION" \
     -DSLASHVIBE_LVGL_SOURCE_ROOT="$CACHE/lvgl" \
     -DFETCHCONTENT_SOURCE_DIR_SDL2="$CACHE/sdl" \
