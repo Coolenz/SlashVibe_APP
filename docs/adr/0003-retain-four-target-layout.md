@@ -1,74 +1,36 @@
----
-doc_type: adr
-status: accepted
-project: slashvibe
-tags:
-  - swiftpm
-  - module-boundary
-  - composition
----
+# 0003 Retain the Four-Target Layout
 
-# Retain the Four-Target Layout
-
-## Status
-
-Accepted.
+Keep the app side at four targets (`SlashVibeDomain`, `SlashVibeApplication`, `SlashVibeInfrastructure`, `SlashVibeApp`) and organize composition and domain areas by directory instead of adding library targets.
 
 ## Context
 
-The app-side layering targets in the Xcode project:
+The app side of the Xcode project is split into four layering targets: `SlashVibeDomain`, `SlashVibeApplication`, `SlashVibeInfrastructure`, and `SlashVibeApp` (executable product `SlashVibe`). Device-side targets (`SlashVibeDeviceProtocols`, `SlashVibeDeviceRuntimeCore`, `SlashVibeDeviceClient`, `SlashVibeDeviceRuntime`, `SlashVibeDeviceBridge`) are governed separately by [0009](0009-device-runtime-process-isolation.md) and [0010](0010-host-device-contract-separation.md), and the `SlashVibeAgentBridge` helper executable stands alone.
 
-- `SlashVibeDomain`
-- `SlashVibeApplication`
-- `SlashVibeInfrastructure`
-- `SlashVibeApp` (the app executable, product `SlashVibe`)
-
-The device side is outside this decision: it has its own targets (`SlashVibeDeviceProtocols`, `SlashVibeDeviceRuntimeCore`, `SlashVibeDeviceClient`, `SlashVibeDeviceRuntime`, `SlashVibeDeviceBridge`) per [0009](0009-device-runtime-process-isolation.md), [0010](0010-host-device-contract-separation.md) and [0012](0012-usb-pw-hdlc-link.md), and the helper executable `SlashVibeAgentBridge` stands alone.
-
-This decision evaluates whether to split the app side further, for example into a `SlashVibeComposition` library or `AgentMonitorDomain` / `EmbeddedDisplayDomain` targets.
+This decision evaluates whether to split the app side further into a `SlashVibeComposition` library or per-feature domain targets such as `AgentMonitorDomain` and `EmbeddedDisplayDomain`.
 
 ## Decision
 
-Keep the four app-side layering targets unchanged, and add no further library target on the app side.
+Keep the four app-side targets unchanged and add no further app-side library targets.
 
-Evaluation conclusions:
+Composition wiring lives under `Sources/SlashVibeApp/Composition/`, and domain boundaries are expressed by subdirectories inside `SlashVibeDomain`.
 
-| Candidate | Conclusion | Reason |
-|------|------|------|
-| Add a `SlashVibeComposition` library | Not done | `SwitchableSpeechProviders` is tightly coupled with Settings stores such as `SpeechSettingsStore`; splitting a target needs a large-scale migration, and the benefit is mainly reducing the tests' dependence on the executable, at a high cost |
-| Split `AgentMonitorDomain` / `EmbeddedDisplayDomain` | Not done | `SlashVibeDomain` is already organized by subdirectory; a separate target adds build complexity, with no cross-project reuse or independent compilation need |
-| Keep the existing 4 targets | Adopted | Layering is consistent with ADR-0001; the directory layout and Composition split solve the navigation problem |
-
-Composition builders live in `SlashVibeApp/Composition/`, as a directory-level split rather than a new target.
+Revisit this boundary only if composition logic must be reused in a second executable or framework, or if a subsystem requires hard compile-time isolation.
 
 ## Consequences
 
-Benefits:
-
-- The SwiftPM dependency graph stays simple, consistent with the layering of ADR-0001.
-- Tests can continue to `@testable import SlashVibeApp` to cover provider switching and store logic.
-- Avoids introducing extra compilation units and cross-target visibility adjustments just to "look clean".
-
-Costs:
-
-- The `SlashVibeApp` executable target still contains UI, Settings stores and Composition adapters, so the compilation unit is large.
-- If Composition needs to be reused across apps or distributed as a standalone framework in the future, the split needs to be re-evaluated.
-
-## Triggers for Revisit
-
-The target boundaries should be re-evaluated in the following situations:
-
-- Composition or provider-switching logic needs to be reused in a second executable / framework.
-- A subsystem needs strong compilation isolation (for example, shipping an SDK separately or forbidding the UI target from depending on some adapter).
+- **Positive**: The Xcode target dependency graph stays simple and matches the layering of [0001](0001-macos-app-as-business-source.md).
+- **Positive**: Hosted tests can continue to `@testable import SlashVibeApp` to cover provider switching and settings stores without cross-target visibility churn.
+- **Negative**: `SlashVibeApp` remains a large compilation unit containing UI, settings stores, and composition adapters.
+- **Negative**: Reusing composition wiring in another app or standalone framework later will require extracting it then.
 
 ## Alternatives Considered
 
-- Add a `SlashVibeComposition` library: rejected. The adapters are too tightly bound to the app Settings, and the benefit of splitting does not cover the migration cost.
-- Split `SlashVibeDomain` into multiple domain targets: rejected. The file count is small, and subdirectories already express the boundaries.
+- **Add a `SlashVibeComposition` library**: Rejected. Composition wiring (such as `SpeechComposition`) is tightly coupled to app settings stores (`SpeechSettingsStore`); extracting it requires a large migration mainly to reduce test dependence on the app executable.
+- **Split `SlashVibeDomain` into feature targets (`AgentMonitorDomain`, `EmbeddedDisplayDomain`)**: Rejected. Subdirectories already express the boundaries, and there is no cross-project reuse or independent compilation need.
 
 ## Related
 
 - Authority: [[adr/0001-macos-app-as-business-source]]
 - Related: [[modules/SlashVibeApp/overview]]
-- Implemented by: `Package.swift`
+- Implemented by: `SlashVibe.xcodeproj/project.pbxproj`
 - Implemented by: `Sources/SlashVibeApp/Composition/AppDependencies.swift`

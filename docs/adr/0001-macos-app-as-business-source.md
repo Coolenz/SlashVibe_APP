@@ -1,54 +1,33 @@
----
-doc_type: adr
-status: accepted
-project: slashvibe
-tags:
-  - hardware
-  - embedded-display
-  - macos
----
+# 0001 Mac App as the Business Source of Truth
 
-# Mac App as the Business Source of Truth
-
-## Status
-
-Accepted.
+The Mac app owns all business state; the SlashVibe device only captures input, streams audio, and renders host-projected snapshots.
 
 ## Context
 
-SlashVibe includes a macOS menu bar app, the MC v1 physical control board, an optional embedded screen end, and a multi-Agent monitor. The hardware side can capture input, transmit audio and (in the future) render display snapshots, but it cannot stably access the macOS focused input field, local AI agent files, Keychain credentials, transcription providers and permission state.
-
-If the screen end or the control board each maintains its own business state, multiple sources of truth appear: whether an Agent is waiting for authorization, whether voice is finalizing, whether text has been published, whether a provider is available can all conflict with each other.
+Business state cannot live on the device because the device has no access to the macOS focused input field, local AI agent data, Keychain credentials, transcription providers, or system permissions. If both the Mac app and the device maintained independent business state machines, they would diverge on whether an agent is awaiting approval, whether dictation is finalizing, whether text was inserted, or whether a provider is available.
 
 ## Decision
 
-The Mac app is the sole source of truth for SlashVibe's current business state.
+The Mac app is the sole source of truth for SlashVibe's business state.
 
-- `VoiceSessionCoordinator` holds the voice session source of truth.
-- `AgentMonitorCoordinator` holds the Agent dashboard source of truth.
-- `DisplayCoordinator` only projects Mac-side state into Screen snapshots.
+- `VoiceSessionCoordinator` owns voice session state.
+- `AgentMonitorCoordinator` owns agent monitoring state.
+- `DisplayCoordinator` projects Mac-side state into device display snapshots.
 
-The controller and the Screen end are responsible for input, forwarding, rendering and necessary caching. They do not re-infer Agent state and do not keep an independent business state machine.
+The device handles physical input, audio I/O, rendering, and display caching. It does not infer agent state or run an independent business state machine.
 
 ## Consequences
 
-Benefits:
-
-- There is only one copy of business state, and debugging and replay both follow the Mac side.
-- The Screen-end protocol can stay small and stable, receiving only semantic snapshots.
-- The hardware link can be replaced, and the Mac-side coordinators and domain model need not be rewritten accordingly.
-
-Costs:
-
-- When the Mac app is not running, the Screen end can only show cached or offline/recovering state.
-- Complex interactions on the Screen end must be sent back to the Mac app for execution, and business decisions cannot be completed locally.
-- Integration testing with the device must watch both the Mac-side logs and the transport state.
+- **Positive**: One copy of business state keeps debugging and replay anchored on the Mac side.
+- **Positive**: The device display protocol stays small and stable, carrying semantic snapshots rather than business logic.
+- **Positive**: The hardware link can change without rewriting Mac-side coordinators or domain models.
+- **Negative**: When the Mac app is not running, the device can only show cached or offline state.
+- **Negative**: Device-initiated interactions must round-trip to the Mac app to execute.
 
 ## Alternatives Considered
 
-- The Screen end maintains the Agent state machine: rejected. It cannot reliably read the local agent's raw data, and would introduce privacy and protocol complexity.
-- The control board drives voice business directly: rejected. The control board can only provide low-latency input and audio, and is unsuited to handling providers, permissions and publishing.
-- All three ends each maintain state and then sync: rejected. Sync conflicts are costly, and the current MVP has no offline business requirement.
+- **Device-side business state machine**: Rejected. The device cannot read local agent data or macOS state directly, and pushing that data down would add privacy and protocol complexity.
+- **Dual-end state with synchronization**: Rejected. Conflict resolution is costly and the device has no offline business requirement.
 
 ## Related
 
