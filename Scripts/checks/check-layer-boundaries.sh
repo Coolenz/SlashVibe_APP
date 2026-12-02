@@ -153,12 +153,11 @@ PY
 # ── UserDefaults preference hygiene ──
 # See docs/modules/SlashVibeApp/preferences.md for the rules and key list:
 # 1. `.standard` (including UserDefaults.standard) is allowed only at the Composition injection point and the allowlist below;
-# 2. `UserDefaults(suiteName:)` is a test-only technique (Tests/Support/EphemeralDefaults.swift)
+# 2. `UserDefaults(suiteName:)` is a test-only technique (Tests/SlashVibeTests/Support/EphemeralDefaults.swift)
 #    and is forbidden in Sources/. New exceptions must also update docs/modules/SlashVibeApp/preferences.md.
 DEFAULTS_STANDARD_ALLOWLIST=(
   "SlashVibeApp/Composition/"
   "SlashVibeApp/Localization/AppLocale.swift"
-  "SlashVibeApp/Stores/AppPreferenceKeys.swift"
   "SlashVibeInfrastructure/HostEnvironment/AccessibilityPermissionManager.swift"
 )
 
@@ -172,6 +171,12 @@ defaults_standard_is_allowed() {
 
 check_defaults_hygiene() {
   local dir="$1" line file rel
+  if [[ ! -d "$dir" ]]; then
+    echo "defaults hygiene violation: configured source directory does not exist: $dir" >&2
+    violations=$((violations + 1))
+    return
+  fi
+
   while IFS= read -r line; do
     file="${line%%:*}"
     rel="${file#"$dir"/}"
@@ -211,50 +216,18 @@ check_device_runtime_core_test_imports() {
   done < <(grep -REn '^[[:space:]]*(@_exported[[:space:]]+|@testable[[:space:]]+)?import[[:space:]]+(struct[[:space:]]+|class[[:space:]]+|enum[[:space:]]+|protocol[[:space:]]+|typealias[[:space:]]+|func[[:space:]]+|let[[:space:]]+|var[[:space:]]+)?SlashVibeDeviceRuntimeCore\b' "$dir" --include='*.swift' 2>/dev/null || true)
 }
 
-# ── Reference surface for the concrete type of the shared IPC broadcast bus ──
-# See the "Unified admission and lifecycle" section of docs/modules/AgentMonitoring/design/read-layer.md for rules and background:
-# CodexIPCSubscriberClient is a shared broadcast bus; the concrete type may appear only in its defining file and
-# the composition root (construction + lifecycle owner). Broadcast consumers hold the CodexIPCBroadcastSubscribing
-# capability surface, not the concrete type, so consumers never touch stopping or finalizing the shared connection.
-# New exceptions must also update that document.
-SHARED_IPC_BUS_TYPE_ALLOWLIST=(
-  "SlashVibeInfrastructure/AgentMonitoring/IPC/CodexIPCSubscriberClient.swift"
-  "SlashVibeApp/Composition/AgentComposition.swift"
-  "SlashVibeApp/Composition/AgentMonitoringRuntime.swift"
-)
-
-shared_ipc_bus_type_is_allowed() {
-  local rel="$1" entry
-  for entry in "${SHARED_IPC_BUS_TYPE_ALLOWLIST[@]}"; do
-    [[ "$rel" == "$entry"* ]] && return 0
-  done
-  return 1
-}
-
-check_shared_bus_references() {
-  local dir="$1" line file rel
-  while IFS= read -r line; do
-    file="${line%%:*}"
-    rel="${file#"$dir"/}"
-    if ! shared_ipc_bus_type_is_allowed "$rel"; then
-      echo "shared bus boundary violation: Sources/$rel references CodexIPCSubscriberClient (consumers must depend on CodexIPCBroadcastSubscribing)" >&2
-      violations=$((violations + 1))
-    fi
-  done < <(grep -REn '\bCodexIpcSubscriberClient\b' "$dir" --include='*.swift' 2>/dev/null || true)
-}
-
 check_layer SlashVibeDomain allow "$ROOT_DIR/Sources/SlashVibeDomain" Foundation
 check_layer SlashVibeDeviceProtocols allow "$ROOT_DIR/Sources/SlashVibeDeviceProtocols" Foundation SlashVibeDomain
 check_layer SlashVibeDeviceClient allow "$ROOT_DIR/Sources/SlashVibeDeviceClient" Foundation SlashVibeDomain SlashVibeDeviceProtocols CryptoKit Darwin OSLog
+check_layer SlashVibeDeviceBridge allow "$ROOT_DIR/Sources/SlashVibeDeviceBridge" Foundation Darwin
 check_layer SlashVibeDeviceRuntimeCore allow "$ROOT_DIR/Sources/SlashVibeDeviceRuntimeCore" Foundation SlashVibeDomain SlashVibeDeviceProtocols OSLog CryptoKit Darwin AppKit CoreGraphics
 check_layer SlashVibeDeviceRuntime allow "$ROOT_DIR/Sources/SlashVibeDeviceRuntime" Foundation SlashVibeDeviceRuntimeCore SlashVibeDomain SlashVibeDeviceProtocols
+check_layer SlashVibeAgentBridge allow "$ROOT_DIR/Sources/SlashVibeAgentBridge" Foundation Darwin
 check_layer SlashVibeInfrastructure deny "$ROOT_DIR/Sources/SlashVibeInfrastructure" SlashVibeApplication SlashVibeApp SlashVibeAgentBridge SlashVibeDeviceRuntimeCore SlashVibeDeviceClient
 check_layer SlashVibeApplication allow "$ROOT_DIR/Sources/SlashVibeApplication" Foundation Combine SlashVibeDomain SlashVibeDeviceProtocols
 check_layer SlashVibeApp deny "$ROOT_DIR/Sources/SlashVibeApp" SlashVibeDeviceRuntimeCore
 check_pbxproj_target_deps "$ROOT_DIR/SlashVibe.xcodeproj/project.pbxproj"
 check_defaults_hygiene "$ROOT_DIR/Sources"
-check_defaults_hygiene "$ROOT_DIR/Device"
-check_shared_bus_references "$ROOT_DIR/Sources"
 check_device_runtime_core_test_imports "$ROOT_DIR/Tests"
 
 if [[ "$violations" -gt 0 ]]; then

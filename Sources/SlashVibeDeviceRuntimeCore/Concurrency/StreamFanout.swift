@@ -1,11 +1,10 @@
 import Foundation
 import SlashVibeDeviceProtocols
 
-/// The sole implementation of the AsyncStream fan-out machinery (subscription registration / snapshot replay / fan-out delivery / termination removal),
-/// shared by **synchronous-family** fan-out owners: components whose entry points are in synchronous callbacks or inside someone else's critical section
-/// (CDC transport channel, FSEvents wrappers, and the like) and cannot be turned into actors. Fan-out owners whose entry points are Task / tick /
-/// stream consumption (manifest sources and the like) follow the actor pattern, where isolation itself carries the discipline, and do not go through
-/// this type. Stream shape rules have a single source: this module's `AGENTS.md` "AsyncStream single-consumer semantics".
+/// Shared AsyncStream fan-out machinery (subscription registration / snapshot replay / fan-out delivery / termination removal)
+/// for synchronous or lock-borrowing owners inside `SlashVibeDeviceRuntimeCore` (such as CDC transport channels) that cannot be actors.
+/// Owners whose entry points are async (Task / tick / stream consumption) use actor isolation instead.
+/// Stream shape rules have a single source: docs/architecture/layer-guidance.md, section 6, "Stream shape".
 ///
 /// The lock is borrowed from the holder: the subscriber table shares one lock with the caller's business state, so subscription replay and fan-out
 /// delivery are naturally in the same critical section. The admission termination flag has its own short lock; the termination callback releases it before scheduling removal,

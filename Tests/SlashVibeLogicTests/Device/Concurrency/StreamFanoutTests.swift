@@ -4,9 +4,9 @@ import Testing
 @testable import SlashVibeInfrastructure
 @testable import SlashVibeDeviceRuntimeCore
 
-/// Guards the fan-out contract of StreamFanout (AsyncStream single-consumer semantics, single source of rules see
-/// SlashVibeInfrastructure/AGENTS.md): independent new streams do not steal from each other, snapshot replay comes before live
-/// delivery, cancelling only terminates its own subscription, and finish on a lock-holding path does not self-deadlock.
+/// Guards the fan-out contract of StreamFanout (rules in docs/architecture/layer-guidance.md, section 6, "Stream shape"):
+/// independent new streams do not steal from each other, snapshot replay comes before live delivery, cancelling only
+/// terminates its own subscription, and finish on a lock-holding path does not self-deadlock.
 @Suite struct StreamFanoutTests {
 
     /// Subscription collector (lock-protected array + polling wait).

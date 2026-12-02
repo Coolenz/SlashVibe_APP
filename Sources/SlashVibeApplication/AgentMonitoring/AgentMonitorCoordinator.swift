@@ -3,7 +3,7 @@ import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
 /// The single serial owner of Agent Monitor: holds the Registry source of truth, calls each reducer, executes effects,
-/// and publishes only one consolidated snapshot per mutation (AGENTS.md invariant 2).
+/// and publishes only one consolidated snapshot per mutation (docs/architecture/state-and-data-flow.md, "One mutation, one publish").
 ///
 /// It is an actor — all ingest / submit / dismiss entry points are naturally serial, so the registry needs no extra lock.
 /// Reducers are pure functions; this actor threads the registry through, accumulates effects, executes side effects, and publishes snapshots.

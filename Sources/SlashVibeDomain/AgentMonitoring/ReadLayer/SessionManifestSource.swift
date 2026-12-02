@@ -59,8 +59,8 @@ public struct SessionManifestEntry: Sendable, Equatable {
 /// two concurrent `for await` iterations over the same stream would compete for elements, and cancelling the consuming task terminates the stream
 /// instance). The owner fans out internally to all subscribers, and replays the current full set from an in-memory snapshot at subscription; consumers
 /// (ingress, derived trackers) resubscribe on every activation, and deactivation only cancels their own subscription.
-/// The model for fan-out mechanics: the actor owner (`CodexThreadsIndexOwner`); the shared sync-family piece
-/// (`StreamFanout`) is used only for components whose entry point sits inside a sync callback / someone else's critical section.
+/// Follow the actor owner model (`CodexThreadsIndexOwner`); for stream fan-out rules across layers,
+/// see docs/architecture/layer-guidance.md, section 6, "Stream shape".
 public protocol SessionManifestSource: Sendable {
     func makeEntriesStream() async -> AsyncStream<SessionManifestEntry>
 }

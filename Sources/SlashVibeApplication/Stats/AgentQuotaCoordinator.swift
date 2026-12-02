@@ -6,7 +6,7 @@ import SlashVibeDomain
 ///
 /// Subscribes to the snapshot streams of each `AgentQuotaSource`, keeps the snapshot with the latest `observedAt` per `agentId`,
 /// and does one consolidated publish (`AgentQuotaSnapshotMap`) per ingest, following the
-/// "one mutation, one publish" rule of the SlashVibeApplication AGENTS.md.
+/// "one mutation, one publish" rule (docs/architecture/state-and-data-flow.md).
 ///
 /// No fallback: when a source stream terminates, that agent is no longer updated and the UI badge is hidden (no downgraded value is published).
 public actor AgentQuotaCoordinator {

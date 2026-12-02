@@ -1,26 +1,32 @@
----
-doc_type: index
-status: accepted
-project: slashvibe
-tags:
-  - architecture
-  - methodology
----
-
 # Global Methodology
 
-This directory records repo-wide paradigm rules: how to build anything, independent of any specific capability. Newcomers read it once to understand the "rules".
+This directory records repo-wide paradigm rules: how to build anything, independent of any specific capability. Read it once; come back for the details.
 
-## Current Documents
+## Reading order
 
-1. [Layer Isolation and Architecture Guidance](layer-guidance.md): DDD layering, OS framework boundaries, domain errors, port ownership, concurrency, composition root, Domain directory conventions, boundary check scripts.
-2. [Naming Principles](naming.md): the three principles (one thing one name, the name matches what it does, change in one place), the word-order rule (the same words in only one order), the cross-layer contract words, and what a rename does not touch.
-3. [Layered Test Architecture](testing.md): the four test layers and assertion surfaces, fixture placement rules (synthetic ones go into `Tests/Fixtures/`, real captures stay private), where test cases land and their source (pinning a contract or guarding against a pitfall), case boundaries and budget, and the target state of mock-LLM end-to-end tests.
+1. [Layer Isolation and Architecture Guidance](layer-guidance.md): what each target may depend on, and the rules that keep the layers apart.
+2. [State and Data Flow](state-and-data-flow.md): where business truth lives and how a change reaches its observers.
+3. [Testability](testability.md): what makes code cheap to test, within a complexity budget.
+4. [Layered Testing](testing.md): the three layers of tests and what each one answers.
+5. [Naming Principles](naming.md) and [Code Comments](code-comments.md), when you name or comment something.
+
+## Documents
+
+| Document | Holds |
+|---|---|
+| [Layer Isolation and Architecture Guidance](layer-guidance.md) | The dependency matrix, OS framework boundaries, domain errors, port ownership, logging, concurrency and stream shape, composition root, Domain directory conventions, the boundary check script |
+| [State and Data Flow](state-and-data-flow.md) | Business truth in Application coordinators, one mutation one publish over `@Published` or a subscription method, effects before the publish, re-entrant and recoverable flows |
+| [Testability](testability.md) | Six rules and their budget, and what they mean per layer |
+| [Layered Testing](testing.md) | Unit, integration and end-to-end tests: scope, what each covers, where tests and fixtures live |
+| [Naming Principles](naming.md) | One thing one name, the word-order rule, the cross-layer contract words, what a rename does not touch |
+| [Code Comments](code-comments.md) | What a comment carries, and the process narrative it leaves out |
 
 ## Relationship to modules
 
-`architecture/` = global methodology (the paradigm whose wording does not change when you swap an adapter); `modules/<capability>/` = capability architecture (how a given capability works).
+`architecture/` is global methodology: the paradigm whose wording does not change when you swap an adapter. `modules/<capability>/` is capability architecture: how a given capability works.
 
 ## Related
 
+- Related: [[adr/0001-macos-app-as-business-source]]
 - Related: [[adr/0003-retain-four-target-layout]]
+- Related: [[adr/0010-host-device-contract-separation]]

@@ -1,118 +1,120 @@
----
-doc_type: architecture
-status: accepted
-project: slashvibe
-scope: system
-tags:
-  - layering
-  - ddd
-  - module-boundaries
----
-
 # Layer isolation and architecture rules
 
-> This document is the long-form expansion of the repo's module-boundary rules. When rules conflict, the output of the boundary check script (`Scripts/checks/check-layer-boundaries.sh`) prevails.
+Every target in SlashVibe owns one layer of responsibility and imports only the layers below it. When this document and `Scripts/checks/check-layer-boundaries.sh` conflict, the script prevails.
 
 ## 1. Target dependency matrix
 
-The enforced copy of the dependency rules is the check script `Scripts/checks/check-layer-boundaries.sh`; section 9 restates them. What follows expands on those rules.
+This table is the single copy of the dependency matrix; `Scripts/checks/check-layer-boundaries.sh` enforces it ([section 9](#9-boundary-check-script)). [Module-level design](../modules/README.md) shows the business targets as a graph.
 
-- Combine in `SlashVibeApplication` is used only for state publishing via `ObservableObject` / `@Published`; it does no view layout.
-- Test targets may import all modules, but test doubles should preferably depend on Domain protocols.
-- The dependency rules are also the acceptance standard for Xcode target dependencies: the `SlashVibeApplication` target does not depend on `SlashVibeInfrastructure`.
+| Target | Allowed imports | Owns | Forbidden |
+|---|---|---|---|
+| `SlashVibeDomain` | Foundation | Domain types, protocols, events, snapshots, config models (including device business schemas) | Any business target, UI/OS frameworks |
+| `SlashVibeDeviceProtocols` | Foundation, `SlashVibeDomain` | Wire codecs (`USBHDLC/`) and cross-process contracts (`DeviceRuntimeIPC/`); contract scope is decided in [ADR 0010](../adr/0010-host-device-contract-separation.md) | Transport, business truth |
+| `SlashVibeDeviceClient` | Foundation, `SlashVibeDomain`, `SlashVibeDeviceProtocols`, CryptoKit, Darwin, OSLog | Host-side device companion: IPC client, session driving, firmware artifact parsing, projection encoding, host-state feeding ([ADR 0010](../adr/0010-host-device-contract-separation.md)) | Host UI/OS frameworks, `SlashVibeDeviceRuntimeCore` |
+| `SlashVibeDeviceBridge` | Foundation, Darwin | Hardware CLI tool ([ADR 0010](../adr/0010-host-device-contract-separation.md)) | Any business or device target, UI frameworks |
+| `SlashVibeDeviceRuntime` | Foundation, `SlashVibeDeviceRuntimeCore`, `SlashVibeDomain`, `SlashVibeDeviceProtocols` | Entry point of the `slashvibe-device-runtime` subprocess ([ADR 0010](../adr/0010-host-device-contract-separation.md)) | — |
+| `SlashVibeDeviceRuntimeCore` | Foundation, `SlashVibeDomain`, `SlashVibeDeviceProtocols`, OSLog, CryptoKit, Darwin, AppKit, CoreGraphics (`IOKit` allowlisted in [section 10](#10-import-allowlist)) | Device runtime core; host-side device code lives in the matching business-domain subdirectories of the host layers | Import by any target other than `SlashVibeDeviceBridge` and `SlashVibeDeviceRuntime` |
+| `SlashVibeAgentBridge` | Foundation, Darwin | Standalone CLI target (`agent-hook-bridge`): stdin ↔ Unix socket relay for provider hooks | Any business or device target, UI frameworks |
+| `SlashVibeInfrastructure` | Foundation, OS frameworks, `SlashVibeDomain`, `SlashVibeDeviceProtocols` | OS, network, and file I/O adapters | `SlashVibeApplication`, `SlashVibeApp`, `SlashVibeAgentBridge`, `SlashVibeDeviceClient`, `SlashVibeDeviceRuntimeCore`, UI state |
+| `SlashVibeApplication` | Foundation, Combine, `SlashVibeDomain`, `SlashVibeDeviceProtocols` | Coordinators and runtime business truth (`Combine` is for `ObservableObject` / `@Published` only, never view layout) | `SlashVibeInfrastructure`, UI/OS frameworks (AppKit, SwiftUI, CoreGraphics, CoreBluetooth, AVFoundation, Network) |
+| `SlashVibeApp` | All lower layers except `SlashVibeDeviceRuntimeCore`, plus AppKit and SwiftUI | SwiftUI shell and composition root | `SlashVibeDeviceRuntimeCore`, owning business truth |
+
+- Xcode target dependencies match the table: `SlashVibeApplication` neither depends on nor links `SlashVibeInfrastructure`.
+- Test targets may import host modules as needed, with `SlashVibeDeviceRuntimeCore` restricted to `Tests/SlashVibeTests/Device/` and `Tests/SlashVibeLogicTests/Device/`; test doubles prefer Domain protocols.
 
 ## 2. OS framework boundaries
 
-- Domain may use Foundation only.
-- Application may use Foundation + Combine only; OS/UI frameworks such as AppKit, SwiftUI, CoreGraphics, CoreBluetooth, AVFoundation and Network are not allowed.
-- Infrastructure owns OS / network / file I/O; App owns SwiftUI/AppKit views and assembly.
-- Typical violation: writing a default `CGEvent` implementation inside an Application coordinator. The injection point is in Composition, and the implementation lives in Infrastructure (precedent: `CGEventInputAdapter`, `Infrastructure/Hardware/`).
-- Domain owns business vocabulary that holds across platforms; host environment facts live in Infrastructure. Precedents for host environment facts: disk path layout (`AgentMonitorPaths`, `Infrastructure/AgentMonitoring/`), endpoints injected at build time via `Bundle.main` (`BackendEndpointConfiguration`, `Infrastructure/Hardware/`), process start time queries (`ProcessStartTime`). Import checks alone cannot catch this kind of semantics; review judges similar cases by precedent.
+Import checks enforce framework imports mechanically; review enforces the semantic boundary between Domain vocabulary and host-environment facts.
+
+- OS-side behavior stays in Infrastructure, even when an Application coordinator triggers it through an injected closure. Keep default OS implementations (such as `CGEvent` synthesis) out of Application protocols and coordinators; inject the Infrastructure adapter from Composition (precedent: `CGEventInputAdapter` in `Sources/SlashVibeInfrastructure/Hardware/`).
+- Domain holds cross-platform business vocabulary; Infrastructure holds host-environment facts such as disk path layout (`AgentMonitorPaths`), build-time bundle endpoints (`BackendEndpointConfiguration`), and process start-time queries (`ProcessStartTime`).
 
 ## 3. Domain error rules
 
-- Each Domain protocol is paired with a domain error enum, e.g. `CapabilitiesError`, `SpeechSessionStartError`, `AuthTokenError`.
-- Infrastructure adapters translate underlying errors (`URLError`, HTTP status, decoding errors, storage errors) into domain errors at the boundary; underlying types must not leak across layers.
-- Application only maps "domain error → `SpeechFailure` / user-facing copy"; it does not `as?` concrete adapter error types.
-- Session-invalidation errors (such as `AUTH_REFRESH_INVALID`) must map to "re-login required" and must not fall into `.internalError` or `.connectionFailed`.
-- The original error is kept on the diagnostics side: the adapter catch point logs the original error first, then throws the domain error.
+Infrastructure translates external failures into typed Domain errors at the boundary; underlying error types stay inside Infrastructure.
+
+- Pair each Domain port with a domain error enum (e.g. `SpeechCapabilitiesError`, `SpeechSessionStartError`, `AuthTokenError`).
+- Log the original error (`URLError`, HTTP status, decode or storage error) at the adapter catch point, then throw the domain error.
+- Application maps domain errors to user-facing failures or copy (e.g. `SpeechFailure`) and never casts (`as?`) concrete adapter error types.
+- Map session-invalidation errors (e.g. `AUTH_REFRESH_INVALID`) explicitly to "re-login required" rather than generic internal or connection errors.
 
 ## 4. Port ownership and naming
 
-- Cross-layer ports (implemented by Infrastructure, consumed by Application / App) are declared in `SlashVibeDomain` and paired with a domain error enum per section 3.
-- Intra-layer interfaces (implemented and consumed in the same layer) stay in that layer, with names that directly describe the responsibility; the `Port` suffix is reserved for cross-layer ports. Precedents for intra-layer interfaces: `CompletionNotifier`, `UserInputRouteDrain` (a closed loop inside SlashVibeApplication).
-- For the three naming principles, the word-order rule and the cross-layer contract words (the fixed meanings of suffixes such as `Source`, `Port` and `Owner`), see [`architecture/naming.md`](naming.md).
+Cross-layer ports live in `SlashVibeDomain`; intra-layer interfaces stay in the layer that both implements and consumes them.
+
+- Declare cross-layer ports (implemented in Infrastructure, consumed by Application or App) in `SlashVibeDomain`, paired with a domain error enum ([section 3](#3-domain-error-rules)).
+- Keep intra-layer interfaces in their own layer and name them after their role; reserve the `Port` suffix for cross-layer ports (precedents in `SlashVibeApplication`: `CompletionNotifier`, `UserInputRouteDrain`).
+- Naming principles, word order, and cross-layer contract suffixes (`Source`, `Port`, `Owner`, etc.) live in [Naming Principles](naming.md).
 
 ## 5. Logging and diagnostics injection
 
-- Application does not import `SlashVibeLog` directly; it outputs through an injected `logHandler` / diagnostics sink.
-- Off the main thread, MainActor state must not be touched directly; calling `MainActor.assumeIsolated` off the main thread is forbidden. To return to the main thread across threads, use `Task { @MainActor in ... }` or inject a thread-safe sink.
-- Infrastructure adapters may log adapter-level logs internally, but must not publish UI state.
+Application emits logs through an injected closure or diagnostics sink, keeping UI and adapter logging out of Application.
+
+- `SlashVibeLog` lives in `SlashVibeInfrastructure`, so Application emits logs through an injected `logHandler` or diagnostics sink.
+- Touch `MainActor` state only on the main thread; calling `MainActor.assumeIsolated` off the main thread is forbidden. Hop back with `Task { @MainActor in ... }` or inject a thread-safe sink.
+- Infrastructure adapters write adapter-level logs internally and leave UI state publishing to Application and App.
 
 ## 6. Concurrency and task lifecycle
 
-- `NSLock.lock()` / `unlock()` is forbidden in async contexts; use `withLock` or an actor.
-- After any `await` returns, generation/session/identity must be revalidated before continuing with side effects.
-- cancel / complete / fail must advance the generation or explicitly close this session's resources, so that a stale task does not keep connecting or write back old state.
-- `@unchecked Sendable` must state a reason.
-- Watchdog / timer tasks need a clear owner: who starts it, who cancels it, what is checked on expiry, and whether the generation advances on expiry.
+Every async boundary validates that its session or generation is still current before causing side effects, and every background task has one explicit owner.
+
+- Use `withLock` or an actor in async contexts; calling `NSLock.lock()` / `unlock()` across suspension points is forbidden.
+- Revalidate generation, session, or identity after every `await` before performing side effects.
+- Advance the generation or close session resources on cancel, complete, or fail so stale tasks stop connecting and writing back state.
+- Document the safety invariant on every `@unchecked Sendable` type.
+- Give every watchdog or timer task a clear owner: who starts it, who cancels it, what expiry checks, and whether expiry advances the generation.
+
+### Stream shape
+
+`AsyncStream` / `AsyncThrowingStream` is a single-consumer sequence: two concurrent `for await` loops split elements between them, and cancelling the consuming task terminates the stream so later `for await` loops receive nothing.
+
+- Expose any multi-consumer or suspend/resume-gated stream as a subscription method that returns a fresh stream and replays the current snapshot. Choose the fan-out mechanism by entry point:
+  - **Actor** (reference `CodexThreadsIndexOwner`): use when entry points are async (Tasks, tick engine, stream consumption). Actor isolation handles synchronization, `onTermination` only spawns a cleanup Task, and `shutdown()` ends the stream explicitly.
+  - **Layer-local lock fan-out**: use when the entry point is a synchronous callback or borrows the owner's lock. Inside `SlashVibeDeviceRuntimeCore`, reuse `StreamFanout` (`Sources/SlashVibeDeviceRuntimeCore/Concurrency/StreamFanout.swift`, reference `CDCInboundChannel`). Host targets cannot import `SlashVibeDeviceRuntimeCore` ([ADR 0010](../adr/0010-host-device-contract-separation.md)), so each layer keeps one small helper: `DirectoryEventFanout` (`SlashVibeInfrastructure`, FSEvents callback), `EndpointStreamFanout` (`SlashVibeApplication`), and `DeviceRuntimeIPCStreamFanout` (`SlashVibeDeviceClient`).
+  - **Per-subscriber state exception**: `FileTailPool` (`SlashVibeInfrastructure`) manages per-subscriber cursors directly. Justify any new exception against this precedent.
+- Pass an explicit bounded `bufferingPolicy` on every fan-out subscription (`.bufferingNewest(1)` for state streams; a bounded size for event streams) so a stalled subscriber never causes unbounded memory growth.
+- Resume a gated consumer either by re-subscribing through the subscription method or by keeping one resident consumer and toggling the gate (references: `AgentMonitorBridgeIngress`, `AgentQuotaCoordinator`).
+- Reuse the layer's fan-out helper instead of writing ad-hoc locked continuation tables inside owners. Never cancel a consuming task in `deactivate()` and re-iterate the same stored stream property in `activate()`, and never attach a second `for await` to a stored single-stream property.
 
 ## 7. Composition root rules
 
-**General principle: Composition is a pure composition root — it only creates and wires; it does not define OS adapter behavior and does not carry runtime business source of truth.** Cross-layer injected closures (such as `returnKeyHandler`) are a legitimate seam form, but the business rules and OS behavior inside the closure body must live in the proper layer:
+`SlashVibeApp/Composition` creates and wires concrete dependencies; OS adapter behavior lives in Infrastructure and runtime business truth lives in Application.
 
-- OS adapter behavior (CGEvent synthesis, AX traversal, foreground process detection) always lives down in Infrastructure; Composition only references and injects it (precedent: `CGEventInputAdapter`).
-- Business source of truth (step → request mapping, generation checks, etc.) belongs to Application coordinators; Composition closures keep only mechanical translation (precedents: `DeviceTutorialCoordinator.devicePollPlan`, `DisplayCoordinator.applyTutorialInputDiagnostics`).
-- The "closure bundle" injection form (such as `OnboardingVoicePreview`) is not extended further; new cross-layer injection prefers protocol ports.
-
-**Registered deviation:** `RuntimeActivationGate` (a three-state gating state machine) and `AgentMonitoringRuntime` (monitoring chain activation orchestration) remain in Composition. Both are runtime source of truth, but they directly hold a dozen-plus concrete implementations of the composition root — moving them down would require inverting dependencies for a whole batch of ports, and the benefit is lower than the cost. New code must not extend this deviation; new cross-layer business rules and OS behavior belong in the proper layer.
-
-- Only `SlashVibeApp/Composition` creates concrete infra implementations and injects them into Application.
-- Application protocols must not provide default implementations with OS side effects (e.g. a default `CGEvent` handler).
-- When a test seam is needed, inject a closure or protocol double through init; do not keep production branches in the Application layer that exist only for tests.
+- Only `SlashVibeApp/Composition` instantiates concrete Infrastructure adapters and injects them into Application.
+- Injected closures (e.g. `returnKeyHandler`) are valid seams, provided OS behavior lives in Infrastructure (precedent: `CGEventInputAdapter`) and business decisions live in Application coordinators, leaving only mechanical translation in Composition (precedents: `DeviceTutorialCoordinator.devicePollPlan`, `DisplayCoordinator.applyTutorialInputDiagnostics`).
+- Use protocol ports for new cross-layer seams instead of adding more closure-bundle wrappers (such as `OnboardingVoicePreview`).
+- Inject test seams through `init` rather than adding test-only branches in Application ([Testability](testability.md)).
+- **Registered deviation**: `RuntimeActivationGate` and `AgentMonitoringRuntime` stay in Composition because each coordinates over a dozen concrete composition types whose port inversion costs more than it returns. Keep new runtime truth in Application rather than extending this deviation.
 
 ## 8. Domain directory conventions
 
-- Domain is organized by business capability: `Auth/`, `Hardware/`, `WindowSwitch/`, `Voice/`, `AgentMonitoring/`, etc.
-- Technical layer directories (Application/Infrastructure/App) do not enter Domain.
-- If one capability contains several kinds of models, it may be split into subdirectories inside the capability directory; do not flatten across businesses by "technical type".
+`Sources/SlashVibeDomain/` is organized by business capability (`Auth/`, `Hardware/`, `WindowSwitch/`, `Voice/`, `AgentMonitoring/`, etc.), never by technical layer (`Application/`, `Infrastructure/`, `App/`). Split large capabilities into subdirectories within their capability folder rather than flattening models across businesses by technical type.
 
 ## 9. Boundary check script
 
-- Script: `Scripts/checks/check-layer-boundaries.sh`, wired into the pre-checks of `Scripts/testing/run_tests.sh`.
-- Checked source layers (the `Sources/` directory name = target name):
-  - `SlashVibeDomain` / `Sources/SlashVibeDomain`: only `Foundation` allowed.
-  - `SlashVibeDeviceProtocols`: only `Foundation` + `SlashVibeDomain` allowed.
-  - `SlashVibeDeviceClient` (the host-side device cooperation layer, ADR 0010): only `Foundation` + `SlashVibeDomain` + `SlashVibeDeviceProtocols` + `CryptoKit` + `Darwin` + `OSLog` allowed; any host framework and device runtime module is forbidden.
-  - `SlashVibeDeviceRuntimeCore`: `Foundation` + `SlashVibeDomain` + `SlashVibeDeviceProtocols` + `OSLog` + `CryptoKit` + `Darwin` + `AppKit` + `CoreGraphics` allowed; `IOKit` only in the two files registered in the section 10 allowlist.
-  - `SlashVibeDeviceRuntime`: only `Foundation` + `SlashVibeDeviceRuntimeCore` + `SlashVibeDomain` + `SlashVibeDeviceProtocols` allowed.
-  - `SlashVibeInfrastructure` / `Sources/SlashVibeInfrastructure`: `SlashVibeApplication` / `SlashVibeApp` / `SlashVibeAgentBridge` / `SlashVibeDeviceRuntimeCore` / `SlashVibeDeviceClient` are forbidden (OS frameworks are allowed; `SlashVibeDeviceRuntimeCore` must not flow back into Infrastructure).
-  - `SlashVibeApplication` / `Sources/SlashVibeApplication`: only `Foundation` + `Combine` + `SlashVibeDomain` + `SlashVibeDeviceProtocols` allowed (access-surface precedent: `DevicePluginCoordinator` constructs `PluginLinkAccessPoint` and injects environment variables).
-  - `SlashVibeApp`: `SlashVibeDeviceRuntimeCore` is forbidden — the host app and the device side couple only through the contract (`SlashVibeDomain` ∪ `SlashVibeDeviceProtocols`), and device cooperation goes through `SlashVibeDeviceClient` (ADR 0010); there are no exceptions.
-- Device runtime reference surface on the test side: `SlashVibeDeviceRuntimeCore` may appear only in device-side test roots (`Tests/SlashVibeTests/Device/`, `Tests/SlashVibeLogicTests/Device/`).
-- Recognizes all Swift import variants: indented import, `@_exported import`, `@testable import`, `import struct|class|enum|protocol|typealias|func|let|var`.
-- Additionally checks `project.pbxproj`: the `SlashVibeApplication` target must not depend on or link `SlashVibeInfrastructure`.
-- For the import allowlist see section 10; the script returns non-zero for any newly added violating import.
-- When adding an allowed exception, both the section 10 allowlist and the `ALLOWED` array in the script must be updated.
+`Scripts/checks/check-layer-boundaries.sh` runs in the pre-checks of `Scripts/testing/run_tests.sh` and fails on any unallowlisted violation.
+
+- Enforces the target import matrix in [section 1](#1-target-dependency-matrix) across `Sources/<TargetName>`, covering indented imports, `@_exported import`, `@testable import`, and `import struct|class|enum|protocol|typealias|func|let|var`.
+- Verifies in `SlashVibe.xcodeproj/project.pbxproj` that `SlashVibeApplication` neither depends on nor links `SlashVibeInfrastructure`.
+- Restricts `SlashVibeDeviceRuntimeCore` imports in tests to `Tests/SlashVibeTests/Device/` and `Tests/SlashVibeLogicTests/Device/`.
+- Enforces `UserDefaults` preference hygiene under `Sources/` (rules and allowlist in [preferences.md](../modules/SlashVibeApp/preferences.md)).
+- Keep [section 10](#10-import-allowlist) and the script's `ALLOWED` array in sync whenever an import exception changes.
 
 ## 10. Import allowlist
 
-`SlashVibeInfrastructure` does not reference `SlashVibeDeviceRuntimeCore`; this layer has no exceptions.
+Only `SlashVibeDeviceRuntimeCore` carries import exceptions (`IOKit` in two files); every other checked layer and test root has no exceptions.
 
-Registration of OS frameworks on the `SlashVibeDeviceRuntimeCore` side (IOKit is allowed only in the two files for the vendor bulk pipe and serial port discovery):
+| File (`Sources/SlashVibeDeviceRuntimeCore/`) | Import | Reason |
+|---|---|---|
+| `DevicePlugins/IOKitPluginDisplayBulkVendorPipe.swift` | `IOKit`, `IOKit.usb` | User-space interface enumeration and bulk OUT writes for pixel-frame vendor bulk; callers use `PluginDisplayBulkConnection` |
+| `Transport/IOKitSerialPortEnumerator.swift` | `IOKit` | User-space node enumeration and USB identity tracing for CDC serial port discovery; injected via `CDCPortDiscovery` |
 
-| File | import |
-|---|---|
-| `DevicePlugins/IOKitPluginDisplayBulkVendorPipe.swift` | `IOKit` / `IOKit.usb`: user-space interface enumeration and bulk OUT writes for the pixel-frame vendor bulk; the rest of Core code accesses it via the `PluginDisplayBulkConnection` port |
-| `Transport/IOKitSerialPortEnumerator.swift` | `IOKit`: user-space node enumeration and USB identity tracing for CDC serial port discovery; the discovery entry is injected via the `CDCPortDiscovery` seam |
-
-Device-cooperation code that lives outside `SlashVibeDeviceRuntimeCore` and so needs no entry here: `RemoteDeviceFirmwareStager` (`SlashVibeInfrastructure`; inlines the same-algorithm CRC-16/XMODEM, see the `TXRXFirmwareImageInspector.crc16` contract pair), `DirectoryEventWatcher` (`SlashVibeInfrastructure`; owns its own `DirectoryEventFanout`), `FileTailPool` (`SlashVibeInfrastructure`; does not record `BackgroundWorkGauge`, whose reader lives in the device helper process).
-
-When adding an exception, both this section and the `ALLOWED` array in the script must be updated.
-
-Current home of the device contract pieces ([ADR 0010](../adr/0010-host-device-contract-separation.md)): the wire codec (session, snapshot transaction, input state, navigation change, control message and maintenance frames under `USBHDLC/`) lives in `SlashVibeDeviceProtocols`, the session driver / inspector / projection publisher / IPC client family lives in `SlashVibeDeviceClient`, and `HostDisplayPowerMonitor` and the process singleton lock live in `SlashVibeInfrastructure`; `SlashVibeApp` holds no direct `SlashVibeDeviceRuntimeCore` references. On the test side, `SlashVibeDeviceRuntimeCore` is imported only by tests under `Tests/SlashVibeTests/Device/` and `Tests/SlashVibeLogicTests/Device/`; the remaining tests depend only on `SlashVibeDomain` and `SlashVibeDeviceProtocols`.
+Update both this table and `ALLOWED` in `Scripts/checks/check-layer-boundaries.sh` when adding or removing an exception.
 
 ## Related
 
-- Related: [[modules/VoiceInput/speech-runtime]]
-- Related: [[modules/Auth/backend-auth]]
+- Related: [[adr/0003-retain-four-target-layout]]
+- Related: [[adr/0010-host-device-contract-separation]]
+- Related: [[architecture/naming]]
+- Related: [[architecture/state-and-data-flow]]
+- Related: [[architecture/testability]]

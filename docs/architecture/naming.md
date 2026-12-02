@@ -1,14 +1,3 @@
----
-doc_type: architecture
-status: accepted
-project: slashvibe
-scope: system
-tags:
-  - architecture
-  - naming
-  - methodology
----
-
 # Naming Principles
 
 > This document states only the principles for judging whether a name is good; it does not prescribe suffixes one by one. A new name is fine as long as it follows the three principles and the word-order rule below. A difference that is only a matter of style, and does not make anyone look in the wrong place or understand wrongly, counts as compliant.
@@ -30,14 +19,14 @@ When one thing has two names, a search only finds half of it; when one word refe
 The layer a type is declared in and the mechanism it goes through are the words its name carries. A name that names the wrong layer leads the next person to put the code in the wrong place.
 
 > [!NOTE]
-> **Precedent**: `HookInstaller` lives in Infrastructure and does only the one thing, installing. `Coordinator` refers exclusively to objects in the Application layer that hold business truth, which is why it is not called `HookInstallationCoordinator`.
+> **Precedent**: `HookInstaller` lives in Infrastructure and does only the one thing, installing, which is why its name carries no role word beyond what it does.
 
 ### 3. Changing one thing means changing one place
 
 A rule, a constant or a piece of logic is written once in the code, so changing it means changing one place. Written in several places, every place has to be changed in step; miss one and the difference shows up on only some paths, which is the hardest to track down.
 
 > [!NOTE]
-> **When two copies must stay, add a guardrail**: the layering rules sometimes force the same code to stay in two places, for example `POSIXExclusiveFileLease`. In that case the two file headers point at each other, and a test asserts that the contents are identical; see "Code that must stay in two places".
+> **When two copies must stay, add a guardrail**: the layering rules sometimes force the same code to stay in two places, for example `POSIXExclusiveFileLease`. In that case the two file headers point at each other, and a test asserts that the contents are identical; see [Code That Must Stay in Two Places](#code-that-must-stay-in-two-places).
 
 ## Word Order: The Same Words in Only One Order
 
@@ -75,6 +64,9 @@ The words in the table below have fixed meanings in this repository; use a new n
 | `SpeechPlugin` | A speech recognition plugin | `SpeechPluginSessionClient` |
 
 `Device` contains `Screen`; the two are parent and child.
+
+> [!NOTE]
+> **`Owner` stops being the right word when the resource gains a second consumer**: access then sinks into a shared mechanism word (`FileTailPool`, `DirectoryEventWatcher`), and the original owner slims down to "subscribe and publish" under the `Source` suffix. The per-provider vocabulary is in [read-layer.md, Owner Vocabulary](../modules/AgentMonitoring/design/read-layer.md#owner-vocabulary-naming).
 
 > [!NOTE]
 > **`Store` has another established use**: the UI state objects in the App layer are also called `…Store` (`RecordingStore`). They are SwiftUI state objects, a different kind of thing from the persistence protocol `UsageStatsStore`.
