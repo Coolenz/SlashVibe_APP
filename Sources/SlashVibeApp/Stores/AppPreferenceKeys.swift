@@ -100,6 +100,8 @@ enum AppPreferenceKeys {
         static let microphoneUID = "deviceWindow.microphoneUID"
         /// Simulated device speaker: the selected output device UID. No value when never selected; the device speaker is silent.
         static let speakerUID = "deviceWindow.speakerUID"
+        /// Simulated device screen zoom (1, 1.5, 2). Treated as 1 when never set.
+        static let scale = "deviceWindow.scale"
     }
 
     /// Device Session list (Settings > Agent connection).

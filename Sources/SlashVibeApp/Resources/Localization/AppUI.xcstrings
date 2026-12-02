@@ -1141,6 +1141,23 @@
         }
       }
     },
+    "deviceWindowSize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen size"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕尺寸"
+          }
+        }
+      }
+    },
     "deviceWindowSourceBuiltIn" : {
       "extractionState" : "manual",
       "localizations" : {

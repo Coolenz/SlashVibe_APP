@@ -58,6 +58,7 @@ enum AppCopy {
     static var deviceWindowDebugHint: String { L10n.string("deviceWindowDebugHint", table: "AppUI") }
     static var deviceWindowDown: String { L10n.string("deviceWindowDown", table: "AppUI") }
     static var deviceWindowHide: String { L10n.string("deviceWindowHide", table: "AppUI") }
+    static var deviceWindowSize: String { L10n.string("deviceWindowSize", table: "AppUI") }
     static var deviceWindowKey1: String { L10n.string("deviceWindowKey1", table: "AppUI") }
     static var deviceWindowKey2: String { L10n.string("deviceWindowKey2", table: "AppUI") }
     static var deviceWindowKey3: String { L10n.string("deviceWindowKey3", table: "AppUI") }

@@ -11,7 +11,9 @@ enum DeviceWindowSize {
     static let toolbarHeight: CGFloat = 24
     static let controlsHeight: CGFloat = 36
 
-    static var panelHeight: CGFloat { height + toolbarHeight + controlsHeight }
+    static let scales: [CGFloat] = [1, 1.5, 2]
+
+    static func panelHeight(scale: CGFloat) -> CGFloat { height * scale + toolbarHeight + controlsHeight }
 }
 
 /// The simulated device's switch and its occupation of the firmware renderer. The simulated device is off by default (Settings › Developer).
@@ -57,7 +59,7 @@ final class DeviceWindowPanel {
         let state = self.state
         host = SwiftUIFloatingPanelHost(
             rootView: DeviceWindowContent(state: state, onDragEnded: { placement.recordUserPlacedOrigin($0) }),
-            contentRect: NSRect(x: 0, y: 0, width: DeviceWindowSize.width, height: DeviceWindowSize.panelHeight),
+            contentRect: NSRect(x: 0, y: 0, width: DeviceWindowSize.width, height: DeviceWindowSize.panelHeight(scale: 1)),
             canBecomeKey: true,
             // Not handed to generic positioning: after every SwiftUI layout it clamps the window back to the screen containing its center point, so it could not be dragged across a screen boundary.
             // The first display goes to the default position, and afterward it stays wherever the user drags it (including a secondary display).
@@ -245,11 +247,11 @@ private struct DeviceWindowContent: View {
         VStack(spacing: 0) {
             toolbar
             screen
-                .frame(width: DeviceWindowSize.width, height: DeviceWindowSize.height)
+                .frame(width: DeviceWindowSize.width * state.scale, height: DeviceWindowSize.height * state.scale)
             DeviceWindowControls(state: state)
                 .frame(height: DeviceWindowSize.controlsHeight)
         }
-        .frame(width: DeviceWindowSize.width, height: DeviceWindowSize.panelHeight)
+        .frame(width: DeviceWindowSize.width * state.scale, height: DeviceWindowSize.panelHeight(scale: state.scale))
         .background(Color.black)
         .clipped()
     }
@@ -265,6 +267,7 @@ private struct DeviceWindowContent: View {
                       devices: state.inputDevices)
             audioMenu(AppCopy.deviceWindowSpeaker, icon: "speaker.wave.2", selection: $state.speakerUID,
                       devices: state.outputDevices)
+            sizeMenu
             toolbarButton("chevron.down", AppCopy.deviceWindowHide) { DeviceWindowPanel.shared.hideByUser() }
         }
         .font(Typography.micro(.medium))
@@ -282,6 +285,26 @@ private struct DeviceWindowContent: View {
         } else {
             DeviceWindowBuiltinScreen(state: state)
         }
+    }
+
+    private var sizeMenu: some View {
+        Menu {
+            Picker(AppCopy.deviceWindowSize, selection: $state.scale) {
+                ForEach(DeviceWindowSize.scales, id: \.self) { scale in
+                    Text(verbatim: "\(scale.formatted())×").tag(scale)
+                }
+            }
+        } label: {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .focusable(false)
+        .help(AppCopy.deviceWindowSize)
+        .accessibilityLabel(AppCopy.deviceWindowSize)
     }
 
     private func toolbarButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {

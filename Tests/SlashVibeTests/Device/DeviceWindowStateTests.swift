@@ -36,6 +36,27 @@ struct DeviceWindowStateTests {
         state.endSustainedInput()
         #expect(renderer.joysticks == [.right, .center, .down, .center])
     }
+
+    @Test func screenSizeIsRememberedAcrossLaunches() throws {
+        let suite = "DeviceWindowStateTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let first = DeviceWindowState()
+        first.bind(defaults: defaults)
+        #expect(first.scale == 1)
+        first.scale = 2
+
+        let relaunched = DeviceWindowState()
+        relaunched.bind(defaults: defaults)
+        #expect(relaunched.scale == 2)
+
+        // A size the menu does not offer falls back to 1×.
+        defaults.set(7.0, forKey: AppPreferenceKeys.DeviceWindow.scale)
+        let tampered = DeviceWindowState()
+        tampered.bind(defaults: defaults)
+        #expect(tampered.scale == 1)
+    }
 }
 
 /// Stand-in for the firmware screen: records the key edges and joystick directions the dashboard page receives.

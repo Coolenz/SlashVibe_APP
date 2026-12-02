@@ -25,6 +25,10 @@ final class DeviceWindowState: ObservableObject {
     @Published var speakerUID = "" {
         didSet { defaults?.set(speakerUID.isEmpty ? nil : speakerUID, forKey: AppPreferenceKeys.DeviceWindow.speakerUID) }
     }
+    /// Screen zoom; the toolbar and keys keep their size, the panel follows the content's size.
+    @Published var scale: CGFloat = 1 {
+        didSet { defaults?.set(Double(scale), forKey: AppPreferenceKeys.DeviceWindow.scale) }
+    }
     @Published private(set) var inputDevices: [SlashVibeUACAudioDeviceDescriptor] = []
     @Published private(set) var outputDevices: [SlashVibeUACAudioDeviceDescriptor] = []
     private var defaults: UserDefaults?
@@ -34,6 +38,8 @@ final class DeviceWindowState: ObservableObject {
         self.defaults = defaults
         microphoneUID = defaults.string(forKey: AppPreferenceKeys.DeviceWindow.microphoneUID) ?? ""
         speakerUID = defaults.string(forKey: AppPreferenceKeys.DeviceWindow.speakerUID) ?? ""
+        let savedScale = defaults.double(forKey: AppPreferenceKeys.DeviceWindow.scale)
+        scale = DeviceWindowSize.scales.contains(savedScale) ? savedScale : 1
     }
 
     /// Written by the panel according to the current endpoint: the simulated device takes over or yields.
