@@ -6,7 +6,7 @@ import Testing
 
 // Pinning of the author-facing English docs: the marked examples in sdk/docs must be accepted by the host's real codec, reader and decoder.
 // sdk/docs/protocol.md is the complete author-facing English reference of the PluginLink contract, and the authority is still
-// docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md; the two are aligned here:
+// docs/modules/Plugins/plugin-link-v1.md; the two are aligned here:
 // if a doc example cannot be decoded, or the codec and the doc's op catalog disagree, the test fails.
 // The component tree of `json plugin-view` goes through the real decoder, and `json plugin-manifest(-invalid)` goes through the real manifest reader;
 // the icon names listed in display.md must match the App's asset catalog (the renderer builds names as `V2` + capitalized first letter).

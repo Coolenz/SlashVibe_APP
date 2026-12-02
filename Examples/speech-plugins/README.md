@@ -5,8 +5,8 @@ SlashVibe hands dictation audio to a **speech recognition plugin**: a plugin fol
 program that talks to any recognition service (or runs a model locally) and sends the text back.
 The adapter protocol is JSON Lines over stdin/stdout, one process per dictation:
 [`docs/modules/VoiceInput/speech-adapter-protocol-v1.md`](../../docs/modules/VoiceInput/speech-adapter-protocol-v1.md).
-Plugin package format: [`docs/modules/EmbeddedSystemIntegration/plugin-package-v1.md`](../../docs/modules/EmbeddedSystemIntegration/plugin-package-v1.md).
-Setup walkthrough (Chinese): [`custom-speech-guide.md`](../../docs/modules/VoiceInput/custom-speech-guide.md).
+Plugin package format: [`docs/modules/Plugins/plugin-package-v1.md`](../../docs/modules/Plugins/plugin-package-v1.md).
+Setup walkthrough: [`custom-speech-guide.md`](../../docs/modules/VoiceInput/custom-speech-guide.md).
 
 | Plugin | Service | Settings |
 |--------|---------|----------|

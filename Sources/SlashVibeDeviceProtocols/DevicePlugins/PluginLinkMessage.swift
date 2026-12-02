@@ -2,7 +2,7 @@ import Foundation
 
 /// PluginLink message: one JSON per WS text frame, discriminated by the top-level `op`; the payload fields and
 /// `op` are flattened at the same level. A decode error is a protocol-level error: the host replies `invalidMessage` and disconnects.
-/// Contract: docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md "Message catalog".
+/// Contract: docs/modules/Plugins/plugin-link-v1.md "Message catalog".
 public enum PluginLinkMessage: Equatable, Sendable {
     case hello(PluginLinkHello)
     case helloAck(PluginLinkHelloAck)

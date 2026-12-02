@@ -10,7 +10,7 @@ If you work with a coding agent, start it on [AGENTS.md](AGENTS.md).
 - **Fix bugs** — confirm the fix works and include a test for it.
 - **Maintain issues** — help label, reproduce and sort out open issues.
 - **Write documentation** — improve the guides, the protocol specs and the developer docs.
-- **Build plugins** — plugins don't need changes to the App or firmware. The plugin interface is a preview; the protocol and package format are documented in the App repository under `docs/modules/EmbeddedSystemIntegration/`. Templates and a development guide will be published separately.
+- **Build plugins** — plugins don't need changes to the App or firmware. The plugin interface is a preview; the protocol and package format are documented in the App repository under `docs/modules/Plugins/`, and the SDK, guide and templates are under [`sdk/`](sdk/README.md).
 - **Help the community** — answer questions and share what you've built.
 
 ## Before You Start

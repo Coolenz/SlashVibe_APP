@@ -16,7 +16,7 @@ public protocol UpdatePackageDownloadPort: Sendable {
 
 public enum UpdatePackageDownloadError: Error, Sendable, Equatable, LocalizedError {
     /// Withdrawal window: before a download starts, recheck the manifest to see whether the entry was withdrawn or its SHA256 changed —
-    /// constraints are in docs/modules/EmbeddedSystemIntegration/update-distribution.md "withdrawal window".
+    /// constraints are in docs/modules/Device/update-distribution.md "withdrawal window".
     case withdrawn(url: URL)
     /// Streaming validation after download completion failed; the fragments are deleted and the next attempt re-downloads from scratch.
     case checksumMismatch(expected: String, actual: String, url: URL)

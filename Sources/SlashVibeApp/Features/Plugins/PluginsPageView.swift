@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 ///   recorded in the enabled-state file, so they also stay disabled the next time the app starts. A plugin that failed to start is still in the enabled state, and "Restart plugin" is its retry entry.
 /// - The install directory is scanned only at host startup: a directory dropped into the plugin folder appears only after restarting the app, and runtime installs go through "Import".
 /// - CPU, memory: while this page is visible, running plugin processes are sampled every 2 seconds (proc_pid_rusage differencing,
-///   docs/modules/PluginHost/overview.md "Plugin management page"); the first beat and unreadable cases show "—" (unreadable is not disguised as 0).
+///   docs/modules/Plugins/overview.md "Plugin management page"); the first beat and unreadable cases show "—" (unreadable is not disguised as 0).
 /// - Uptime, restart count: derived by `DevicePluginStore` from phase changes.
 /// - Device screen preview: the frame the plugin most recently handed to the device link (`PluginScreenPreviewStore`); it is marked "Live" when the real device is displaying it or it is holding
 ///   the inspection surface. While the detail is open the host provides an inspection surface for this plugin — it does not compete with the device screen: when the real device shows another plugin,

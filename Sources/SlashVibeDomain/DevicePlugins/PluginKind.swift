@@ -1,7 +1,7 @@
 import Foundation
 
 /// Plugin kind: manifest `kind`. Defaults to device plugin; unknown values are explicitly reported as errors during scan and import,
-/// and are not launched as device plugins (docs/modules/EmbeddedSystemIntegration/plugin-package-v1.md "Plugin Kind (`kind`)").
+/// and are not launched as device plugins (docs/modules/Plugins/plugin-package-v1.md "Plugin Kind (`kind`)").
 public enum PluginKind: String, Sendable, Equatable {
     /// Resident process, talks to the host through PluginLink, may declare an in-App page.
     case device

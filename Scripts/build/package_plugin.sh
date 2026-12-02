@@ -1,6 +1,6 @@
 #!/bin/zsh
 # package_plugin.sh — packs a plugin source directory into a plugin package (zip; the package is isomorphic to the install directory, see
-# docs/modules/EmbeddedSystemIntegration/plugin-package-v1.md "Package format"), used for
+# docs/modules/Plugins/plugin-package-v1.md "Package format"), used for
 # App "Plugin Management › Import Plugin" install (a plugin folder can also be chosen directly). Official plugins are not bundled with the App and are installed separately this way.
 #
 #   ./Scripts/build/package_plugin.sh path/to/my-plugin # → dist/plugins/<id>-<version>.zip

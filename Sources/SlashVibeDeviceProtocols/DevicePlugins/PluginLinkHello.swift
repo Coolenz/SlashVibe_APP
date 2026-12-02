@@ -3,7 +3,7 @@ import Foundation
 /// Handshake first packet. Token authentication completes inside hello and does not go through the URL query string or HTTP headers — any
 /// WebSocket client on all three sides can connect with zero configuration (ADR 0007 decision 1).
 /// On a version mismatch the host replies with an `unsupportedVersion` error and closes the connection.
-/// Contract: docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md "Connection and handshake".
+/// Contract: docs/modules/Plugins/plugin-link-v1.md "Connection and handshake".
 public struct PluginLinkHello: Equatable, Sendable, Codable {
     public static let protocolVersion = 1
 

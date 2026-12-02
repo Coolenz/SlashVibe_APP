@@ -15,13 +15,13 @@ One mutation produces **one consolidated publish** of a snapshot struct, never s
 - **`@Published` snapshot on a `@MainActor` coordinator** (`ObservableObject`): App-layer stores subscribe directly. Reference: `VoiceSessionCoordinator.snapshot`.
 - **Subscription method on an actor coordinator**: `makeSnapshotStream()` returns a fresh `AsyncStream` per call, replays the latest snapshot, and fans out each publish; the fan-out rules are in [layer guidance, Stream shape](layer-guidance.md#stream-shape). References: `AgentMonitorCoordinator`, `AgentQuotaCoordinator`, `DeviceFirmwareWorkflowCoordinator`.
 
-In both forms, a high-frequency signal that is not business state, such as the audio level, uses a separate channel and stays out of the snapshot. An App-layer screen model only projects the snapshot into view state; the screen-model contract is in [SlashVibeApp overview](../modules/SlashVibeApp/overview.md#view-state-and-observation).
+In both forms, a high-frequency signal that is not business state, such as the audio level, uses a separate channel and stays out of the snapshot. An App-layer screen model only projects the snapshot into view state; the screen-model contract is in [SlashVibeApp overview](../modules/App/overview.md#view-state-and-observation).
 
 ## Effects do not block the publish
 
 Reduce a mutation to its new state, run the effects it requests, then publish once: a slow effect never delays a publish that is not waiting on it, and subscribers never see a half-applied mutation. Reference: `AgentMonitorCoordinator.ingest` reduces a whole batch, awaits `executeEffects`, then calls `publishSnapshot`.
 
-In App, where a publish can trigger SwiftUI layout, an effect must not synchronously cascade observable updates through the layout path; [SlashVibeApp overview](../modules/SlashVibeApp/overview.md#view-state-and-observation) covers `Task { @MainActor in ... }` deferral and which stores `AppServices` forwards.
+In App, where a publish can trigger SwiftUI layout, an effect must not synchronously cascade observable updates through the layout path; [SlashVibeApp overview](../modules/App/overview.md#view-state-and-observation) covers `Task { @MainActor in ... }` deferral and which stores `AppServices` forwards.
 
 ## Flows are re-entrant and recoverable
 
@@ -32,14 +32,14 @@ A business flow with several steps survives interruption without a restart.
 - Stale work is discarded by a generation or identity check taken before an `await` and validated after it ([layer guidance, section 6](layer-guidance.md#6-concurrency-and-task-lifecycle)), so a superseded attempt cannot write back old state.
 - A component behind a suspend/resume gate is usable again once the gate reopens; the stream rules are in [layer guidance, Stream shape](layer-guidance.md#stream-shape).
 
-Two references: the device firmware update workflow writes an activation journal before END, refuses any further install while the journal is pending, and reconciles the pending target from what the device reports ([Device firmware update](../modules/EmbeddedSystemIntegration/device-firmware-update.md)). Agent Monitor writeback records no intent: `CodexIPCApprovalIngress` bumps a generation on every activate and deactivate, drops work whose epoch no longer matches, and rebuilds pending approvals from the coordinator's latest snapshot and the IPC stream.
+Two references: the device firmware update workflow writes an activation journal before END, refuses any further install while the journal is pending, and reconciles the pending target from what the device reports ([Device firmware update](../modules/Device/device-firmware-update.md)). Agent Monitor writeback records no intent: `CodexIPCApprovalIngress` bumps a generation on every activate and deactivate, drops work whose epoch no longer matches, and rebuilds pending approvals from the coordinator's latest snapshot and the IPC stream.
 
 ## Related
 
 - Related: [[adr/0001-macos-app-as-business-source]]
 - Related: [[architecture/layer-guidance]]
 - Related: [[architecture/testability]]
-- Related: [[modules/SlashVibeApplication/overview]]
+- Related: [[modules/App/overview]]
 - Implemented by: `Sources/SlashVibeApplication/AgentMonitoring/AgentMonitorCoordinator.swift`
 - Implemented by: `Sources/SlashVibeApplication/Stats/AgentQuotaCoordinator.swift`
 - Implemented by: `Sources/SlashVibeApplication/AgentMonitoring/Writeback/CodexIPCApprovalIngress.swift`

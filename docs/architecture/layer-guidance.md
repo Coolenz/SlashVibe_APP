@@ -97,7 +97,7 @@ Every async boundary validates that its session or generation is still current b
 - Enforces the target import matrix in [section 1](#1-target-dependency-matrix) across `Sources/<TargetName>`, covering indented imports, `@_exported import`, `@testable import`, and `import struct|class|enum|protocol|typealias|func|let|var`.
 - Verifies in `SlashVibe.xcodeproj/project.pbxproj` that `SlashVibeApplication` neither depends on nor links `SlashVibeInfrastructure`.
 - Restricts `SlashVibeDeviceRuntimeCore` imports in tests to `Tests/SlashVibeTests/Device/` and `Tests/SlashVibeLogicTests/Device/`.
-- Enforces `UserDefaults` preference hygiene under `Sources/` (rules and allowlist in [preferences.md](../modules/SlashVibeApp/preferences.md)).
+- Enforces `UserDefaults` preference hygiene under `Sources/` (rules and allowlist in [preferences.md](../modules/App/preferences.md)).
 - Keep [section 10](#10-import-allowlist) and the script's `ALLOWED` array in sync whenever an import exception changes.
 
 ## 10. Import allowlist

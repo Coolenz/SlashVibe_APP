@@ -82,7 +82,7 @@ public struct DevicePluginLinkEndpoint: Sendable, Equatable {
 
 /// PluginLink server port: binds 127.0.0.1 with a system-assigned port (ADR 0007 decision 1).
 /// Tokens are minted per plugin at admit time, per run and not persisted; revoke invalidates the token and disconnects the plugin's
-/// active connections. For handshake validation details see docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md.
+/// active connections. For handshake validation details see docs/modules/Plugins/plugin-link-v1.md.
 public protocol DevicePluginLinkServerPort: Sendable {
     /// Returns the actual bound port.
     func start() async throws(DevicePluginLinkServerError) -> UInt16

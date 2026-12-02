@@ -39,7 +39,7 @@ final class DebugUIHotReload: ObservableObject {
         setbuf(stdout, nil)
         let path = "/Applications/InjectionIII.app/Contents/Resources/macOSInjection.bundle"
         guard let bundle = Bundle(path: path), bundle.load() else {
-            preconditionFailure("Debug UI hot reload cannot load \(path). See docs/modules/SlashVibeApp/debug-ui-hot-reload.md")
+            preconditionFailure("Debug UI hot reload cannot load \(path). See docs/modules/App/debug-ui-hot-reload.md")
         }
         started = true
         NSLog("Debug UI hot reload enabled pid=%d", ProcessInfo.processInfo.processIdentifier)

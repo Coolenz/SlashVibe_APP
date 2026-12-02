@@ -50,7 +50,7 @@ Before adding a test, finish this sentence in its name: *the observer of this la
 Two kinds of test carry more than a name:
 
 - **A pitfall.** A guard for a real-world bug carries `.bug(id: "<stable id>", "<one line>")`; `id:` comes first, because the first positional argument is validated as a URL. The id is an issue number or a repo-unique kebab-case slug; the path of a `docs/pitfalls/` entry may serve as the id.
-- **A cross-end format.** A test of a format the firmware or a plugin also implements cites the document that states it — `// Contract pinned: docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md "Message catalog".` — so the two sides change together.
+- **A cross-end format.** A test of a format the firmware or a plugin also implements cites the document that states it — `// Contract pinned: docs/modules/Plugins/plugin-link-v1.md "Message catalog".` — so the two sides change together.
 
 ## What to pin and what to leave out
 

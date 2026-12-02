@@ -17,7 +17,7 @@ public struct DevicePluginResourceReading: Sendable, Equatable {
 /// each tick the consumer hands in the current pid table and gets each plugin's readings back. A process exit or read failure
 /// is returned as no reading and clears the baseline; a pid generation change (restart) and a cumulative value going backwards (the pid reused by the system for another process) both
 /// return to first-tick form. The percentage is scaled by the actual elapsed time between ticks, so tick interval jitter or leaving and returning to the page
-/// never produces a false spike (docs/modules/PluginHost/overview.md "plugin management page").
+/// never produces a false spike (docs/modules/Plugins/overview.md "plugin management page").
 public actor DevicePluginResourceUsageTracker {
     private struct Baseline {
         let cpuTimeNanos: UInt64

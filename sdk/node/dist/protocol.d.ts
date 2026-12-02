@@ -2,7 +2,7 @@
  * PluginLink v1: wire constants and message shapes.
  *
  * The wire contract is owned by the host. Its authoritative specification is
- * docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md; the English reference for
+ * docs/modules/Plugins/plugin-link-v1.md; the English reference for
  * plugin authors is sdk/docs/protocol.md. Every constant here is pinned to that page by
  * the tests under sdk/node/test and to the host codec by Tests/.../PluginSDKDocsTests.
  */

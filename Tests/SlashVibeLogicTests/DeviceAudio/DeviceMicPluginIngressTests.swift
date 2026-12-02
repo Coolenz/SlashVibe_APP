@@ -3,7 +3,7 @@ import SlashVibeApplication
 import SlashVibeDomain
 import Testing
 
-// Plugin-ingress behavior surface of the microphone: for the contract see "Audio channel" in docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md
+// Plugin-ingress behavior surface of the microphone: for the contract see "Audio channel" in docs/modules/Plugins/plugin-link-v1.md
 // and ADR 0008 decision 4.
 
 actor MicListenerProbe {

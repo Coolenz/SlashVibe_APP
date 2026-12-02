@@ -31,7 +31,7 @@ When a change involves a trade-off, these decide it.
 
 - 4-space indentation, one primary type per file, `UpperCamelCase` types, `lowerCamelCase` members. There is no SwiftLint or SwiftFormat config; match the surrounding code. Names follow [Naming principles](docs/architecture/naming.md).
 - A comment carries constraints, invariants, ordering dependencies and traceable sources, never the development process: [Code comments](docs/architecture/code-comments.md).
-- UI uses the design system as it is: [Design system rules](docs/modules/SlashVibeApp/design-system.md).
+- UI uses the design system as it is: [Design system rules](docs/modules/App/design-system.md).
 - `SlashVibe.xcodeproj/project.pbxproj` is maintained in Xcode. Filesystem-synced groups pick up new files under `Sources/` and `Tests/` automatically; add targets and build phases in Xcode, never regenerate the project from a script.
 - Repo automation lives only under `Scripts/`; register a shipped script in [Scripts/README.md](Scripts/README.md).
 
@@ -55,17 +55,16 @@ When a change involves a trade-off, these decide it.
 | add or move a module, or change what a layer may import | [Layer guidance](docs/architecture/layer-guidance.md) |
 | change how state reaches the screen, or add a multi-step flow | [State and data flow](docs/architecture/state-and-data-flow.md) |
 | add a seam, a protocol double or an injection so a test can reach a behavior | [Testability](docs/architecture/testability.md) and [Layer guidance, section 7](docs/architecture/layer-guidance.md#7-composition-root-rules) |
-| work in `Sources/SlashVibeApplication` | [SlashVibeApplication](docs/modules/SlashVibeApplication/overview.md) |
-| work in `Sources/SlashVibeInfrastructure` | [SlashVibeInfrastructure](docs/modules/SlashVibeInfrastructure/overview.md) |
-| work in `Sources/SlashVibeApp` | [SlashVibeApp](docs/modules/SlashVibeApp/overview.md); for the overlay panel, [Agent Island](docs/modules/SlashVibeApp/agent-island.md) |
-| change the Mac ↔ firmware wire format | [SlashVibeDeviceProtocols](docs/modules/SlashVibeDeviceProtocols/overview.md) and the shared vectors in [Tests/Fixtures/DeviceProtocols](Tests/Fixtures/DeviceProtocols/README.md); the contract tests of both ends pass before merge |
-| touch the device link, firmware update, or plugins | [Embedded System Integration](docs/modules/EmbeddedSystemIntegration/overview.md); for firmware, [Device firmware update](docs/modules/EmbeddedSystemIntegration/device-firmware-update.md) |
-| write a plugin or change the plugin SDK | [sdk/README.md](sdk/README.md) → [sdk/AGENTS.md](sdk/AGENTS.md) |
+| work in `Sources/SlashVibeApplication` or `Sources/SlashVibeInfrastructure` | [Layer guidance](docs/architecture/layer-guidance.md), [State and data flow](docs/architecture/state-and-data-flow.md), and the owning capability under [docs/modules](docs/modules/README.md) |
+| work in `Sources/SlashVibeApp` | [App overview](docs/modules/App/overview.md); for the overlay panel, [Agent Island](docs/modules/App/agent-island.md) |
+| change the Mac ↔ firmware wire format | [Wire protocols](docs/modules/Device/wire-protocols.md) and the shared vectors in [Tests/Fixtures/DeviceProtocols](Tests/Fixtures/DeviceProtocols/README.md); the contract tests of both ends pass before merge |
+| touch the device link, settings, or firmware update | [Device overview](docs/modules/Device/overview.md); for firmware, [Device firmware update](docs/modules/Device/device-firmware-update.md) |
+| touch the plugin host or plugin protocols | [Plugins overview](docs/modules/Plugins/overview.md); for author-facing SDK changes, [sdk/README.md](sdk/README.md) → [sdk/AGENTS.md](sdk/AGENTS.md) |
 | touch Agent Monitor | [AgentMonitoring overview](docs/modules/AgentMonitoring/overview.md) → [design.md](docs/modules/AgentMonitoring/design.md), the sole authority → [providers](docs/modules/AgentMonitoring/providers.md) |
 | touch the voice runtime | [Speech runtime](docs/modules/VoiceInput/speech-runtime.md) |
 | touch dictation records | [Dictation records](docs/modules/VoiceInput/dictation-records.md) |
 | touch backend auth | [Backend auth](docs/modules/Auth/backend-auth.md) |
-| change app launch, permissions, or signing | [Application shell](docs/modules/SlashVibeApp/application-shell.md), [Permissions](docs/modules/SlashVibeApp/permissions.md), [signing pitfalls](docs/pitfalls/local-signing-and-permissions.md) |
+| change app launch, permissions, or signing | [Application shell](docs/modules/App/application-shell.md), [Permissions](docs/modules/App/permissions.md), [signing pitfalls](docs/pitfalls/local-signing-and-permissions.md) |
 | hit or fix a pitfall | [pitfalls](docs/pitfalls/README.md) |
 
 ## Pull requests

@@ -4,7 +4,7 @@ import Testing
 
 @Suite
 struct HostConversationScrollMotionTests {
-    /// Contract: docs/modules/EmbeddedSystemIntegration/links/controller-input-interface.md "Input and Navigation via P4" —
+    /// Contract: docs/modules/Device/links/controller-input-interface.md "Input and Navigation via P4" —
     /// 480 px/s first, then after 1 second ramp linearly to 1920 px/s over 0.5 seconds; a direction change restarts from 480 px/s.
     @Test(arguments: [HostConversationScrollMotion.Direction.up, .down])
     func holdsAt480ThenRampsTo1920AndReversalStartsFresh(direction: HostConversationScrollMotion.Direction) {

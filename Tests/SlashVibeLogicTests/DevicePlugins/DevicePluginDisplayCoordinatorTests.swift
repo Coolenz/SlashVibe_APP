@@ -4,7 +4,7 @@ import SlashVibeDeviceProtocols
 import SlashVibeDomain
 import Testing
 
-// Behavior surface of the on-screen display service: for the contract see docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md
+// Behavior surface of the on-screen display service: for the contract see docs/modules/Plugins/plugin-link-v1.md
 // "Activation and lifecycle", "Pixel frame channel", "Input event channel", "Speaker channel".
 
 actor DisplayStateCollector {

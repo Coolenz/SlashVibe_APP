@@ -30,7 +30,7 @@ final class PluginsPageModel: ObservableObject {
     @Published private(set) var importing = false
     /// Directories that failed in the most recent scan (the only error surface for the paste-drop path).
     @Published private(set) var scanFailures: [DevicePluginScanFailure] = []
-    /// Per-plugin process resource readings (docs/modules/PluginHost/overview.md "Plugin management page"):
+    /// Per-plugin process resource readings (docs/modules/Plugins/overview.md "Plugin management page"):
     /// refreshed per beat while the page is visible, keyed by plugin id; when there is no reading (first beat, unreadable, a speech recognition plugin has no process)
     /// it is absent from the table or the reading is nil, and the display always treats it as "—".
     @Published private(set) var resourceUsage: [String: DevicePluginResourceReading] = [:]

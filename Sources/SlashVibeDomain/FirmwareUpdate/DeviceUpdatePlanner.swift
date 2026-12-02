@@ -9,7 +9,7 @@ import Foundation
 ///
 /// Only the manifest's first combination is taken, with no splicing across combinations: to ship firmware for an endpoint, put it in the same combination.
 /// The power-user edition skipping TX is implemented by the ops manifest (the combination carries no TX entry); the client has no release-edition concept.
-/// For the rule text see docs/modules/EmbeddedSystemIntegration/update-distribution.md.
+/// For the rule text see docs/modules/Device/update-distribution.md.
 public enum DeviceUpdatePlanner {
     public static func plan(manifest: UpdateManifest, appVersion: String,
                             reported: DeviceFirmwareReportedVersions,

@@ -3,7 +3,7 @@ import SlashVibeDomain
 import SlashVibeInfrastructure
 import Testing
 
-// Persistence contract of the enablement state file: docs/modules/EmbeddedSystemIntegration/plugin-package-v1.md
+// Persistence contract of the enablement state file: docs/modules/Plugins/plugin-package-v1.md
 // "Enablement state".
 @Suite
 struct DevicePluginEnablementStoreTests {

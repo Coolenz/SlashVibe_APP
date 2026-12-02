@@ -3,7 +3,7 @@
 # Reset SlashVibe to a fresh-install state, for first-launch testing.
 #
 # Removes every piece of app-persisted state inventoried in
-# docs/modules/SlashVibeApp/persistent-state.md:
+# docs/modules/App/persistent-state.md:
 #   1. UserDefaults domain `com.slashvibe.desktop`
 #      (onboarding gates, auth tokens, TCC prompt flag, all settings keys),
 #      plus the legacy `com.slashvibe.desktop.local` domain from the

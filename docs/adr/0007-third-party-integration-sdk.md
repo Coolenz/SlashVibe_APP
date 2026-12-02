@@ -6,7 +6,7 @@ Third-party plugins (`DevicePlugin`) are host-managed local processes that talk 
 
 The SlashVibe device (480×800 screen, KEY1–KEY4, joystick, no touch) connects over a single USB link held exclusively by the host app. To let developers extend the device without exposing USB transport or requiring per-platform integration code, the SDK needs one cross-platform integration surface (macOS today, portable to Windows/Linux), a native configuration UI in the host, and predictable process management for resident plugins.
 
-Display arbitration and microphone subscription are decided in [0008](0008-source-switching-and-audio-session.md). Detailed wire, disk, and state-machine contracts live in [plugin-link-v1](../modules/EmbeddedSystemIntegration/plugin-link-v1.md), [plugin-package-v1](../modules/EmbeddedSystemIntegration/plugin-package-v1.md), and [plugin-process-lifecycle](../modules/EmbeddedSystemIntegration/plugin-process-lifecycle.md).
+Display arbitration and microphone subscription are decided in [0008](0008-source-switching-and-audio-session.md). Detailed wire, disk, and state-machine contracts live in [plugin-link-v1](../modules/Plugins/plugin-link-v1.md), [plugin-package-v1](../modules/Plugins/plugin-package-v1.md), and [plugin-process-lifecycle](../modules/Plugins/plugin-process-lifecycle.md).
 
 ## Decision
 
@@ -41,8 +41,8 @@ Display arbitration and microphone subscription are decided in [0008](0008-sourc
 
 - Depends on: [[adr/0001-macos-app-as-business-source]]
 - Related: [[adr/0008-source-switching-and-audio-session]]
-- Related: [[modules/EmbeddedSystemIntegration/overview]]
-- Related: [[modules/EmbeddedSystemIntegration/third-party-sdk-architecture]]
-- Related: [[modules/EmbeddedSystemIntegration/plugin-link-v1]]
-- Related: [[modules/EmbeddedSystemIntegration/plugin-package-v1]]
-- Related: [[modules/EmbeddedSystemIntegration/plugin-process-lifecycle]]
+- Related: [[modules/Device/overview]]
+- Related: [[modules/Plugins/third-party-sdk-architecture]]
+- Related: [[modules/Plugins/plugin-link-v1]]
+- Related: [[modules/Plugins/plugin-package-v1]]
+- Related: [[modules/Plugins/plugin-process-lifecycle]]

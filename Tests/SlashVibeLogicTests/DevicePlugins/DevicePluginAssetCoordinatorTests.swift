@@ -3,7 +3,7 @@ import SlashVibeApplication
 import SlashVibeDomain
 import Testing
 
-// Behavior surface of assets and configuration: for the contract see docs/modules/EmbeddedSystemIntegration/plugin-package-v1.md.
+// Behavior surface of assets and configuration: for the contract see docs/modules/Plugins/plugin-package-v1.md.
 
 private func waitUntil(
     timeout: TimeInterval = 5,

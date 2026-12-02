@@ -21,8 +21,8 @@ Code is test-friendly within a complexity budget: a seam is added only to verify
 
 ## What this means per layer
 
-- **Application** ([module overview](../modules/SlashVibeApplication/overview.md)): lifecycle and workflow states are an explicit state machine. Timeouts, backoff, confirmation windows, and cadence come in through `init` as durations or a clock, so tests never wait on wall-clock time.
-- **Infrastructure** ([module overview](../modules/SlashVibeInfrastructure/overview.md)): an adapter makes calls and translates failures into the domain error at the boundary. It holds no branching, retries, backoff, or state that decide product behavior. An adapter that cannot do its job reports it; it never answers a failure with an empty or default value.
+- **Application**: lifecycle and workflow states are an explicit state machine. Timeouts, backoff, confirmation windows, and cadence come in through `init` as durations or a clock, so tests never wait on wall-clock time.
+- **Infrastructure**: an adapter makes calls and translates failures into the domain error at the boundary. It holds no branching, retries, backoff, or state that decide product behavior. An adapter that cannot do its job reports it; it never answers a failure with an empty or default value.
 - **Composition**: when a test seam is needed, inject a closure or protocol double through `init` ([layer guidance, section 7](layer-guidance.md#7-composition-root-rules)).
 
 Which layer of tests verifies what is in [Layered testing](testing.md).

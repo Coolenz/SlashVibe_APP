@@ -4,7 +4,7 @@ import SlashVibeDomain
 
 /// Process management: one record per plugin (process facts, connection state, retry bookkeeping). Enabled plugins stay
 /// resident, and a dead process is restarted with backoff; after disabling the process disappears and is not relaunched; stopping completes when the process exits.
-/// For the transition table see docs/modules/EmbeddedSystemIntegration/plugin-process-lifecycle.md "transition table".
+/// For the transition table see docs/modules/Plugins/plugin-process-lifecycle.md "transition table".
 /// This type depends only on the process hosting and engine resolution ports: the plugin and access point needed for launch, the stop request
 /// (sending shutdown over the plugin connection), the enablement state and connection events are all passed in by orchestration, and their
 /// sources are not retained here. The enablement state is fetched fresh at each transition and publish, with no copy: the only copy in memory is the one held by orchestration.

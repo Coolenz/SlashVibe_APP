@@ -4,7 +4,7 @@ import Foundation
 /// is delivered by the host, with no discovery; for paths not taken see the same entry: the token goes neither in the URL nor in command-line arguments).
 /// Configuration is delivered via a file: environment variables give only the path, and values do not go in environment variables (decision 4 — secrets do not travel through environment variables).
 /// The environment variable names are a plugin-side contract; changes must first change the spec.
-/// Contract: docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md "Access point delivery".
+/// Contract: docs/modules/Plugins/plugin-link-v1.md "Access point delivery".
 public struct PluginLinkAccessPoint: Equatable, Sendable {
     public static let webSocketURLEnvironmentKey = "SLASHVIBE_PLUGIN_WS_URL"
     public static let tokenEnvironmentKey = "SLASHVIBE_PLUGIN_TOKEN"

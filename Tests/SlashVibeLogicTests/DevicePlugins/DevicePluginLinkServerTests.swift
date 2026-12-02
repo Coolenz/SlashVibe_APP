@@ -5,7 +5,7 @@ import SlashVibeInfrastructure
 import Testing
 
 // Real loopback acceptance: NWListener server × URLSession WebSocketTask client.
-// Contract: docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md"Connection and handshake".
+// Contract: docs/modules/Plugins/plugin-link-v1.md"Connection and handshake".
 @Suite(.serialized)
 struct DevicePluginLinkServerTests {
     actor EventCollector {

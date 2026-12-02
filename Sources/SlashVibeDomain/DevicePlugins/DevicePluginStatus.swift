@@ -1,7 +1,7 @@
 import Foundation
 
 /// Runtime state of a single plugin. The phase is derived from enablement state, process facts and connection state; the derivation is in process management
-/// (docs/modules/EmbeddedSystemIntegration/plugin-process-lifecycle.md "Phases");
+/// (docs/modules/Plugins/plugin-process-lifecycle.md "Phases");
 /// connection state is only a derivation input and is not published on its own.
 public struct DevicePluginStatus: Sendable, Equatable {
     public let manifest: DevicePluginManifest

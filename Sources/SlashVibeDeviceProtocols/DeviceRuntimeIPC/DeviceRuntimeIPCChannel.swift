@@ -2,7 +2,7 @@ import Foundation
 import SlashVibeDomain
 
 /// Device Runtime IPC v1 channel and frame kind. Authority on byte semantics:
-/// docs/modules/EmbeddedSystemIntegration/runtime/device-runtime-ipc-v1.md "Frame format".
+/// docs/modules/Device/runtime/device-runtime-ipc-v1.md "Frame format".
 public enum DeviceRuntimeIPCChannel: UInt8, Sendable, Equatable {
     case control = 0
     case events = 1

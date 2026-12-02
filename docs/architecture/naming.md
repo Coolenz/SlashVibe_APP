@@ -98,5 +98,5 @@ When two copies stay, three things go together:
 ## Related
 
 - Related: [[architecture/layer-guidance]] (the section "Port ownership and naming": cross-layer ports are declared in Domain)
-- Related: [[modules/EmbeddedSystemIntegration/overview]] (the section "Hardware bridging": the responsibilities of the Screen device and the CDC link)
+- Related: [[modules/Device/overview]] (the section "Hardware bridging": the responsibilities of the Screen device and the CDC link)
 - Related: [[modules/AgentMonitoring/design/read-layer]] (the section "Owner vocabulary (naming)": the division of labor between Owner and Source in star-shaped reading)

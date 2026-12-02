@@ -1,16 +1,6 @@
----
-doc_type: index
-status: accepted
-project: slashvibe
-tags:
-  - modules
----
-
 # Module-level Design
 
-This directory records the current contracts and responsibility boundaries of specific modules. By default it is organized by Xcode target or stable code area.
-
-Newcomers should first read the root [README](../../README.md), then return to this page and enter each module through the "Current Documents" index. The arrow direction in the graph below is the allowed dependency direction (the enforced rules live in `Scripts/checks/check-layer-boundaries.sh`, restated in [layer guidance](../architecture/layer-guidance.md)):
+This directory records the current contracts of SlashVibe's capabilities and host subsystems. It is organized by **business capability / subsystem**, not by Xcode target; target import boundaries live in [layer guidance, section 1](../architecture/layer-guidance.md#1-target-dependency-matrix) and are enforced by `Scripts/checks/check-layer-boundaries.sh`.
 
 ```mermaid
 flowchart TB
@@ -19,47 +9,56 @@ flowchart TB
     SlashVibeApp --> SlashVibeDeviceProtocols
     SlashVibeApp --> SlashVibeDomain
     SlashVibeApplication --> SlashVibeDomain
+    SlashVibeApplication --> SlashVibeDeviceProtocols
     SlashVibeInfrastructure --> SlashVibeDeviceProtocols
     SlashVibeInfrastructure --> SlashVibeDomain
     SlashVibeDeviceProtocols --> SlashVibeDomain
 ```
 
+## Reading order
+
+1. Read the [knowledge-base index](../README.md) first. Its "Recommended Reading Order" names the documents to read before any capability.
+2. Find the user action in "Business Entry Points" below, then read that capability's `overview.md`: `VoiceInput/`, `AgentMonitoring/`, `Device/`, `Plugins/`, `Auth/`, or `App/`.
+3. Follow that overview's `## Related` links only as far as the change requires. For cross-layer rules and coordinator conventions across all capabilities, read [Layer guidance](../architecture/layer-guidance.md) and [State and data flow](../architecture/state-and-data-flow.md).
+
 ## Business Entry Points (Coordinator)
 
-To understand how a piece of business gets done, start from the Coordinator rather than the file directory:
+To understand how a feature works end to end, start from its Coordinator rather than a target folder:
 
 | User action | Coordinator | Result |
 |----------|-------------|------|
 | Hotkey / device voice-key recording | `VoiceSessionCoordinator` | Transcription → polish → paste into the focused input field |
 | Local Agent running | `AgentMonitorCoordinator` | Dashboard state, permission requests, state transitions |
-| Embedded screen downlink and Screen input | `DisplayCoordinator` | Screen snapshot encoding and input dispatch; production assembles `CDCTransport` and calls `start()` at app launch |
+| Embedded screen downlink and Screen input | `DisplayCoordinator` | Screen snapshot encoding and input dispatch; production wires it over `DeviceRuntimeIPCClient` / `ActiveDeviceEndpoint` (`CDCTransport` runs inside `SlashVibeDeviceRuntime`) and calls `start()` at app launch |
 | Menu bar / workbench | `MenuBarExtra`, `Window(id: "home")` / `AppRootView` | Settings, visualization, model management |
 
-For system-level flows see [Speech Runtime](VoiceInput/speech-runtime.md) and [Agent Monitoring](AgentMonitoring/design.md).
-
-There is also the Xcode CLI helper target `SlashVibeAgentBridge` (product `agent-hook-bridge`, the hook stdin↔Unix socket helper shared by Claude / Codex).
+There is also the Xcode CLI helper target `SlashVibeAgentBridge` (product `agent-hook-bridge`, the hook stdin↔Unix socket helper shared by Claude / Codex / OpenCode).
 
 ## Current Documents
 
-These module-level contracts are the current maintenance priority:
-
-1. [SlashVibeApplication](SlashVibeApplication/overview.md): coordinators, state machines, and the dependency boundary of the application layer.
-2. [Embedded System Overview](EmbeddedSystemIntegration/overview.md): entry point to the documents on the device link, runtime, settings, firmware upgrade, and the third-party plugin SDK.
-3. [Plugin System Overview](PluginHost/overview.md): what a device plugin is, enable/disable and install/uninstall, official plugins; for the protocol and package format contracts see [plugin-link-v1](EmbeddedSystemIntegration/plugin-link-v1.md) / [plugin-package-v1](EmbeddedSystemIntegration/plugin-package-v1.md); for the author-facing English documents, client libraries, and templates see [sdk/README.md](../../sdk/README.md).
-4. [AgentMonitoring Module Contract](AgentMonitoring/overview.md): the reader entry point; the sole authority for the domain design is [`AgentMonitoring/design.md`](AgentMonitoring/design.md) (entry: chapter map + glossary, with the body split by chapter under [`AgentMonitoring/design/`](AgentMonitoring/design/): visible sessions and presence derivation / reduction invariants / implementation mechanisms / unified read layer / provider contracts / Codex / Claude / system collaboration); for integration profiles see [providers](AgentMonitoring/providers.md); for Codex signals and response paths see [Monitoring Points and Response Chains](AgentMonitoring/design/codex-contracts.md).
-5. [SlashVibeInfrastructure](SlashVibeInfrastructure/overview.md): boundaries of the macOS, provider, hardware, and file-system adapters.
-   - [Usage Stats Store](SlashVibeInfrastructure/usage-stats-system.md): monthly-bucket counter SQLite (`usage-stats.sqlite`).
-   - [Backend Auth Layer](Auth/backend-auth.md): JWT access/refresh token source, refresh single-flight, and the 401 retry boundary.
-   - [Browser Sign-in](Auth/browser-sign-in.md): authorization code + PKCE, 127.0.0.1 loopback callback, token host allowlist; draft backend API conventions ([backend auth layer](Auth/backend-auth.md) covers tokens and refresh).
-6. [SlashVibeApp](SlashVibeApp/overview.md): app lifecycle, dependency composition, menu bar UI, and workbench state boundary.
-   - [ApplicationShell](SlashVibeApp/application-shell.md): macOS presentation form, main window, and the process exit contract.
-   - [Settings Screen State](SlashVibeApp/settings-screen-state.md): Intent → Effect → Commit of the Settings sheet and the snapshot publish convention.
-   - [Preference Key Governance](SlashVibeApp/preferences.md): the UserDefaults key list and the `.standard`-only injection point rule.
-   - [System Permission List](SlashVibeApp/permissions.md): the master TCC permission table (Accessibility / Microphone / Input Monitoring / Screen Recording) and its coupling with the signing identity.
-   - [Persistent State Overview](SlashVibeApp/persistent-state.md): the master table of the app's persistent state in the system and the reset sequence for a new user's first launch.
-7. [VoiceInput](VoiceInput/overview.md): module contracts and key rules of the recording → ASR → polish → paste chain; for the state machine matrix see [voice-session-state](VoiceInput/voice-session-state.md), for the Mac runtime see [speech-runtime](VoiceInput/speech-runtime.md), for cross-side events/fields/timing see [speech-websocket-protocol](VoiceInput/speech-websocket-protocol.md), for dictation records see [dictation-records](VoiceInput/dictation-records.md), for scene routing see [scene-routing](VoiceInput/scene-routing.md), for the target state of the capture line and settlement see [capture-settlement](VoiceInput/capture-settlement.md) ([ADR 0006](../adr/0006-dictation-capture-line-and-settlement.md)), and for automatic dictionary addition see [dictionary-auto-learn](VoiceInput/dictionary-auto-learn.md).
+1. **[VoiceInput](VoiceInput/overview.md)** — recording → ASR → polish → paste chain and custom dictionary:
+   - Runtime and state: [voice-session-state](VoiceInput/voice-session-state.md), [speech-runtime](VoiceInput/speech-runtime.md), [speech-websocket-protocol](VoiceInput/speech-websocket-protocol.md), [capture-settlement](VoiceInput/capture-settlement.md) ([ADR 0006](../adr/0006-dictation-capture-line-and-settlement.md)).
+   - Context, records, and dictionary: [scene-routing](VoiceInput/scene-routing.md), [dictation-records](VoiceInput/dictation-records.md), [dictation-source-context](VoiceInput/dictation-source-context.md), [dictionary](VoiceInput/dictionary.md), [dictionary-auto-learn](VoiceInput/dictionary-auto-learn.md).
+   - Speech recognition plugins: [custom-speech](VoiceInput/custom-speech.md), [custom-speech-guide](VoiceInput/custom-speech-guide.md), [speech-adapter-protocol-v1](VoiceInput/speech-adapter-protocol-v1.md).
+2. **[AgentMonitoring](AgentMonitoring/overview.md)** — multi-provider agent observation, reduction, and writeback:
+   - Domain design authority: [`AgentMonitoring/design.md`](AgentMonitoring/design.md) (chapter map + glossary, with chapters under [`AgentMonitoring/design/`](AgentMonitoring/design/)); integration profiles in [providers](AgentMonitoring/providers.md); Codex external contracts in [codex-contracts](AgentMonitoring/design/codex-contracts.md).
+   - Target E2E design: [end-to-end-testing](AgentMonitoring/end-to-end-testing.md) (mock LLM service, official agent CLI, three assertion surfaces — not in place yet).
+3. **[Device](Device/overview.md)** — Screen USB CDC link, subprocess runtime, settings, and OTA:
+   - Wire and link contracts: [wire-protocols](Device/wire-protocols.md) (`SlashVibeDeviceProtocols` codecs and shared test vectors), [SV-cdc-display-downlink](Device/links/SV-cdc-display-downlink.md), [controller-input-interface](Device/links/controller-input-interface.md).
+   - Isolated device runtime: [device-runtime-ipc-v1](Device/runtime/device-runtime-ipc-v1.md), [device-runtime-isolation-plan](Device/runtime/device-runtime-isolation-plan.md).
+   - Configuration and updates: [device-settings](Device/device-settings.md), [device-initialization](Device/device-initialization.md), [device-firmware-update](Device/device-firmware-update.md), [update-distribution](Device/update-distribution.md).
+4. **[Plugins](Plugins/overview.md)** — unified plugin system for device plugins and speech-recognition plugins ([ADR 0007](../adr/0007-third-party-integration-sdk.md)):
+   - Host contracts: [third-party-sdk-architecture](Plugins/third-party-sdk-architecture.md), [plugin-link-v1](Plugins/plugin-link-v1.md), [plugin-package-v1](Plugins/plugin-package-v1.md), [plugin-process-lifecycle](Plugins/plugin-process-lifecycle.md).
+   - Author-facing SDK, client libraries, and templates: [sdk/README.md](../../sdk/README.md).
+5. **Auth** — SlashVibe account sign-in and backend JWT authentication:
+   - [backend-auth](Auth/backend-auth.md): JWT access/refresh token source, refresh single-flight, and the 401 retry boundary.
+   - [browser-sign-in](Auth/browser-sign-in.md): authorization code + PKCE, 127.0.0.1 loopback callback, token host allowlist.
+6. **[App](App/overview.md)** — macOS app shell, dependency composition, UI design system, permissions, and local persistence:
+   - Shell and UI: [application-shell](App/application-shell.md), [design-system](App/design-system.md), [agent-island](App/agent-island.md), [debug-ui-hot-reload](App/debug-ui-hot-reload.md).
+   - Platform and local state: [permissions](App/permissions.md), [preferences](App/preferences.md), [persistent-state](App/persistent-state.md), [usage-stats-system](App/usage-stats-system.md).
 
 ## Related
 
 - Related: [[adr/0003-retain-four-target-layout]]
-- Related: [[modules/VoiceInput/speech-runtime]]
+- Related: [[architecture/layer-guidance]]
+- Related: [[architecture/state-and-data-flow]]

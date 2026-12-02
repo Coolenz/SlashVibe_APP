@@ -12,7 +12,7 @@ import Foundation
 ///
 /// Keys owned by SlashVibeInfrastructure itself (credentials `credentials.<service>.<account>`,
 /// `slashvibe.auth.username/displayName`, `permissions.accessibility.promptRequested`)
-/// stay in their original module due to layering constraints; the full list is in docs/modules/SlashVibeApp/preferences.md.
+/// stay in their original module due to layering constraints; the full list is in docs/modules/App/preferences.md.
 enum AppPreferenceKeys {
     /// UI language: en / zh-Hans. Compatible with the historical zh value.
     /// `app.previewLocale` is an old key with no remaining code references.

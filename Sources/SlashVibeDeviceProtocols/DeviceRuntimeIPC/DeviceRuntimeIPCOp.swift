@@ -1,7 +1,7 @@
 import Foundation
 
 /// op catalog (rawValue is the wire string). Authority on the op list:
-/// docs/modules/EmbeddedSystemIntegration/runtime/device-runtime-ipc-v1.md "op catalog".
+/// docs/modules/Device/runtime/device-runtime-ipc-v1.md "op catalog".
 /// Includes the child process → host reverse request family (`cli.*`, same-shaped envelope, direction distinguished by the sending and receiving side).
 public enum DeviceRuntimeIPCOp: String, Sendable, CaseIterable, Equatable {
     case runtimeStart = "runtime.start"

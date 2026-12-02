@@ -3,7 +3,7 @@ import SlashVibeDeviceProtocols
 import Testing
 
 /// Device Runtime IPC v1 contract tests: frame byte layout, incremental decoding, envelope JSON, handshake and directory pinning.
-/// Contract authority: docs/modules/EmbeddedSystemIntegration/runtime/device-runtime-ipc-v1.md.
+/// Contract authority: docs/modules/Device/runtime/device-runtime-ipc-v1.md.
 @Suite
 struct DeviceRuntimeIPCCodecTests {
 

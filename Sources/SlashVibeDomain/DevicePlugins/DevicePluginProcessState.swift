@@ -1,7 +1,7 @@
 import Foundation
 
 /// Runtime state published by process management for each plugin: phase, consecutive restart count and engine diagnosis
-/// (docs/modules/EmbeddedSystemIntegration/plugin-process-lifecycle.md).
+/// (docs/modules/Plugins/plugin-process-lifecycle.md).
 /// `restartAttempt` resets to zero when the plugin becomes ready or after a manual restart; `engineIssue` is carried only when the engine is not ready,
 /// in which case the phase is "launch failed".
 public struct DevicePluginProcessState: Sendable, Equatable {

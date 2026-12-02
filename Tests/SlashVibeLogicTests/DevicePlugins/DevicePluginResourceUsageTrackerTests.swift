@@ -57,7 +57,7 @@ private final class ScriptedClock: @unchecked Sendable {
 
 // MARK: - Suite
 
-/// Per-beat behavior of the differencer (docs/modules/PluginHost/overview.md"Plugin management page"):
+/// Per-beat behavior of the differencer (docs/modules/Plugins/overview.md"Plugin management page"):
 /// the first beat only establishes a baseline (CPU percentage is nil), the second beat converts by the cumulative difference and the actual elapsed time; process
 /// exit, read failure and pid reuse all return to the no-reading form. The clock and sampling source are both injected scripts.
 @Suite

@@ -11,7 +11,7 @@ if [[ "${1:-}" == "--hot" ]]; then
     DERIVED_DIR="$ROOT_DIR/.build/hot-ui-derived"
     BUILT_APP_DIR="$DERIVED_DIR/Build/Products/Debug/SlashVibe.app"
     [[ -f /Applications/InjectionIII.app/Contents/Resources/macOSInjection.bundle/Contents/Info.plist ]] || {
-        print -u2 'Install InjectionIII into /Applications first; see docs/modules/SlashVibeApp/debug-ui-hot-reload.md.'
+        print -u2 'Install InjectionIII into /Applications first; see docs/modules/App/debug-ui-hot-reload.md.'
         exit 1
     }
 fi

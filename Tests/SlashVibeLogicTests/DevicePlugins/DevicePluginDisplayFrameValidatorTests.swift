@@ -2,7 +2,7 @@ import Foundation
 import SlashVibeDomain
 import Testing
 
-// Contract pinned: docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md"Host admission validation".
+// Contract pinned: docs/modules/Plugins/plugin-link-v1.md"Host admission validation".
 // Positive and negative cases for marker-level structure validation; entropy validity is not in scope (device-side hardware decoding is verified independently).
 @Suite
 struct DevicePluginDisplayFrameValidatorTests {

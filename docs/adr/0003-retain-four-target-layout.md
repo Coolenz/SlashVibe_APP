@@ -31,6 +31,6 @@ Revisit this boundary only if composition logic must be reused in a second execu
 ## Related
 
 - Authority: [[adr/0001-macos-app-as-business-source]]
-- Related: [[modules/SlashVibeApp/overview]]
+- Related: [[modules/App/overview]]
 - Implemented by: `SlashVibe.xcodeproj/project.pbxproj`
 - Implemented by: `Sources/SlashVibeApp/Composition/AppDependencies.swift`

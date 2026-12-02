@@ -6,7 +6,7 @@ Display, device input, and speaker output share one exclusive occupation surface
 
 [0007](0007-third-party-integration-sdk.md) established the plugin integration surface, packaging, and process lifecycle. Running multiple resident plugins against one physical device still requires clear arbitration rules for screen, keys, speaker, and microphone—especially because plugins should switch cleanly like monitor inputs while background audio listeners coexist with official dictation.
 
-The device screen, keys, and audio reach the host over the `usb-pw-hdlc-v1` link (USB streaming display for plugin frames, CoreAudio UAC2 for device microphone and speaker). Full wire and state-machine contracts live in [plugin-link-v1](../modules/EmbeddedSystemIntegration/plugin-link-v1.md) and [third-party-sdk-architecture](../modules/EmbeddedSystemIntegration/third-party-sdk-architecture.md).
+The device screen, keys, and audio reach the host over the `usb-pw-hdlc-v1` link (USB streaming display for plugin frames, CoreAudio UAC2 for device microphone and speaker). Full wire and state-machine contracts live in [plugin-link-v1](../modules/Plugins/plugin-link-v1.md) and [third-party-sdk-architecture](../modules/Plugins/third-party-sdk-architecture.md).
 
 ## Decision
 
@@ -40,6 +40,6 @@ The device screen, keys, and audio reach the host over the `usb-pw-hdlc-v1` link
 
 - Depends on: [[adr/0007-third-party-integration-sdk]]
 - Depends on: [[adr/0001-macos-app-as-business-source]]
-- Related: [[modules/EmbeddedSystemIntegration/overview]]
-- Related: [[modules/EmbeddedSystemIntegration/third-party-sdk-architecture]]
-- Related: [[modules/EmbeddedSystemIntegration/plugin-link-v1]]
+- Related: [[modules/Device/overview]]
+- Related: [[modules/Plugins/third-party-sdk-architecture]]
+- Related: [[modules/Plugins/plugin-link-v1]]

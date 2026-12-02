@@ -11,7 +11,7 @@ The macOS companion app for the SlashVibe device. It connects to the device over
 - **Device service** — talks to the SlashVibe screen over USB-C: sends frames, receives button, joystick and audio input, updates firmware.
 - **Voice input** — records from the device microphones and types the text at your cursor. Choose the recognition service in Settings: SlashVibe Cloud (requires signing in with a SlashVibe account), or a speech recognition plugin that connects to a service of your choice (no sign-in needed). See [`docs/modules/VoiceInput/custom-speech-guide.md`](docs/modules/VoiceInput/custom-speech-guide.md) and the examples in [`Examples/speech-plugins/`](Examples/speech-plugins/).
 - **AI session monitor** — follows sessions from Claude Code, Codex and other coding agents on your Mac and shows what needs your attention on the device.
-- **Plugins** — runs plugins that use the screen, buttons, joystick and audio. The plugin interface is a **preview** and may change. Templates and a development guide will be published separately.
+- **Plugins** — runs plugins that use the screen, buttons, joystick and audio. The plugin interface is a **preview** and may change. See [`sdk/README.md`](sdk/README.md) for the SDK, guide and templates.
 
 ## Build from source
 
@@ -59,7 +59,8 @@ Its screen needs the firmware rendering library from [SlashVibe_Screen](https://
 | `sdk/` | Plugin SDK: Swift and Node libraries, message schemas and plugin templates |
 | `Examples/speech-plugins/` | Example speech recognition plugins |
 | `Config/` | Build settings, entitlements and backend environments |
-| `docs/modules/EmbeddedSystemIntegration/` | Device link, plugin protocol (PluginLink) and plugin package format |
+| `docs/modules/Device/` | Device link, runtime IPC, wire protocols, settings and firmware update |
+| `docs/modules/Plugins/` | Unified plugin host, PluginLink protocol and plugin package format |
 | `docs/` | Architecture decisions and module documentation |
 | `Scripts/` | Build, test and development scripts |
 | `.github/` | Issue and pull request templates, workflows |

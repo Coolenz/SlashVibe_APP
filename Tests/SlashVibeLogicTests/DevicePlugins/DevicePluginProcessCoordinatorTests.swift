@@ -815,7 +815,7 @@ extension DevicePluginProcessCoordinatorTests {
 
     // MARK: pid exposure
 
-    /// Source of truth of the pid for the management page's resource sampling (docs/modules/PluginHost/overview.md"Plugin management page"):
+    /// Source of truth of the pid for the management page's resource sampling (docs/modules/Plugins/overview.md"Plugin management page"):
     /// live processes are in the table; the exit event removes the old generation's pid, and the restarted new generation takes its place.
     @Test
     func currentPidsTrackTheLivingProcessThroughARestart() async throws {

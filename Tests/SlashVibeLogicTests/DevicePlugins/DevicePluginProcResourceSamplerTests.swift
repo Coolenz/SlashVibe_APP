@@ -5,7 +5,7 @@ import SlashVibeInfrastructure
 import Testing
 
 /// Real-process acceptance: this process's resident is in bytes, cumulative CPU advances with a busy loop; a pid
-/// that is bound to be absent maps to processGone (docs/modules/PluginHost/overview.md"Plugin management page").
+/// that is bound to be absent maps to processGone (docs/modules/Plugins/overview.md"Plugin management page").
 @Suite
 struct DevicePluginProcResourceSamplerTests {
     @Test(

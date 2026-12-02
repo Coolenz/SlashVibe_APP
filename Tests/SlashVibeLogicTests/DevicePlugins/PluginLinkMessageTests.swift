@@ -3,7 +3,7 @@ import SlashVibeDeviceProtocols
 import SlashVibeDomain
 import Testing
 
-// Contract pinned: docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md"Message catalog".
+// Contract pinned: docs/modules/Plugins/plugin-link-v1.md"Message catalog".
 // JSON field names and the op catalog are pinned to prevent codec drift; no byte vectors (JSON encoding).
 @Suite
 struct PluginLinkMessageTests {

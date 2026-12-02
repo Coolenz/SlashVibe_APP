@@ -5,7 +5,7 @@ import Foundation
 ///
 /// Authorization does **not take effect hot** for an already-running process: after `CGRequestScreenCaptureAccess` succeeds,
 /// the current process's ScreenCaptureKit / window screenshots still get empty frames, and the app must be restarted
-/// (for the constraints table see docs/modules/SlashVibeApp/permissions.md).
+/// (for the constraints table see docs/modules/App/permissions.md).
 public enum ScreenRecordingPermissionManager {
     /// Whether the current process has been granted Screen Recording. Returns true immediately after the authorization action,
     /// but the old process still needs a restart to capture real frames — restart guidance is handled by the settings page, and this API does not distinguish.

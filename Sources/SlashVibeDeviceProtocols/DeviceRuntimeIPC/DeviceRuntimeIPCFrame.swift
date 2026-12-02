@@ -1,7 +1,7 @@
 import Foundation
 
 /// Device Runtime IPC v1 outer frame: 8-byte header (u32 payloadLength LE, u8 channel, u8 kind, u16 reserved=0) + payload.
-/// Authority on byte layout: docs/modules/EmbeddedSystemIntegration/runtime/device-runtime-ipc-v1.md "Frame format".
+/// Authority on byte layout: docs/modules/Device/runtime/device-runtime-ipc-v1.md "Frame format".
 public struct DeviceRuntimeIPCFrame: Equatable, Sendable {
     public static let headerLength = 8
     public static let maximumPayloadLength = 1 << 20
