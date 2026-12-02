@@ -185,8 +185,9 @@ final class AppKitDevicePluginViewRenderer: DevicePluginViewRenderer, @unchecked
 
 /// Device screen preview in plugin management: for each plugin, the frame most recently handed to the device link — the copy of
 /// JPEG that passed screen display service validation, byte-for-byte identical to what is sent to the device; pixel-frame plugins and component-tree plugins share the same source.
-/// Decoding is done only while someone is watching (`beginViewing` / `endViewing` called in pairs), at most once every 100 ms per plugin,
-/// keeping only the latest frame in between; when nobody is watching only the bytes are kept.
+/// Decoding is done only while someone is watching (`beginViewing` / `endViewing` called in pairs); when nobody is watching only the bytes are kept.
+/// A live viewer (the simulated device window) gets every frame decoded as it arrives, like the real device; otherwise (thumbnails in plugin management)
+/// decoding happens at most once every 100 ms per plugin, keeping only the latest frame in between.
 @MainActor
 final class PluginScreenPreviewStore: ObservableObject {
     static let shared = PluginScreenPreviewStore()
@@ -204,6 +205,7 @@ final class PluginScreenPreviewStore: ObservableObject {
     private var pending: [String: DevicePluginPreviewFrame] = [:]
     private var decoding: Set<String> = []
     private var viewers = 0
+    private var liveViewers = 0
     private var reportedUndecodable: Set<String> = []
 
     func offer(_ frame: DevicePluginPreviewFrame) {
@@ -215,24 +217,32 @@ final class PluginScreenPreviewStore: ObservableObject {
         frames[pluginID]?.image
     }
 
-    func beginViewing() {
+    func beginViewing(live: Bool = false) {
         viewers += 1
+        if live {
+            liveViewers += 1
+        }
         for pluginID in pending.keys {
             scheduleDecode(pluginID: pluginID)
         }
     }
 
-    func endViewing() {
+    func endViewing(live: Bool = false) {
         viewers = max(0, viewers - 1)
+        if live {
+            liveViewers = max(0, liveViewers - 1)
+        }
     }
 
     private func scheduleDecode(pluginID: String) {
-        guard viewers > 0, decoding.insert(pluginID).inserted else { return }
-        // The first frame produces a picture immediately, and later ones are coalesced by interval.
-        if frames[pluginID] == nil {
+        guard viewers > 0 else { return }
+        // A live viewer and the first frame get a picture immediately; decoding is synchronous on the main actor and the upstream stream keeps only
+        // the newest frame, so frames arriving during a decode collapse to the latest one. Thumbnails alone are coalesced by interval.
+        if liveViewers > 0 || frames[pluginID] == nil {
             decodePending(pluginID: pluginID)
             return
         }
+        guard decoding.insert(pluginID).inserted else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(Self.decodeInterval))
             self?.decodePending(pluginID: pluginID)

@@ -365,8 +365,8 @@ private struct SimulatedPluginScreen: View {
                 DeviceWindowWaitingScreen()
             }
         }
-        .onAppear { previews.beginViewing() }
-        .onDisappear { previews.endViewing() }
+        .onAppear { previews.beginViewing(live: true) }
+        .onDisappear { previews.endViewing(live: true) }
     }
 }
 

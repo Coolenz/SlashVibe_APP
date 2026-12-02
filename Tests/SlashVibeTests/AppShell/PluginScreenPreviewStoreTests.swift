@@ -33,6 +33,47 @@ struct PluginScreenPreviewStoreTests {
         #expect(!Self.isRed(Self.color(preview, x: 30, yFromBottom: 450)))
     }
 
+    /// The simulated device window follows the plugin like the real device: every frame is shown as it arrives, with no fixed wait between frames.
+    @Test
+    func liveViewerShowsEveryFrameWithoutWaiting() throws {
+        let store = PluginScreenPreviewStore()
+        store.beginViewing(live: true)
+
+        store.offer(try Self.solidFrame(red: false))
+        store.offer(try Self.solidFrame(red: true))
+        #expect(Self.isRed(Self.color(try #require(store.image(for: "p.alpha")), x: 400, yFromBottom: 240)))
+
+        store.offer(try Self.solidFrame(red: false))
+        #expect(!Self.isRed(Self.color(try #require(store.image(for: "p.alpha")), x: 400, yFromBottom: 240)))
+    }
+
+    /// Thumbnails alone keep coalescing: frames after the first wait for the interval, and a burst shows only its newest frame.
+    @Test
+    func thumbnailViewerCoalescesABurstToTheNewestFrame() async throws {
+        let store = PluginScreenPreviewStore()
+        store.beginViewing()
+
+        store.offer(try Self.solidFrame(red: false))
+        store.offer(try Self.solidFrame(red: true))
+        store.offer(try Self.solidFrame(red: false))
+        store.offer(try Self.solidFrame(red: true))
+        #expect(!Self.isRed(Self.color(try #require(store.image(for: "p.alpha")), x: 400, yFromBottom: 240)))
+
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(Self.isRed(Self.color(try #require(store.image(for: "p.alpha")), x: 400, yFromBottom: 240)))
+    }
+
+    private static func solidFrame(red: Bool) throws -> DevicePluginPreviewFrame {
+        let context = try #require(CGContext(
+            data: nil, width: 480, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(CGColor(red: red ? 1 : 0, green: 0, blue: red ? 0 : 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 480, height: 800))
+        let image = try #require(context.makeImage())
+        let jpeg = try #require(NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [:]))
+        return DevicePluginPreviewFrame(pluginID: "p.alpha", jpeg: jpeg, parameters: .current)
+    }
+
     /// Gets the color of a point on the preview image. The bitmap context y axis points up, with coordinates starting from the bottom left.
     private static func color(_ image: NSImage, x: Int, yFromBottom: Int) -> (Int, Int, Int) {
         let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil)!
