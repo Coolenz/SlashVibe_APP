@@ -448,6 +448,32 @@ struct DeviceRuntimeIPCContractTests {
         await harness.server.stop()
     }
 
+    /// Explicit client shutdown finishes every exposed event stream, including plugin input and display channel state.
+    @Test
+    func shutdownFinishesPluginInputAndDisplayChannelStreams() async throws {
+        let harness = DeviceRuntimeIPCContractHarness()
+        defer { harness.cleanup() }
+        try await harness.start()
+        let client = DeviceRuntimeIPCClient()
+        try await client.connect(socketPath: harness.socketPath)
+
+        let pluginInputs = client.pluginInputEvents
+        let displayChannels = client.displayChannelStates
+        await client.shutdown()
+
+        let pluginResult = await probeStream(pluginInputs, timeout: 2)
+        guard case .ended = pluginResult else {
+            Issue.record("expected pluginInputEvents to end on shutdown, got \(pluginResult)")
+            return
+        }
+        let channelResult = await probeStream(displayChannels, timeout: 2)
+        guard case .ended = channelResult else {
+            Issue.record("expected displayChannelStates to end on shutdown, got \(channelResult)")
+            return
+        }
+        await harness.server.stop()
+    }
+
     // MARK: - Reverse requests (CLI control surface forwarding)
 
     @Test

@@ -362,8 +362,11 @@ for label in "${PHASE_LABELS[@]}"; do
         print -r -- "--- complete $label xcodebuild log ---"
         cat "${PHASE_LOGS[$label]}"
     elif [[ "${PHASE_EXITS[$label]}" -ne 0 ]]; then
-        print -r -- "--- last 80 $label xcodebuild log lines ---"
-        tail -n 80 "${PHASE_LOGS[$label]}"
+        # xcodebuild prints its own "** TEST SUCCEEDED **" / "** TEST FAILED **" verdict, but a Swift Testing run can record
+        # issues while xcodebuild still reports success; the verdict is this script's (crosscheck_log_failures turns that case into 65).
+        # Drop xcodebuild's line so the echoed log cannot contradict the exit status printed right above.
+        print -r -- "--- last 80 $label xcodebuild log lines (xcodebuild's own verdict line removed; this script's verdict stands) ---"
+        tail -n 80 "${PHASE_LOGS[$label]}" | grep -v '^\*\* TEST \(SUCCEEDED\|FAILED\) \*\*$' || true
     fi
 done
 
@@ -375,4 +378,9 @@ if [[ -f "$RESULT_DIR/stall-report.txt" ]]; then
 fi
 
 print -r -- "scope: $SCOPE  logic_device_suites: $LOGIC_DEVICE_COUNT  hosted_device_suites: $HOSTED_DEVICE_COUNT  total elapsed: ${ELAPSED}s  (xcodebuild exit: $XCODE_EXIT)"
+if (( XCODE_EXIT == 0 )); then
+    print -r -- "** TEST PASSED ** (exit 0)"
+else
+    print -u2 -r -- "** TEST FAILED ** (exit $XCODE_EXIT)"
+fi
 exit "$XCODE_EXIT"

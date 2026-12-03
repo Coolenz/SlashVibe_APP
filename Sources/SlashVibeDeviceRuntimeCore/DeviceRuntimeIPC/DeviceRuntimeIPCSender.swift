@@ -119,7 +119,7 @@ public actor DeviceRuntimeIPCSender {
 
     func enqueueEvent(_ stream: DeviceRuntimeIPCStream, payload: Data) {
         guard !closed else { return }
-        if stream == .connectionStates || stream == .capabilities {
+        if stream == .connectionStates || stream == .capabilities || stream == .displayChannelStates {
             // latest-wins: a replaced old value is a stale snapshot, not a receive gap, and is not counted.
             eventQueues[stream] = [payload]
         } else {

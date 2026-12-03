@@ -65,7 +65,7 @@ public enum DeviceFirmwarePresentation {
             return min(0.5, Double(remote.stagedBytes) / Double(remote.stagedTotalBytes) * 0.5)
         case .preparing, .waitingForController, .installing, .verifying:
             if let unified = workflow.unifiedProgress {
-                return min(1, 0.5 + unified * 0.5)
+                return min(1, max(0, unified))
             }
             let total = max(workflow.plannedTargets.count, 1)
             return min(1, 0.5 + Double(workflow.completedTargets.count) / Double(total) * 0.5)

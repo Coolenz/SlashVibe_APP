@@ -232,6 +232,8 @@ actor DeviceRuntimeIPCConnection {
         firmwareSessionEvents.finish()
         projectionResults.finish()
         inputDiagnostics.finish()
+        pluginInputEvents.finish()
+        displayChannelStates.finish()
     }
 
     // MARK: - Requests
@@ -420,9 +422,15 @@ actor DeviceRuntimeIPCConnection {
             return false
         case .events:
             guard frame.kind == .message,
-                  let envelope = try? JSONDecoder().decode(DeviceRuntimeIPCEventEnvelope.self, from: frame.payload),
-                  let payload = envelope.payload else { return true }
-            routeEventEnvelope(envelope.stream, payload: payload)
+                  let envelope = try? JSONDecoder().decode(DeviceRuntimeIPCEventEnvelope.self, from: frame.payload) else { return true }
+            if let dropped = envelope.dropped, dropped > 0 {
+                log(
+                    "ipc.events dropped side=host session=#\(sessionIndex) stream=\(envelope.stream) count=\(dropped)",
+                    .notice)
+            }
+            if let payload = envelope.payload {
+                routeEventEnvelope(envelope.stream, payload: payload)
+            }
             return true
         }
     }

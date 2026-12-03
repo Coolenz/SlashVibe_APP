@@ -298,9 +298,7 @@ public final class CDCLinkDiagnostics: @unchecked Sendable {
             Self.logger.notice("ScreenLink process stall gap_ms=\(processGap)")
         }
         if let stallBegan {
-            Self.logger.notice(
-                "ScreenLink pool stall begin gap_ms=\(stallBegan) catchups=\(BackgroundWorkGauge.catchUpCount) blocking_reads=\(BackgroundWorkGauge.blockingReadCount) longest_read_ms=\(BackgroundWorkGauge.longestBlockingReadMilliseconds)"
-            )
+            Self.logger.notice("ScreenLink pool stall begin gap_ms=\(stallBegan)")
         }
         if let stallEnded {
             Self.logger.notice("ScreenLink pool stall end duration_ms=\(stallEnded)")

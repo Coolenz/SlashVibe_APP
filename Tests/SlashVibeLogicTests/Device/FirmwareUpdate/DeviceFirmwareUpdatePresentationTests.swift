@@ -125,4 +125,47 @@ struct DeviceFirmwareUpdatePresentationTests {
             remote: remote(.update(setID: "s1", targets: [.p4])), workflow: handedOff,
             isChecking: false, servicesActive: true) == .pendingRestart)
     }
+
+    // MARK: Progress bar continuity
+
+    /// Staged download spans 0...0.5, and install continues smoothly from unifiedProgress (0.5...1.0) without double-scaling to 0.75;
+    /// unknown package weights fall back to completed target counts across 0.5...1.0.
+    @Test func installProgressContinuesFromStagingHalfWithoutJumping() {
+        let stagingHalf = DeviceFirmwarePresentation.progress(
+            remote: remote(.staging, stagedBytes: 50, stagedTotalBytes: 100),
+            workflow: .init(), phase: .staging)
+        #expect(stagingHalf == 0.25)
+
+        let stagingDone = DeviceFirmwarePresentation.progress(
+            remote: remote(.staging, stagedBytes: 100, stagedTotalBytes: 100),
+            workflow: .init(), phase: .staging)
+        #expect(stagingDone == 0.5)
+
+        var workflow = DeviceFirmwareWorkflowSnapshot()
+        workflow.phase = .installing
+        workflow.plannedTargets = [.p4]
+        workflow.currentTarget = .p4
+        workflow.packageByteWeights = [.p4: 100]
+        workflow.downloadedBytesByTarget = [.p4: 100]
+        workflow.currentUpdate = .init(target: .p4, phase: .transferring)
+        workflow.currentUpdate?.progress = .init(completedByteCount: 0, totalByteCount: 100)
+        #expect(DeviceFirmwarePresentation.progress(
+            remote: remote(.staged), workflow: workflow, phase: .installing) == 0.5)
+
+        workflow.currentUpdate?.progress = .init(completedByteCount: 50, totalByteCount: 100)
+        #expect(DeviceFirmwarePresentation.progress(
+            remote: remote(.staged), workflow: workflow, phase: .installing) == 0.75)
+
+        workflow.completedTargets = [.p4]
+        workflow.currentUpdate?.phase = .confirming
+        #expect(DeviceFirmwarePresentation.progress(
+            remote: remote(.staged), workflow: workflow, phase: .verifying) == 1.0)
+
+        var fallback = DeviceFirmwareWorkflowSnapshot()
+        fallback.phase = .installing
+        fallback.plannedTargets = [.tx, .rx]
+        fallback.completedTargets = [.tx]
+        #expect(DeviceFirmwarePresentation.progress(
+            remote: remote(.staged), workflow: fallback, phase: .installing) == 0.75)
+    }
 }

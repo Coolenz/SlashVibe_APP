@@ -3,7 +3,7 @@ import Foundation
 import SlashVibeDomain
 import SlashVibeDeviceProtocols
 import Testing
-import SlashVibeDeviceRuntimeCore
+@testable import SlashVibeDeviceRuntimeCore
 @testable import SlashVibeDeviceClient
 
 /// Session log forensics: one disconnect leaves exactly one end entry on each side, and the reason and level can be read directly from the log afterwards.
@@ -197,5 +197,53 @@ struct DeviceRuntimeIPCSessionLogTests {
                 && $0.message.contains("attempt=#1")
                 && $0.message.contains("next_in_ms=200")
         })
+    }
+
+    // MARK: - Event queue overflow
+
+    /// Drop-oldest streams keep the newest frames within the limit and carry the gap on the next envelope;
+    /// latest-wins streams (connection state, capabilities, display channel) coalesce and never report a gap.
+    @Test
+    func senderAttachesDropGapAndCoalescesLatestWins() async throws {
+        var pair: [Int32] = [-1, -1]
+        #expect(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0)
+        defer { Darwin.close(pair[0]); Darwin.close(pair[1]) }
+        let sender = DeviceRuntimeIPCSender(fd: pair[0], limits: .init(eventFramesPerStream: 1), onClosed: {})
+        func frame(_ stream: DeviceRuntimeIPCStream, _ generation: UInt64) throws -> Data {
+            let observation = ScreenInboundObservation(
+                event: .inputStateInvalidated, bindingGeneration: EndpointBindingGeneration(rawValue: generation))
+            return try JSONEncoder().encode(DeviceRuntimeIPCEventEnvelope(
+                stream: stream.rawValue, payload: try JSONEncoder().encode(observation)))
+        }
+        // The writer is not started yet, so nothing drains the queues while the burst is enqueued: the queue limit alone decides what survives.
+        for generation: UInt64 in 1...3 {
+            await sender.enqueueEvent(.inboundEvents, payload: try frame(.inboundEvents, generation))
+        }
+        for generation: UInt64 in 1...2 {
+            await sender.enqueueEvent(.displayChannelStates, payload: try frame(.displayChannelStates, generation))
+        }
+        await sender.start()
+        // A frame enqueued after `start()` is what wakes the writer; by then the queues above are already in their final state.
+        // It lands on its own stream so it cannot disturb the counts under test.
+        await sender.enqueueEvent(.settingsResponses, payload: try frame(.settingsResponses, 1))
+
+        var decoder = DeviceRuntimeIPCFrameDecoder()
+        var envelopes: [DeviceRuntimeIPCEventEnvelope] = []
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        while envelopes.count < 3 {
+            let count = Darwin.read(pair[1], &buffer, buffer.count)
+            #expect(count > 0)
+            for decoded in try decoder.append(Data(buffer[0..<count])) {
+                envelopes.append(try JSONDecoder().decode(DeviceRuntimeIPCEventEnvelope.self, from: decoded.payload))
+            }
+        }
+        await sender.close()
+
+        let inbound = envelopes.filter { $0.stream == DeviceRuntimeIPCStream.inboundEvents.rawValue }
+        #expect(inbound.count == 1)
+        #expect(inbound.first?.dropped == 2)
+        let channel = envelopes.filter { $0.stream == DeviceRuntimeIPCStream.displayChannelStates.rawValue }
+        #expect(channel.count == 1)
+        #expect(channel.first?.dropped == nil)
     }
 }
