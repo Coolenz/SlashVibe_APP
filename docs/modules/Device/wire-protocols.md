@@ -1,52 +1,41 @@
 # SlashVibeDeviceProtocols
 
-The Mac-side Swift implementation of the host–device communication contract: wire codecs for the Screen USB CDC link, the local device-runtime IPC frames, firmware-update shapes, device-plugin frames, and screen-debug parsers. It is the contract layer of [ADR 0010](../../adr/0010-host-device-contract-separation.md): the host (`SlashVibeDeviceClient`) and the device subprocess (`SlashVibeDeviceRuntimeCore`) both depend on it, and it depends only on `SlashVibeDomain`. The in-project dependency and module boundaries are in the [protocol module row of the embedded overview](overview.md#cdc-runtime-state-ownership).
+`SlashVibeDeviceProtocols` is the Mac-side Swift implementation of the host–device communication contract: Screen USB CDC and Vendor codecs, local device-runtime IPC frames, firmware-update DTOs, plugin frames, and Screen debug parsers. It implements the contract separation in [ADR 0010](../../adr/0010-host-device-contract-separation.md): both the host (`SlashVibeDeviceClient`) and the device subprocess (`SlashVibeDeviceRuntimeCore`) depend on it, while it depends only on `Foundation` and `SlashVibeDomain` (see [Device overview](overview.md#screen-link-and-application-workflows)).
 
-## Responsibilities
+## Directory and boundaries
 
-### Directory
-
-| Directory | Contents | Mac-side contract doc |
+| Directory | Contents | Owning contract doc |
 | --- | --- | --- |
-| `USBHDLC/` | The USB CDC carrier of Screen V6: `pw_hdlc` frame encoding and streaming decoding (`USBHDLCFrame`, `USBHDLCFrameDecoder`); address 1 bodies for session binding (`USBDeviceSession`), snapshot transactions (`USBSnapshotTransaction`, `USBSnapshotFragmenter`, `USBSnapshotTransactionChain`, `USBSnapshotResult`), input state and navigation changes (`USBInputReport`, `USBNavigationChange`), user actions and results (`USBUserAction`, `USBUserActionResult`), Other dictation results (`USBOtherDictationResult`), recording state (`USBRecordingState`), host display state (`USBHostDisplayStatePayload`), screen settings (`USBScreenSettingsControl`), sound assets (`USBSoundAssetTransaction`), TX battery samples (`USBTXBattery`), display mode and Vendor streaming frames (`USBDisplayMode`, `USBDisplayStreamFrame`); address 2 control messages and firmware inspection queries (`USBControlMessage`, `USBFirmwareInspection`); address 5 maintenance frames (`USBMaintenanceFrame`); shared encoding helpers (`USBBinaryCodec`, `UTF8SafeTruncator`, `CRC32`) | [CDC Screen downlink](links/SV-cdc-display-downlink.md) |
-| `DeviceRuntimeIPC/` | IPC frames, hello and capability snapshot, op catalog, request/response envelopes and the error model between the host and the device subprocess | [Device runtime IPC v1](runtime/device-runtime-ipc-v1.md) |
-| `FirmwareUpdate/` | Cross-process shapes of firmware installation: the maintenance session, per-target upgrade and batch workflow shapes, the UI resource bundle descriptor (`ScreenUIResourceBundleCodec`), and OTA page control (`DeviceOTAUICommand`) | [Device firmware update](device-firmware-update.md) |
-| `ScreenDebug/` | Address 4 debug line parsing (`ScreenDebugLine`), LED control, shipping state, health snapshot, and the TX battery source | [Device firmware update](device-firmware-update.md) |
-| `DevicePlugins/` | PluginLink messages: hello and capabilities, display session, input events, microphone subscription, page and badge, lifecycle, and the access point | [PluginLink v1](../Plugins/plugin-link-v1.md) |
-| `Display/` | Port protocols and value types shared by the screen port contracts: projection snapshots (`DisplaySnapshot`, `TaskBoard`, `TaskCardWaiting`, `TokenMetrics`), voice target, host scroll, settings and debug transport ports | [Embedded system overview](overview.md) |
-| `Initialization/` | Device initialization and wireless Hall calibration shapes | [Online device initialization](device-initialization.md) |
-| `DeviceEndpoint/` | Device endpoint shapes | [Embedded system overview](overview.md) |
+| `USBHDLC/` | Screen V6 wire codecs: `pw_hdlc` framing (`USBHDLCFrame`, `USBHDLCFrameDecoder`); **address-1 device business bodies** (`USBDeviceBusinessType`: session binding `USBDeviceSession`, snapshot transactions `USBSnapshot*`, input and navigation `USBInputReport`/`USBNavigationChange`, user actions and results `USBUserAction`/`USBUserActionResult`, Other dictation results `USBOtherDictationResult`, recording state `USBRecordingState`, host display state `USBHostDisplayStatePayload`, sound assets `USBSoundAssetTransaction`); **address-2 control messages** (`USBControlMessage`, `USBFirmwareInspection`, `USBScreenSettingsControl`, `USBTXBattery`, `USBDisplayMode`); **address-5 maintenance frames** (`USBMaintenanceFrame`); **Vendor Bulk OUT display frames** (`USBDisplayStreamFrame`); encoding helpers (`USBBinaryCodec`, `UTF8SafeTruncator`, `CRC32`) | [CDC Screen downlink](links/SV-cdc-display-downlink.md) |
+| `DeviceRuntimeIPC/` | Host ↔ device-subprocess IPC frames, hello and capability snapshot, op catalog, request/response envelopes, and error model | [Device runtime IPC v1](runtime/device-runtime-ipc-v1.md) |
+| `FirmwareUpdate/` | Cross-process firmware install shapes: maintenance session, per-target update and workflow snapshots, UI resource descriptor (`ScreenUIResourceBundleCodec`), and OTA page control (`DeviceOTAUICommand`) | [Device firmware update](device-firmware-update.md) |
+| `ScreenDebug/` | Address-4 debug line parser (`ScreenDebugLine`), board LED, TX shipping state, health snapshot, and TX battery contracts | [Device firmware update](device-firmware-update.md), [Device settings](device-settings.md) |
+| `DevicePlugins/` | PluginLink messages: hello and capabilities, display session, input events, mic subscription, page and badge, lifecycle, and access point | [PluginLink v1](../Plugins/plugin-link-v1.md) |
+| `Display/` | Shared Screen port protocols and value types: projection snapshots (`DisplaySnapshot`, `TaskBoard`, `TaskCardWaiting`, `TokenMetrics`), `VoiceTarget`, host scroll, settings, and debug transport ports | [Device overview](overview.md) |
+| `Initialization/` | Wired device initialization and wireless Hall calibration shapes | [Online device initialization](device-initialization.md) |
+| `DeviceEndpoint/` | Device endpoint and projection port shapes | [Device overview](overview.md) |
 
-### Boundaries
+Boundaries:
+- [`CDCTransport`](../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCTransport.swift) in the device subprocess owns Screen USB CDC I/O exclusively; this module holds only codecs and DTOs and never opens a serial port ([Hardware bridge](overview.md#hardware-bridge)).
+- Snapshot encoding lives here, while the in-flight snapshot, latest pending content, and confirmed baseline live in the host's [`DeviceRuntimeIPCProjectionPublisher`](../../../Sources/SlashVibeDeviceClient/Display/DeviceRuntimeIPCProjectionPublisher.swift); the subprocess only writes fragments and forwards device results.
+- Cross-target types are `public`, and internal helpers default to `internal`; reusable byte checksums (such as CRC) may be public with scope limited to checksum computation.
+- Fields that may contain local paths, command lines, or credentials never enter regular Screen payloads.
 
-- The Screen USB CDC is sent and received by [`CDCTransport`](../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCTransport.swift) in the device subprocess; this target holds only codecs and DTOs and never opens a serial port. [Hardware bridge](overview.md#hardware-bridge)
-- The snapshot transaction encoding lives here; the in-flight snapshot, the latest pending content, and the confirmed baseline are held by the host's [`DeviceRuntimeIPCProjectionPublisher`](../../../Sources/SlashVibeDeviceClient/Display/DeviceRuntimeIPCProjectionPublisher.swift), and the subprocess only writes fragments and forwards device results.
-- Types used across targets are `public`, and helper types inside the module default to `internal`. CRC functions reusable by external encoders may be public, with responsibility limited to byte checksums.
-- Any field that may contain local paths, command lines, or credentials must not enter the Screen's regular payload.
+## Wire format and shared test vectors
 
-## Core Contract
-
-### Wire format
-
-- Protocol: this module is the Mac-side implementation of `usb-pw-hdlc-v1`; the Screen side is in [SlashVibe_Screen](https://github.com/SlashVibeTeam/SlashVibe_Screen) (`components/sv_usb_hdlc/`, `components/sv_hostlink/`), and the shared test vectors in `Tests/Fixtures/DeviceProtocols/` check both sides.
-- Firmware implementation: [SlashVibeTeam/SlashVibe_Screen](https://github.com/SlashVibeTeam/SlashVibe_Screen), the public Screen V6 firmware repository; its source and docs are the reference for the address 2 method table and V6 interface behavior.
-
-Any change to the wire format lands on both sides together, with the shared test vectors updated in the same change. Mac-side rules that live on top of the wire (send timing, retries, deduplication, arbitration) are documented in the owning documents under [Device](overview.md), not here.
-
-### Shared test vectors
-
-The cross-end contract is pinned by the shared vectors in [Tests/Fixtures/DeviceProtocols](../../../Tests/Fixtures/DeviceProtocols/README.md): the upstream vector file decoded byte for byte by `USBHDLCFrameCodecTests`, per-business codec tests (`USBSnapshotCodecTests`, `USBInputCodecTests`, `USBUserActionCodecTests`, `USBOtherDictationCodecTests`, `USBSoundAssetTransactionTests`, `USBTXBatteryTests`, `USBDisplayModeControlTests`, `USBDisplayStreamFrameTests`, `USBRecordingStateCodecTests`, `USBScreenSettingsControlTests`, `USBMaintenanceFrameTests`), and transport-level behavior tests (`CDCTransportTests`, `CDCControlMessageClientTests`, `USBDeviceSessionTests`). The firmware side runs the same vectors from its own checkout (`tests/host.sh`).
+- **Protocol ownership.** This module implements `usb-pw-hdlc-v1` on Mac; the Screen side lives in [SlashVibe_Screen](https://github.com/SlashVibeTeam/SlashVibe_Screen) (`components/sv_usb_hdlc/`, `components/sv_hostlink/`), whose source and docs are the reference for the address-2 method table and V6 interface behavior.
+- **Lockstep changes.** Any wire format change lands on both ends together and updates the three shared vector files registered in [Tests/Fixtures/DeviceProtocols](../../../Tests/Fixtures/DeviceProtocols/README.md) (`usb-pw-hdlc-v1-vectors.json`, `usb-pw-hdlc-v1-screen-v6-vectors.json`, `host-display-state-v1-vectors.json`). Both the Mac Swift contract tests and the firmware `tests/host.sh` suite pass before merge. Host policies above the wire (send timing, retries, deduplication, arbitration) live in the owning documents under `docs/modules/Device/`.
 
 ## Local screen debugging
 
-`slashvibe-device-bridge` injects input or reads diagnostics through the device subprocess's `screen-debug.sock`, reusing the screen's CDC connection:
+`slashvibe-device-bridge` injects input or reads diagnostics through the device subprocess's `screen-debug.sock`, reusing the app-owned CDC connection (for version, health, and shipping commands, see [Device firmware update](device-firmware-update.md#shipping-mode-and-device-inspection)):
 
 ```sh
 slashvibe-device-bridge debug screen input switchBoardNext
 slashvibe-device-bridge debug screen inspect
 ```
 
-While an OTA maintenance session holds CDC, the runtime rejects debug input. The debug socket checks the caller's UID, the parent directory permission is `0700`, the socket and lock file permission is `0600`, and requests are bounded by a size limit and an absolute timeout.
+While an OTA maintenance session holds CDC, the runtime rejects debug input. `screen-debug.sock` checks caller UID, enforces `0700` directory mode and `0600` socket/lock permissions, and caps requests at 4 KiB with bounded read and write timeouts.
 
 ## Related
 

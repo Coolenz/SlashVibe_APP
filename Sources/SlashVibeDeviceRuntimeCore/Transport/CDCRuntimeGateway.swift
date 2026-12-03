@@ -98,7 +98,8 @@ final class CDCRuntimeGateway: @unchecked Sendable {
         )
     }
 
-    /// Hand multiple frames to the serial writer as one batch; no other writes are interleaved between frames of the same batch.
+    /// Hand multiple frames to the serial writer as one `.snapshot` batch. Frames stay ordered within the batch,
+    /// while `.control` priority writes may interleave between frames during inter-frame delays.
     func writeDeviceBusinessBatch(
         _ type: USBDeviceBusinessType,
         payloads: [Data],

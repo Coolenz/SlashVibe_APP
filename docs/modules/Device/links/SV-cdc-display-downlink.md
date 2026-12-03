@@ -1,148 +1,141 @@
 # CDC Display Downlink
 
-The Mac talks to the ESP32-P4 Screen over a single USB CDC link: display snapshots go downlink, and input, acknowledgements, and debug text go uplink. The host assembles the projection, and `CDCTransport` in the device subprocess `slashvibe-device-runtime` owns the Screen serial port, the read loop, and the serial writer. [Hardware bridge](../overview.md#hardware-bridge)
+Mac communicates with the ESP32-P4 Screen over a single USB CDC link: display snapshots travel downlink, while input, acknowledgements, and debug text travel uplink. The host builds the projection snapshot, and `CDCTransport` inside the device subprocess `slashvibe-device-runtime` owns the Screen serial port, read loop, and serialized writer ([Hardware bridge](../overview.md#hardware-bridge)).
 
-The wire format is `usb-pw-hdlc-v1`, implemented in `Sources/SlashVibeDeviceProtocols/USBHDLC/`; this page covers the Mac-side implementation choices.
+The wire format is `usb-pw-hdlc-v1`, implemented in `Sources/SlashVibeDeviceProtocols/USBHDLC/`; this page documents Mac-side link behavior and constraints.
 
 ## Carrier
 
-- **Dispatch by address.** The read loop hands received bytes to `USBHDLCFrameDecoder` to assemble frames, then passes each frame to its handler by frame address.
-- **The serial layer only sends and receives bytes.** `CDCConnection` handles open, read/write, and close; frame assembly and validation are all done in the `CDCTransport` read loop.
-- **Bad frames are dropped.** Frames with a failed FCS check, a body over the limit, or an invalid address are dropped directly, continuing from the next frame boundary, with one log entry per drop. Bad frames do not trigger reconnection.
-- **No keep-alive.** When idle, both directions are silent. Link failures surface through serial end, device removal, terminal I/O errors, and actual operation failures.
+- **Dispatch by address.** The read loop feeds incoming bytes to `USBHDLCFrameDecoder` and dispatches each decoded frame by its address.
+- **Serial layer handles raw bytes only.** `POSIXCDCConnection` owns opening, reading, writing, and closing on dedicated serial read and write queues (closing the link if its 256-chunk receive buffer overflows); framing and validation happen exclusively in `CDCTransport`.
+- **Bad frames are dropped.** Frames with a control byte other than `0x03`, invalid escapes, bodies over 2304 bytes, invalid addresses, or failed CRC32 FCS checks are dropped and resynchronized at the next flag byte; each read chunk with dropped frames logs one notice without triggering reconnection.
+- **No keep-alive.** Both directions stay silent when idle. Link failures surface only through serial EOF, device removal, terminal I/O errors, or operation failures.
 
-| Address | Content | Mac-side handling |
+| Address | Contents | Mac-side handling |
 | --- | --- | --- |
-| 1 Device business | Session identity, snapshot fragments and results, input state and navigation changes, user actions and results, host screen state, sound asset transactions | `0x02` completes session binding; `0x7e/0x7f` are decoded and sent to `snapshotResults` with the current generation; `0x19` and `0x1a` are sent to `inboundEvents` with the current generation, and `0x1d` is sent likewise after deduplication; `0x38` completes sound asset transactions by slot and request ID. `0x01`, `0x18`, `0x28`, `0x29`, `0x2a`, `0x33`, and `0x34`–`0x37` are write directions |
-| 2 Control messages | One JSON object per frame | `CDCControlMessageClient` matches replies and dispatches events; Screen settings, firmware identity, device inspection, and display mode all go through here |
-| 3 Audio | Original-design real-time audio | Frames are accepted but not processed; recording and playback on Screen V6 go over UAC2 |
-| 4 Debug | One `SVDBG:` command or reply per frame | LED control, device inspection, input diagnostics |
-| 5 Maintenance | Requests and replies for maintenance transactions such as OTA | `handleMaintenanceFrame` decodes and forwards to the current maintenance session; with no maintenance session or a non-conforming reply, only a log is written |
+| 1 Device business | Session binding, snapshot fragments and results, input state and navigation changes, user actions and results, Other dictation results, recording state cues, host display state, sound asset transactions | `0x02` completes session binding; `0x7e`/`0x7f` route to `snapshotResults` with the active generation; `0x19`/`0x1a` and deduplicated `0x1d` route to `inboundEvents` (or `pluginInputEvents` for streaming input); `0x38` settles sound asset transactions by slot and request ID. `0x01`, `0x18`, `0x28`, `0x29`, `0x2a`, `0x33`, and `0x34`–`0x37` are downlink writes |
+| 2 Control messages | One JSON object per frame (1024-byte cap) | `CDCControlMessageClient` serializes requests, matches replies by request ID, and dispatches device events synchronously; carries protocol handshake and method listing, Screen settings, firmware identity and OTA inspection, TX battery, and display mode |
+| 3 Audio | Reserved real-time audio address | Accepted by the frame decoder and ignored; Screen V6 capture and playback use UAC2 |
+| 4 Debug | One newline-free UTF-8 `SVDBG:` command or reply per frame | Simulated keys, input diagnostics, board LED, TXUSB presence check, device inspection, and restart; all lines forward to the maintenance session while maintenance is active |
+| 5 Maintenance | Maintenance requests and replies | Forwarded to the active maintenance reservation while held; outside maintenance, matched against lightweight TX (`0x24`) / RX (`0x54`) status queries; unmatched or malformed replies are logged only |
 
-## Handshake
+## Discovery, handshake, and reconnection
 
-When choosing a port, an explicitly configured serial port or a still-existing verified path takes priority, and the remaining candidates are tried one by one. Before opening, a cross-process lock is taken on the normalized path; after opening, `TIOCEXCL` is set and raw mode and DTR/RTS are configured; on configuration failure the file descriptor is closed and the lock is released. DTR is held high, and neither the maintenance handoff nor rebinding the device business session pulls it low.
+### Port discovery and opening
 
-Every serial connection establishment allocates a new generation and a random nonzero session ID, then a three-step handshake follows. [Mac handshake implementation](../../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCTransport.swift)
+IOKit enumerates `IOSerialBSDClient` `/dev/cu.*` paths and walks each node's parent chain to `IOUSBHostDevice`, matching VID/PID `303A:40A2` and prioritizing the normal app (`SlashVibe V1`) ahead of standalone Recovery (`SlashVibe-Recovery`, lexicographically by path within each group). Legacy firmware whose serial filename contains `slashvibe` (case-insensitive) appends as a fallback ([port discovery and connection](../../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCConnection.swift)).
 
-1. **`sys.protocol.hello`.** The request number is fixed at 1. CDC enumeration happens before the Screen's control messages are ready, so on the same connection it is resent every 500 ms, up to 10 times, reusing the same request bytes. The reply gives `mode`, `board`, and `fw`.
-2. **`sys.protocol.list`.** Pages through the methods registered by the device and records them in the device info's `controlMethods`.
-3. **Bind the device business session.** Send `0x01` to bind on address 1; after receiving a `0x02` identity echoing this session ID, record the task capacity and verified path, then publish `ready` and `helloAck`. An identity echoing another session ID comes from an earlier binding and does not complete the handshake; a task capacity of 0 is treated as a handshake failure.
+Port selection prefers an explicitly configured path or a still-present verified path, then rotates across remaining candidates. Opening acquires an advisory cross-process file lock (`fcntl` `F_SETLK` plus an in-process registry) on the canonical path, sets `TIOCEXCL`, configures 115200-baud raw mode, raises DTR and RTS, and flushes input; any failure closes the descriptor and releases the lock. DTR remains high across maintenance handoffs and session rebinding.
 
-When the reply's `mode` is `recovery`, the last two steps are skipped and the connection goes straight to `degraded`, where firmware can be installed.
+### Handshake and display-mode recovery
 
-**The control message session follows the serial connection.** The device only resets the control message session when DTR is pulled low or USB disconnects, so the request number only returns to zero when the serial connection changes. The maintenance handoff and rebinding the device business session both reuse the same connection and do not resend `hello`. [Control message client](../../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCControlMessageClient.swift)
+Each established serial connection allocates a new generation and a nonzero random `sessionID`, then runs a three-step handshake ([handshake implementation](../../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCTransport.swift)):
 
-**Handshake timeout.** Clear that candidate's verified mark, back off 250 ms, 500 ms, 1 s, 2 s, up to 5 s, then reselect the port, open, and handshake again.
+1. **`sys.protocol.hello`.** Uses fixed request ID `1`. Because USB CDC enumerates before Screen control handlers are ready, Mac resends identical bytes every 500 ms (up to 10 attempts) on the same connection. The reply provides `mode`, `board`, and `fw`. When `mode` is `recovery`, Mac skips steps 2 and 3 and publishes `degraded` for firmware installation.
+2. **`sys.protocol.list`.** Pages through registered control methods via `next_cursor` (up to 8 methods per page; cursors must strictly advance) and stores them in `ScreenDeviceInfo.controlMethods`.
+3. **Device business binding and display-mode recovery.** Sends `0x01` on address 1 (retrying up to 10 times at 500 ms intervals) until `0x02` echoes the same `sessionID` with Screen role `1`; mismatches are ignored and zero task capacity fails the handshake. Before publishing `ready`, Mac runs display-mode recovery: closing CDC does not leave plugin `streaming` mode (only a USB bus reset does), so if `display.mode.read` is advertised, Mac reads the mode and settles it back to `agent_monitor` when stuck in `streaming` (read or switch errors log without blocking the session), then emits `DisplayChannel` and publishes `ready`.
 
-## Discovery and reconnection
+**Control sessions follow the serial link.** Firmware resets its control message session only when DTR drops or USB disconnects, so maintenance handoffs and session rebinds reuse the same serial connection and cached `hello` reply while request IDs keep incrementing ([control message client](../../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCControlMessageClient.swift)).
 
-Candidate serial ports are traced from the serial node to the USB device they belong to: they are collected by VID/PID (`303A:40A2`), and the product string distinguishes the normal app (`SlashVibe V1`) from standalone Recovery (`SlashVibe-Recovery`), with the normal app first. Legacy firmware whose serial path name contains `SLASHVIBE` uses name matching as a fallback, appended after the traced results. [Discovery implementation](../../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCConnection.swift)
+**Handshake backoff.** On failure, Mac clears the path's verified mark and backs off by 250 ms, 500 ms, 1 s, 2 s, capped at 5 s before reselecting and reopening.
 
-The device subprocess checks the connection once per second: with no connection it rediscovers devices, and with an existing connection it does no probing. Serial end, terminal I/O errors, write failures, and handshake timeouts all trigger reconnection.
+### Reconnection and session reset
 
-On reconnection, the old write permit is revoked first, the generation is advanced, and the session is cleared; then each handler ends its pending commands and waiters; in-flight control message requests end with a disconnect and the request number returns to zero. After reopening, the handshake restarts from `sys.protocol.hello`. The old connection's ACKs, retries, and write permits cannot complete transactions of the new session. [CDC runtime state ownership](../overview.md#cdc-runtime-state-ownership)
+When disconnected outside maintenance, a 1-second discovery loop re-scans ports; while connected, Mac performs no polling. Serial EOF, receive buffer overflow, terminal I/O errors, non-fenced write failures, and handshake timeouts trigger reconnection. While a maintenance reservation is active, disconnect or open failures retry the reserved path every 250 ms.
 
-## Device info
+Teardown clears the active session and fails pending waiters (bind, sound assets, board LED, inspection/restart, TXUSB, and lightweight status), resets the inbound channel, revokes the write permit, resets `USBHDLCFrameDecoder`, and closes the serial port. Once a new serial connection opens, Mac increments `connectionGeneration`, resets `CDCControlMessageClient` (failing any remaining in-flight control requests as disconnected and resetting request IDs to `hello`), and starts a fresh handshake. Old ACKs, retries, and write permits cannot affect the new session ([CDC runtime state ownership](../overview.md#cdc-runtime-state-ownership)).
 
-The handshake replies directly form `ScreenDeviceInfo`: `firmwareVersion` comes from `fw`, `board` and `mode` from `hello`, `taskCapacity` from the session identity, and `controlMethods` from `list`. Task capacity limits how many tasks a single downlinked dashboard can hold.
+### Device info
 
-There is no capability-bit negotiation: to tell whether the device supports a method, check `controlMethods`. On the normal app, Screen projection, Token metrics, and input return are always available and do not differ by device; Recovery is only for installing firmware and cannot project. The host does not maintain a product-level capability-bit model; behavioral differences are decided only by `mode` and `controlMethods`.
+Handshake replies directly populate `ScreenDeviceInfo`: `firmwareVersion`, `board`, and `mode` from `hello`; `taskCapacity` from `0x02`; and `controlMethods` from `list`. Mac keeps no product-level capability-bit model: normal application mode always enables input return, semantic interactions, and sound assets, while settings sync (`supportsConfigSyncV2`) requires both `settings.screen.read` and `settings.screen.apply` in `controlMethods`. Standalone Recovery reports `taskCapacity = 0` and no control method list.
 
-## Settings sync
+## Control, debug, and maintenance channels
 
-Settings treat the device as the sole source of truth, and both reads and writes use control messages on address 2:
+### Settings sync (address 2)
 
-- **Read.** `settings.screen.read`, `args={}`. The reply's `ok` carries `revision`, `values`, and `persistence`; `values` contains `brightness_percent`, `joystick_transform`, `sound_effects`, `startup_sound_enabled`, `startup_preset`.
-- **Write.** `settings.screen.apply`, with `args` being `expected_revision` plus `changes` containing only changed items. A successful reply is the full updated snapshot; the device's action deadline is 3000 ms, and the subprocess waits 4 s.
-- **Conflict and failure.** `conflict` carries only the current `revision`. The subprocess issues another read to get the full snapshot and hands it to the coordinator as `revisionConflict`; `busy`, `io_error`, `outcome_unknown`, and `unavailable` are also read back first, with the first three entering the unknown-outcome merge path, and automatic replay of the write is forbidden.
-- **Capability.** When `sys.protocol.list` announces both methods, the device info's `supportsConfigSyncV2` is true; the settings coordinator starts based on this, otherwise it reports `unsupported`.
+Screen settings treat the device as the sole source of truth over address 2 via `CDCControlMessageClient` (1.5-second read timeout, 4-second apply timeout; codec in [`USBScreenSettingsControl`](../../../../Sources/SlashVibeDeviceProtocols/USBHDLC/USBScreenSettingsControl.swift), handler in [`CDCSettingsHandler`](../../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCSettingsHandler.swift)):
 
-The read/write mapping is in [`USBScreenSettingsControl`](../../../../Sources/SlashVibeDeviceProtocols/USBHDLC/USBScreenSettingsControl.swift), and request/reply pairing reuses `CDCControlMessageClient`.
+- **Read and write.** `settings.screen.read` takes `{}` and returns `revision` plus `values` (`brightness_percent`, `joystick_transform`, `sound_effects`, `startup_sound_enabled`, `startup_preset`). `settings.screen.apply` sends `expected_revision` and changed keys under `changes` (3-second device action deadline) and returns the full updated snapshot on success.
+- **Reconciliation on conflict or failure.** On any device rejection (`conflict` carries only `revision`, plus `busy`, `io_error`, `outcome_unknown`, `unavailable`, and others) or write timeout, `CDCSettingsHandler` issues a follow-up read (falling back to its last successful snapshot if that read fails) before publishing to the coordinator. The coordinator routes `busy`, `applyFailed` (`io_error`, `outcome_unknown`, write timeout), and `persistFailed` (`unavailable`) into `outcomeUnknown` reconciliation without replaying the write ([Device settings](../device-settings.md#screen-configuration-sync-and-board-led)).
 
-## Sound assets
+### Debug commands and inspection (address 4)
 
-Upload and clear go through `0x34`–`0x37` on address 1, and the device replies with the terminal state using `0x38`:
+Each address-4 frame carries one newline-free UTF-8 command or reply, dispatched by prefix in `CDCTransport` (simulated keys, input diagnostics, board LED, `SVDBG:TXUSB STATUS`, device inspection, and restart; during maintenance, all address-4 lines forward as `.line` events).
 
-- **Transaction.** All frames of one transaction share the slot and request ID. BEGIN carries the file byte count and SHA-256, DATA carries a start offset and 1–512 bytes, and END has the device verify length and digest before switching; CLEAR empties a single slot.
-- **Result.** On BEGIN/DATA success the device stays silent. On END/CLEAR or failure the device replies `0x38` (slot, request ID, i32 error code); the subprocess matches by slot and request ID, stops writing the remaining fragments if it sees a failure before END, and ends the wait with `notConnected` on disconnect.
-- **Capability.** Address 1 on Screen V6 always carries sound asset transactions; the normal app's device info announces `soundAssetsSupported` accordingly, and the settings page shows the upload entry.
+In normal application mode, device inspection sends an address-4 batch (`SVDBG:STATUS OTA` and `SVDBG:ID` for firmware inspection, adding `SVDBG:STATUS`, `SVDBG:UI INPUT`, `SVDBG:UI DEBUG`, `SVDBG:UI STATUS`, and `SVDBG:HOSTLINK STATUS` before `SVDBG:ID` for debug inspection), waits for `SVDBG:ID` to close the text batch, and queries address-2 `maint.ota.inspect` and `diag.firmware.read` for application name, version, partitions, health, and ELF digest. Standalone Recovery skips address-4 text and queries only those two address-2 methods.
 
-The mapping is in [`USBSoundAssetTransaction`](../../../../Sources/SlashVibeDeviceProtocols/USBHDLC/USBSoundAssetTransaction.swift), and the wait slot is in `CDCTransport`.
+### Maintenance sessions and lightweight status (address 5)
 
-## Address 4 debug commands
+Firmware update and initialization coordinators call `acquireFirmwareUpdateSession()` to borrow the link exclusively: it reuses the open serial port, read loop, and writer, voids all runtime write permits, advances `connectionGeneration`, detaches the POSIX port ownership lease to survive reboots on the reserved path, and publishes `degraded`.
 
-One frame carries one UTF-8 command, with no newline inside the frame. Simulated key presses, input diagnostics, LED control, device inspection, and restart all go through this address. The device's replies and the diagnostic lines it emits on its own are likewise one line per frame, dispatched by prefix in `CDCTransport`; during a maintenance session, all lines on address 4 are forwarded to the upgrade coordinator as maintenance events.
-
-Device inspection first sends a batch of text commands on address 4 (`SVDBG:STATUS OTA`, diagnostic commands, `SVDBG:ID`), each in its own frame; `SVDBG:ID` is last, and its reply closes out this batch of text queries. App name, version, partitions, and health are not taken from the text: the inspection then requests `maint.ota.inspect` and `diag.firmware.read` on address 2, with replies matched by request number.
-
-## Maintenance session
-
-The upgrade coordinator obtains an exclusive maintenance session through `acquireFirmwareUpdateSession()`: it reuses the same serial connection, the same read loop, and the same serial writer, all runtime write permits are voided, and the generation is incremented. The session has two kinds of writes.
-
-- **Maintenance requests go over address 5.** One transaction per frame: operation, nonzero sequence number, parameters, and up to 512 bytes of data. The device's reply echoes the request it belongs to by "type, original operation, original sequence number"; the subprocess decodes it and forwards it to the upgrade coordinator as a `.result` event; only the maintenance session of this connection and this generation receives it, and structurally non-conforming replies are only logged.
-- **Debug commands go over address 4.** One per frame, with no newline in the frame. Commands containing CR, LF, or NUL are rejected before writing, because the device would drop such frames. During maintenance, all lines on address 4 are forwarded to the upgrade coordinator as `.line` events.
-
-The maintenance handoff does not touch the control message session; the request number keeps incrementing. For request and reply bytes see `Sources/SlashVibeDeviceProtocols/USBHDLC/`; for the upgrade flow see [Firmware install and recovery](../device-firmware-update.md).
+- **Address-5 maintenance frames.** Each request carries an operation code, nonzero sequence, 32-bit argument, and up to 512 bytes of payload; replies echo operation and sequence and deliver as `.result` events while maintenance holds the link. Releasing the session advances generation again, restores the lease, and re-handshakes on the open connection (or reconnects if disconnected) without resetting control message request IDs.
+- **Lightweight status outside maintenance.** When no maintenance session is active, update checks may issue single TX (`0x24`) or RX (`0x54`) status queries under the regular runtime write permit without opening a maintenance reservation or disrupting address 1; mutually exclusive with maintenance sessions.
+- **Maintenance address-4 commands.** Commands containing CR, LF, or NUL are rejected before sending because firmware drops such frames; used for `SVDBG:TXUSB ...` and `SVDBG:HALL ...` workflows ([Device firmware update](../device-firmware-update.md), [Online device initialization](../device-initialization.md)).
 
 ## Snapshot downlink and acknowledgement
 
-A snapshot is one transaction on address 1: a 22-byte header (version, full or incremental, snapshot number, start version, target version, result digest), several operations of "type u8, length u32, body", and an overall CRC32 at the end. There are seven operations: add task, modify task, delete task, reorder, select, Token metrics, dashboard metadata. For bytes see `Sources/SlashVibeDeviceProtocols/USBHDLC/`.
+A snapshot is one address-1 transaction: a 22-byte header (version `6`, full or delta mode, snapshot number, base version, target version, result digest), a list of `(op u8, length u32, body)` operations (add/update/remove task, order, selection, Token metrics, board metadata), and a trailing CRC32.
 
-1. **Encoding.** The host's `DeviceRuntimeIPCProjectionPublisher` generates the transaction. With no confirmed baseline it sends a full snapshot; afterwards it uses the device's last confirmed state as the baseline and writes only changed fields as an increment. A full and an incremental snapshot reaching the same state have the same result digest. Text is truncated at encoding time to the device's receive limit, landing on a complete UTF-8 character: title 64 bytes, progress 128, hint 160, reply 4096. [Transaction encoding](../../../../Sources/SlashVibeDeviceProtocols/USBHDLC/USBSnapshotTransaction.swift)
-2. **Fragmentation.** Each fragment is `0x18` plus a 16-byte fragment header (snapshot number, fragment index, fragment count, total length). Every non-final fragment is exactly 256 bytes, and a whole transaction is at most 256 KiB.
-3. **Sending.** The publisher hands the fragments of a transaction to the subprocess. The subprocess requests the currently bound write permit for each fragment and writes a batch in order, with no other writes interleaved between fragments, yielding 1 ms every 4 fragments. It returns once written, without waiting for the device result.
-4. **In flight and resend.** Only one transaction is in flight at a time, with no confirmation timer. New content during that time keeps only the latest one. When new content needs sending while the previous transaction is still unconfirmed, it is resent once as-is with the original snapshot number and original fragments; if it has already been resent, only the pending content is updated. A missing confirmation alone does not trigger a query, a full snapshot, or reconnection.
-5. **Confirmation.** The device replies `0x7e` (snapshot number, committed version, result digest, duplicate flag). The subprocess decodes it and sends it to `snapshotResults` with the current generation, and the host matches the in-flight transaction by generation, snapshot number, target version, and digest. After a match it advances the baseline and notifies the app layer that this snapshot is committed; if there is pending content, it generates the next increment directly from the just-confirmed version. A late confirmation advances as usual.
-6. **Rejection.** The device replies `0x7f` (snapshot number, reason) and keeps the last committed state.
-   - Reason 1, baseline mismatch: clear the baseline and send the latest content as a full snapshot.
-   - Reason 2, invalid data: start a separate transaction for the latest content and retry once; if rejected again, only report.
-   - Reason 3 insufficient capacity, reason 4 digest mismatch: only report.
+1. **Encoding.** The host's `DeviceRuntimeIPCProjectionPublisher` encodes a full snapshot when no baseline is confirmed, and deltas against the last confirmed state thereafter. Deltas exceeding 64 combined task mutations (adds, updates, and removes) fall back to a full snapshot so firmware does not reject with capacity exceeded. Full and delta transactions reaching the same state yield the same digest. Text strips NUL bytes and truncates on UTF-8 character boundaries to device limits (e.g., title 64 B, progress 128 B, prompt 160 B, reply 4096 B; [`USBSnapshotTransaction`](../../../../Sources/SlashVibeDeviceProtocols/USBHDLC/USBSnapshotTransaction.swift)).
+2. **Fragmentation.** Each `0x18` frame prepends a 16-byte fragment header (snapshot number, fragment index, fragment count, total byte length). Non-final fragments carry 256 payload bytes, and a whole transaction is capped at 256 KiB.
+3. **Sending.** `CDCProjectionHandler` validates the active binding and writes fragments in order on `CDCWriter`'s `.snapshot` queue, yielding 1 ms after every 4 fragments so higher-priority `.control` traffic (address 2/4, sound assets, action results, host display state) can interleave on the same serial writer. Writing returns immediately without waiting for a device reply; at most one snapshot is in flight, so snapshots never interleave with one another.
+4. **In-flight and resend.** Only one transaction stays in flight with no ACK timer; newer snapshots overwrite only the single pending slot. When new content arrives while an earlier transaction remains unconfirmed, Mac resends the exact original fragments and snapshot number once; further arrivals only replace pending content. Missing confirmations alone never trigger queries, full resends, or reconnects.
+5. **Confirmation.** Firmware replies `0x7e` (snapshot number, committed version, digest, duplicate flag). The host matches generation, snapshot number, target version, and digest (logging a fault and keeping the transaction in flight on version/digest mismatch), advances the baseline, notifies Application, and immediately sends any pending content as the next delta. Because no timer clears in-flight state, late valid confirmations advance normally.
+6. **Rejection.** Firmware replies `0x7f` (snapshot number, reason) while preserving its last committed state:
+   - Reason `1` (baseline mismatch): clear the baseline and resend the latest content as a full snapshot.
+   - Reason `2` (invalid payload; also returned on internal device lock timeout): start one new transaction with the latest content; a second rejection reports and gives up on that content.
+   - Reason `3` (capacity exceeded), reason `4` (digest mismatch), and other codes: report and give up on that content.
 
-   An internal device lock timeout also replies with reason 2, so it gets one retry. Giving up applies only to the rejected content: it is not sent again until it changes, and the retry allowance is restored with the content; content behind it that has not been sent yet is sent as usual.
+   Giving up applies only to the rejected content (compared with sequence, timestamps, and waveform samples stripped): identical content is skipped until it changes, which restores the reason-2 retry allowance, while newer pending content proceeds normally.
 
 [Publisher](../../../../Sources/SlashVibeDeviceClient/Display/DeviceRuntimeIPCProjectionPublisher.swift) · [Fragment writing](../../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCProjectionHandler.swift)
 
-The app layer treats only committed content as displayed on the device: it uses this to update the send-deduplication baseline and to register the interactions the device can act on.
+Application treats only committed snapshots as displayed on the Screen, updating its deduplication baseline and active interaction bindings from commit notifications.
 
 ## Input and navigation
 
-The device's keys, joystick, and page changes are two kinds of uplink messages on address 1, with no ACK and no keep-alive. For bytes see `Sources/SlashVibeDeviceProtocols/USBHDLC/`.
+Keys, joystick state, and page navigation travel uplink on address 1 with no ACK and no keep-alive.
 
-- **`0x19` input state.** A report is the full state of four keys and a five-state joystick. The subprocess keeps the previous state per session, compares it with the new one to derive the facts to send, and sends them to `inboundEvents` with the current generation: key edges (pressed then released within the same report), joystick direction, and host scroll requests (direction and target). KEY4 is the host's display source switch key: pressing it emits `.sourceSwitchRequested` onto `inboundEvents` in both dashboard and streaming modes, and it is never forwarded to plugins. While the device displays a plugin screen (display mode `streaming`), key edges and joystick direction are instead sent to the holder of the plugin display session (`pluginInputEvents`) and do not enter `inboundEvents`; on each entry to or exit from streaming, `inboundEvents` receives one input-state invalidation.
-- **Baseline and source invalidation.** A baseline only registers the starting point and produces no events. Source invalidation ends held input: when there is a held key, a deflected direction, or a scroll in progress, one input-state invalidation is sent, which is not the user releasing. Device state is cleared accordingly, and later changes are compared against the zero state.
-- **`0x1a` navigation change.** Decoded into the current page, detail task, and seen snapshot number, and sent to `inboundEvents`. Focus on the list page is not included.
-- **Belongs only to the current session.** Both messages are only processed when the device business session binding is valid and held by the runtime, and are dropped during a maintenance session.
-- **Non-conforming reports.** Reports with a non-conforming length, reserved bits, or values are logged and dropped, and the session continues as usual.
+- **`0x19` input state.** Reports the full state of four keys and the five-state joystick; KEY1 presses may attach a task target and an `Other` dictation candidate. The subprocess diffs adjacent reports per session to emit key edges (presses before releases within one report), joystick direction changes, and host scroll directives tagged with generation. Before a baseline is established (for example after USB suspend recovery or a display-mode switch), only keys flagged in `pressed` emit key-down edges and no releases are synthesized.
+- **Display-mode routing and KEY4.** KEY4 always emits `.sourceSwitchRequested` to host `inboundEvents` and never reaches plugins. In `streaming` display mode, all other key edges and joystick changes route to `pluginInputEvents`. Entering or leaving `streaming` resets tracked input state and sends `.inputStateInvalidated` to `inboundEvents`; entering `streaming` also sends `.reset` (advancing `inputGeneration`) to `pluginInputEvents`, and any input invalidation during `streaming` likewise translates into a plugin `.reset`.
+- **Baseline and source invalidation.** `.baseline` adopts the reported keys and direction as the new starting point, while `.sourceLost` clears state to zero; both clear active host scroll and emit one `.inputStateInvalidated` (distinct from a user release) whenever a key was held, the joystick was deflected, or scrolling was active.
+- **`0x1a` navigation change.** Decodes current page, detail task ID, and viewed snapshot number onto `inboundEvents` (list focus is omitted).
+- **Session gating and malformed frames.** Processed only while a normal device business binding is active (dropped during maintenance); frames with invalid length, reserved bits, or mismatched optional sections are logged and dropped without closing the session.
 
 [Input state tracking](../../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCInboundChannel.swift) · [Host-side handling](controller-input-interface.md#input-and-navigation-via-p4)
 
 ## User actions and results
 
-Opening and returning to a host session are two kinds of exchanged messages on address 1, also with no ACK. For bytes see `Sources/SlashVibeDeviceProtocols/USBHDLC/`.
+Semantic decisions made on the Screen and host outcomes exchange over address 1 with no ACK.
 
-- **`0x1d` user action.** One frame carries the action, a nonzero operation number, the task, and the seen snapshot number; action 2 opens a session, action 3 returns to the list, action 1 submits an answer and action 4 goes back to the previous question. The subprocess decodes it and deduplicates by connection, action, and operation number, and sends it to `inboundEvents`; the host dispatches it and rejects actions that do not match the current business.
-- **`0x28` operation result.** The host returns to the device the original action, original operation number, task, and a result byte; operation results only go in the write direction. A successful takeover for open session replies 1 and a failure replies 0; the device hands the joystick to the host only after receiving 1. A submit whose referenced Other dictation round is no longer available replies 2, and the device stays on the question. Return needs no result.
-- **Belongs only to the current session.** As with input state, an operation is only processed when the device business session binding is valid and held by the runtime; the result is written by the connection generation that received the operation, and rejected after a generation change.
+- **`0x1d` user action.** Carries action kind (`1` submit answer, `2` open host session, `3` return to list, `4` previous question), nonzero operation number, task ID, viewed snapshot number, and action-specific question/choice/dictation-round fields. The subprocess deduplicates by `(kind, operationNumber, taskID)` per connection generation (retaining the latest 32 actions FIFO) before forwarding to `inboundEvents`.
+- **`0x28` action result.** Downlink only; echoes action kind, operation number, task ID, and a result byte: `openHostSession` replies `1` on takeover or `0` on failure (firmware hands the joystick to the host only on `1`), failed or rejected question submissions and previous-question actions reply `0`, and submissions referencing an expired `Other` dictation round reply `2` (keeping the question on screen). `returnHostSession` and successful question actions send no `0x28`.
+- **Session gating.** Uplink actions require an active normal binding; downlink results are fenced to the connection generation that received the action.
 
 [User action codec](../../../../Sources/SlashVibeDeviceProtocols/USBHDLC/USBUserAction.swift) · [Result codec](../../../../Sources/SlashVibeDeviceProtocols/USBHDLC/USBUserActionResult.swift) · [Host-side handling](controller-input-interface.md#p4-semantic-action-reporting-interface)
 
-## Host display state
+## Sound assets and host display state
 
-The Mac reports whether its own displays are asleep: with all displays asleep it sends asleep, otherwise awake. This is a fact about the Mac, not an instruction to sleep — the device records it and decides by its own display policy whether to turn its screen off. The message is `0x33` on address 1 plus a 4-byte payload (5-byte frame body, layout in `USBHostDisplayStatePayload`); it has no reply and no capability negotiation.
+### Sound assets (address 1)
 
-- **Source of state.** The Mac listens to `NSWorkspace`'s `screensDidSleep` / `screensDidWake`, reads the system state once at startup, and reads again after a display topology change (for example a display plugged or unplugged during sleep). With multiple displays, all must be asleep to count as asleep; with the screen locked but the displays still lit it is still awake.
-- **When to send.** The latest state is sent when the binding becomes ready and afterwards only on change. At startup, when a new session becomes ready, and when firmware maintenance ends and ready is restored, only the latest state is synchronized — changes made while offline are not replayed. Only one send is in flight at a time; changes during the in-flight period wait, and only the latest one is sent.
-- **Send failure.** Device business on address 1 has no generic ACK: a normal return from sending only means the frame has been handed to the serial writer. A temporarily-unable-to-write failure (device runtime connection interrupted, request timeout, writer queue full, device unconnected, runtime paused during firmware maintenance, invalid write permit) is resent after 250 ms, 500 ms, 1 s, 2 s, at most four times. When the window is exhausted, or the error is not retryable (for example the device runtime process cannot be reached), one error log is written and no further automatic send happens until the next ready (including ready recovered within the same binding generation) or the next state change. A state change, a binding generation change or stopping synchronization cancels a pending resend.
-- **No skipping on a stale confirmation.** At the start of each send the previous confirmation is invalidated: the result of a failed send is unknown and the device may already have applied the new state, so a reversed state is never skipped based on the earlier confirmation.
-- **USB suspend.** Suspend may precede delivery of this frame, so a send at screen-off is not guaranteed to arrive. The Mac synchronizes the latest state both when the screen lights up and when ready again.
+Upload and clear transactions use `0x34`–`0x37` on address 1 and finish with `0x38` (slot, request ID, `Int32` error code); slot limits and PCM formatting live in [Custom cue sounds](../device-settings.md#custom-cue-sounds).
 
-[State relay](../../../../Sources/SlashVibeDeviceClient/HostState/DeviceRuntimeIPCHostStateRelay.swift) · [System state reading](../../../../Sources/SlashVibeInfrastructure/HostEnvironment/HostDisplayPowerMonitor.swift)
+- All frames in one transaction share the slot and a nonzero request ID: `BEGIN` carries byte length and SHA-256, `DATA` carries offset and 1–512 bytes of PCM, `END` verifies and commits atomically on the device, and `CLEAR` empties one slot.
+- Firmware stays silent on successful `BEGIN`/`DATA`; if `0x38` arrives early with an error, the subprocess stops sending remaining fragments immediately. Terminal waits time out after 15 seconds and resolve with `notConnected` on disconnect. Normal Screen V6 application mode always reports `soundAssetsSupported = true` ([`USBSoundAssetTransaction`](../../../../Sources/SlashVibeDeviceProtocols/USBHDLC/USBSoundAssetTransaction.swift)).
+
+### Host display state (address 1)
+
+Mac reports whether all its displays are asleep via address-1 `0x33` plus a 4-byte payload (5-byte body in [`USBHostDisplayStatePayload`](../../../../Sources/SlashVibeDeviceProtocols/USBHDLC/USBHostDisplayStatePayload.swift)), with no reply and no capability negotiation; the device decides its own screen-off policy.
+
+- **Collection.** [`HostDisplayPowerMonitor`](../../../../Sources/SlashVibeInfrastructure/HostEnvironment/HostDisplayPowerMonitor.swift) observes `NSWorkspace.screensDidSleepNotification`, `screensDidWakeNotification`, and `NSApplication.didChangeScreenParametersNotification`, reading CoreGraphics online displays (`CGDisplayIsAsleep`) at startup and reconciling topology changes over 12 stable 250 ms samples so transient enumeration never overrides a power event. Multiple displays report asleep only when every display is asleep; a locked screen with lit displays stays awake.
+- **Delivery and retries.** [`DeviceRuntimeIPCHostStateRelay`](../../../../Sources/SlashVibeDeviceClient/HostState/DeviceRuntimeIPCHostStateRelay.swift) sends the latest state when a binding becomes ready and on state changes thereafter, keeping one send in flight without replaying offline transitions. Starting a send clears the prior confirmation so a failed send never causes a later reversal to be skipped. Temporarily unwriteable errors (closed IPC connection, timeout, writer queue full, disconnected device, maintenance pause, stale write permit) retry at 250 ms, 500 ms, 1 s, and 2 s (up to 4 retries); exhausting retries or hitting a non-retryable error (such as an unreachable runtime process) logs the failure and pauses retries until the next ready event (including recovery within the same generation) or state change. Because USB suspend may precede frame delivery on sleep, Mac re-syncs both on wake and on next ready.
 
 ## Related
 
 - Related: [[modules/Device/overview#Hardware bridge]]
 - Related: [[modules/Device/overview#CDC runtime state ownership]]
+- Related: [[modules/Device/device-settings]]
+- Related: [[modules/Device/device-firmware-update]]
 - Related: [[modules/Device/links/controller-input-interface#Audio]]
 - Implemented by: `Sources/SlashVibeDeviceProtocols/USBHDLC/`
 - Implemented by: `Sources/SlashVibeDeviceRuntimeCore/Transport/`

@@ -1,169 +1,173 @@
+---
+kind: reference
+---
+
 # Device Runtime IPC v1
 
-Local IPC contract between the host app (client) and the device runtime subprocess `slashvibe-device-runtime` (server). For the hosting model and motivation see [ADR 0009](../../../adr/0009-device-runtime-process-isolation.md); for the process isolation and module layout see the [isolation plan](device-runtime-isolation-plan.md). The implementation is in `Sources/SlashVibeDeviceProtocols/DeviceRuntimeIPC/`.
+Local IPC contract between the host app (client) and the device runtime subprocess `slashvibe-device-runtime` (server). For the hosting model and motivation see [ADR 0009](../../../adr/0009-device-runtime-process-isolation.md); for the latency and recovery targets the subprocess must hold see [Device runtime performance](device-runtime-performance.md). Codecs live in `Sources/SlashVibeDeviceProtocols/DeviceRuntimeIPC/`.
 
-This is a host-internal contract, and this repo (this file) is the authority; the cross-device wire it transports is `usb-pw-hdlc-v1`, implemented in `Sources/SlashVibeDeviceProtocols/USBHDLC/`. Change discipline follows the Protocols process: update this spec and the version record first, then the Swift implementation, and keep the test vectors in sync.
+This is a host-internal contract, and this document is the authority; the cross-device wire protocol it carries is `usb-pw-hdlc-v1` (`Sources/SlashVibeDeviceProtocols/USBHDLC/`). Update this specification and version policy first, then sync the client, server, and contract tests (`DeviceRuntimeIPCCodecTests`, `DeviceRuntimeIPCContractTests`).
 
 ## Connection and Handshake
 
-- Transport: Unix domain socket. When the host starts the subprocess, it injects this run's socket path as a launch argument; the path is random, and the directory and socket permissions are 0600.
-- After connecting, the host sends `hello` first; the subprocess replies `helloAck` (carrying a capability snapshot), or replies with an `unsupportedVersion` error and closes the connection. No other message is accepted before the handshake completes.
-- If either side's process exits: the socket closes, in-flight requests fail with `connClosed`, and the `connectionStates` stream additionally emits `disconnected`. The host supervisor restarts the subprocess with backoff and reconnects with a new socket path (`hello` re-handshake, `runtime.start` replayed from the host-side record); streams exposed by the client survive helper restarts and end only on an explicit shutdown. A helper crash is equivalent to a device disconnect, and consumers take the existing disconnect/reconnect path (ADR 0009, "lifecycle bound to the host, no resident service"). On an explicit host shutdown, sessions are closed first and then the process is terminated; the helper exits on its own via the normal path.
+- **Transport and permissions.** Uses a Unix domain socket. On each helper launch, the host creates a random directory (`$TMPDIR/sv-drtr-<12 hex>`, mode `0700`, staying within the 104-byte `sun_path` limit) and passes `--socket-path <dir>/runtime.sock`; the helper binds and sets the socket file mode to `0600`. Both endpoints set `SO_NOSIGPIPE` and a 10-second `SO_SNDTIMEO` on the connected socket.
+- **Handshake.** After connecting, the host sends `op: "hello"` carrying `DeviceRuntimeIPCHello`. On validation, the server returns `DeviceRuntimeIPCHelloAck` (with a capability snapshot) and starts stream pumps. A non-`hello` first message receives `notReady` (`detail: "hello required"`) and disconnects; a version mismatch or invalid `hello` payload receives `unsupportedVersion` and disconnects. No other message is accepted before handshake completion.
+- **Single-session lifecycle and reconnect.** The helper serves one connection; when either side disconnects or exits, the session ends and the helper exits. On the host, in-flight requests fail with `connClosed`, the capability cache clears, `connectionStates` emits `disconnected`, and exposed client streams stay open (closing only on explicit `shutdown()`). `DeviceRuntimeHelperSupervisor` restarts the helper with `0.5 / 1 / 2 / 4 / 8 / 10 s` backoff (5-second attach timeout polled every 50 ms; 3 consecutive launch failures invoke the unhealthy callback), re-handshakes on a new socket path, and replays memoized `runtime.start`. A helper crash is equivalent to a device disconnect ([ADR 0009](../../../adr/0009-device-runtime-process-isolation.md)). On explicit host shutdown, the host closes the session before terminating the helper.
 
 ## Frame Format
 
-Binary outer frame, little-endian, 8-byte header:
+Little-endian binary outer frame with a fixed 8-byte header:
 
 ```text
 offset  size  field
-0       4     payloadLength (excludes the header; limit 1 MiB; exceeding it is a protocol error and the connection is dropped)
-4       1     channel
-5       1     kind
+0       4     payloadLength (excludes header; 1 MiB cap; exceeding drops the connection)
+4       1     channel (0 = control, 1 = events)
+5       1     kind (currently only 0 = message)
 6       2     reserved (must be 0)
-8       …     payload
+8       …     payload (UTF-8 JSON envelope)
 ```
 
-| channel | Purpose | Encoding |
-|---|---|---|
-| 0 control | Request / response (JSON envelope), bidirectional: host→subprocess is op calls, subprocess→host is `cli.*` reverse requests | JSON |
-| 1 events | Stream events from subprocess → host (JSON envelope) | JSON |
-
-Everything is JSON-encoded (binary payloads are already base64 strings at the Domain Codable layer); localhost bandwidth is not a concern, and the trade-off buys directly readable packet captures. The device's live recording and playback go over UAC2; audio does not pass through this IPC.
+Any header validation error (oversize payload, unknown `channel` or `kind`, nonzero `reserved`) is treated as stream misalignment and immediately closes the connection without recovery. All envelopes encode as JSON; inner `args`, `result`, and `payload` fields are Swift `Data?` holding Domain `Codable` JSON bytes, so they serialize on the wire as base64 strings (omitted when `nil`). Live microphone capture and speaker playback use UAC2 and do not cross this IPC.
 
 ## control Channel: Request / Response
 
 ```json
-{"id":"<uuid>","op":"runtime.start","args":{…}}          // host → subprocess
-{"id":"<uuid>","op":"cli.screenOta","args":{…}}          // subprocess → host (reverse request)
-{"id":"<uuid>","ok":true,"result":{…}}                    // response (back to the initiating side)
+{"id":"<uuid>","op":"runtime.start"}
+{"id":"<uuid>","op":"cli.screenOta","args":"<base64-encoded JSON>"}
+{"id":"<uuid>","ok":true,"result":"<base64-encoded JSON>"}
 {"id":"<uuid>","ok":false,"error":{"code":"timeout","domainTag":"…","detail":"…"}}
 ```
 
-The envelope structure is the same in both directions; the direction is distinguished by the sender/receiver side (a frame carrying `op` received on the control channel is a reverse request). Request ids are minted independently by each side (UUID) and do not collide. The reverse-request catalog has a single family:
+Both directions share the same envelope, distinguished by side and mutually exclusive fields (`op` on requests, `ok` on responses); each side generates independent UUIDs. The server defaults to 64 concurrent requests (`capacityExceeded` beyond that). Default client timeout budgets: `20 s` general, `60 s` for `acquireSession`, `otaSession.send*`, and `inspectScreenDebug`, `300 s` for `uploadSoundAsset`, `2 s` (`2.5 s` semaphore cap) for the synchronous `projection.currentProjectionContext` bridge, and `600 s` for reverse CLI forwarding.
 
-| op | Args / result (Domain type) | Purpose |
-|---|---|---|
-| `cli.screenOta` | `ScreenFirmwareUpdateControlRequest` → `ScreenFirmwareUpdateControlResponse` | Forwarding of the CLI OTA control plane (the helper serves the socket on a fixed path; the business handler is on the host App side) |
-| `cli.screenDebug` | `ScreenDebugControlRequest` → `ScreenDebugControlResponse` | Forwarding of the CLI debug control plane (same as above) |
+Reverse requests (subprocess → host; sending these host → subprocess returns `invalidPayload`):
 
-The field schema of `args` / `result` is authoritatively the Codable encoding of the Domain types; this spec only registers the op catalog and the referenced Domain types, and does not duplicate field tables.
+| op | Args → result (Domain type) | Purpose |
+| --- | --- | --- |
+| `cli.screenOta` | `ScreenFirmwareUpdateControlRequest` → `ScreenFirmwareUpdateControlResponse` | Forwards CLI OTA control requests from fixed-path `screen-ota.sock` to the host business handler |
+| `cli.screenDebug` | `ScreenDebugControlRequest` → `ScreenDebugControlResponse` | Forwards CLI debug control requests from fixed-path `screen-debug.sock` to the host business handler |
+
+Field schemas are authoritatively the `Codable` representations of the referenced Domain types; this specification registers the op catalog and type bindings only.
 
 ### op Catalog
 
-| op | Args / result (Domain type) | Corresponding port method |
-|---|---|---|
-| `runtime.start` / `runtime.stop` | — | `ScreenRuntimeTransport` |
-| `runtime.sendInputCommand` | `ScreenInputEventKind` | Same as above |
-| `runtime.sendHostDisplayState` | state + `expectedGeneration` | Merged into the original direct call of the port family (HostStateRelay) |
-| `runtime.sendUserActionResult` | `USBUserActionResult` + `expectedGeneration` | `ScreenUserActionResultPort`: results of opening a session, answering, and going back to the previous question are returned to the device via address 1; writes are rejected after a generation change |
-| `runtime.sendOtherDictationResult` | `USBOtherDictationResult` + `expectedGeneration` | `ScreenOtherDictationResultPort`: the round-start confirmation and final state of Other inline dictation are sent back via `0x29` on address 1; writes are rejected after a generation change |
-| `runtime.sendRecordingState` | `USBRecordingState` + `expectedGeneration` | A direct call outside the port family (the sending end of RecordingStateRelay): the start and stop of dictation capture are notified to the device via `0x2A` on address 1; writes are rejected after a generation change |
-| `projection.currentProjectionContext` | `EndpointBindingGeneration` → `CDCProjectionContext?` | `DisplayProjectionTransport` |
-| `projection.publishProjection` | `[ScreenPacketFrame]` (fragments of one snapshot, already-encoded opaque bytes) + context → `DisplayProjectionReceipt` | Same as above. Returns once the fragments are written, without waiting for the device result |
+| op | Args → result (Domain type) | Corresponding port or call surface |
+| --- | --- | --- |
+| `runtime.start` / `runtime.stop` | — | `ScreenRuntimeTransport` (host memoizes started state for replay after helper restart) |
+| `runtime.sendInputCommand` | `ScreenInputEventKind` | `ScreenRuntimeTransport` |
+| `runtime.sendHostDisplayState` | `HostDisplayPowerState` + `expectedGeneration` | Direct surface (`DeviceRuntimeIPCHostStateRelay`, address-1 `0x33`) |
+| `runtime.sendUserActionResult` | `USBUserActionResult` + `expectedGeneration` | `ScreenUserActionResultPort` (address-1 `0x28`, generation-fenced) |
+| `runtime.sendOtherDictationResult` | `USBOtherDictationResult` + `expectedGeneration` | `ScreenOtherDictationResultPort` (address-1 `0x29`, generation-fenced) |
+| `runtime.sendRecordingState` | `USBRecordingState` + `expectedGeneration` | Direct surface (`DeviceRuntimeIPCRecordingStateRelay`, address-1 `0x2A`, generation-fenced) |
+| `projection.currentProjectionContext` | `EndpointBindingGeneration` → `CDCProjectionContext?` | `DisplayProjectionTransport` (synchronous bridge) |
+| `projection.publishProjection` | `[ScreenPacketFrame]` + context → `DisplayProjectionReceipt` | `DisplayProjectionTransport` (returns once fragments are written; does not await device commit) |
 | `settings.sendSettingsCommand` | `ScreenSettingsCommand` | `ScreenSettingsTransport` |
-| `settings.uploadSoundAsset` | slot + pcm (≤ 320 KB, single op, not chunked) + requestID | Same as above |
-| `settings.clearSoundAsset` | slot + requestID | Same as above |
+| `settings.uploadSoundAsset` | `ScreenSoundSlot` + `pcm: Data` (≤ 320 KB, single op) + `requestID` | `ScreenSettingsTransport` |
+| `settings.clearSoundAsset` | `ScreenSoundSlot` + `requestID` | `ScreenSettingsTransport` |
 | `debug.queryRunningFirmwareHealth` / `.queryRunningFirmwareVersion` / `.sendInputCommand` / `.inspectScreenDebug` | See `ScreenDebugTransport` | `ScreenDebugTransport` |
-| `debug.readTXBattery` | → `TXBatteryObservation` (`USBTXBattery` sample + binding generation) | `TXBatterySource`: `TX/status.battery.read` on address 2. If the device's `sys.protocol.list` does not include this method, it ends with `unsupportedCapability` and no request is sent |
-| `debug.requestInputDiagnostics` | — | The tutorial polling call of the original direct transport (the response flows back via the events channel) |
-| `debug.requestBoardLED` | `enabled: Bool?` → `ScreenLEDObservation` | LED control of the original direct transport (`ScreenLEDPort`) |
-| `maintenance.acquireSession` | → sessionId | `FirmwareMaintenanceSessionStarter` |
-| `maintenance.inspectCurrentDevice` / `.restartCurrentDevice` | See `ScreenFirmwareDeviceInspector` / `Restarting` | Maintenance port |
-| `maintenance.queryRunningFirmwareVersion` | — → version string | `DeviceLightMaintenanceSource`: a single `diag.firmware.read` on address 2, completed under the runtime write permit, without creating a maintenance session |
-| `maintenance.queryControllerUSB` | — → `ControllerUSBObservation` | Same as above: one `SVDBG:TXUSB STATUS` line on address 4 |
-| `maintenance.queryMicStatus` | `DeviceFirmwareTarget` → `MicFirmwareObservation` | Same as above: a single `controllerStatus` / `receiverStatus` on address 5 |
-| `otaSession.sendRequest` | sessionId + `USBMaintenanceRequest` (with data up to 519 bytes, single op, not chunked) | `FirmwareMaintenanceSession.send`: one maintenance request on address 5 |
-| `otaSession.sendDebugCommand` | sessionId + command (one per frame, no newline inside the frame) | `FirmwareMaintenanceSession.send(debugCommand:)`: one debug command on address 4 |
-| `otaSession.release` | sessionId | `FirmwareMaintenanceSession.release` |
-| `pluginDisplay.startSession` | — | `PluginDisplaySessionLifecycle`: `display.mode.set(streaming)` on address 2; returns only after the device confirms; on failure it ends with `domainError`, with `domainTag` being the case name of `PluginDisplaySessionError` |
-| `pluginDisplay.submitFrame` | jpeg (≤ 320 KiB, single op, not chunked; the response comes after the vendor bulk write completes) | Same as above: one full-screen image is written out through the Vendor interface |
-| `pluginDisplay.stopSession` | — | Same as above: after wrapping up in-flight writes, switches the device back to `agent_monitor`; if the switch is not confirmed by the device, only a log is written |
+| `debug.readTXBattery` | — → `TXBatteryObservation` | `TXBatterySource` (address-2 `TX/status.battery.read`; returns `unsupportedCapability` when omitted from `sys.protocol.list`) |
+| `debug.requestInputDiagnostics` | — | Tutorial polling call (response arrives on `inputDiagnostics`) |
+| `debug.requestBoardLED` | `enabled: Bool?` → `ScreenLEDObservation` | `ScreenLEDPort` |
+| `maintenance.acquireSession` | — → `sessionId: String` | `FirmwareMaintenanceSessionStarter` |
+| `maintenance.inspectCurrentDevice` / `.restartCurrentDevice` | See `ScreenFirmwareDeviceInspector` / `ScreenFirmwareDeviceRestartPort` | Maintenance port |
+| `maintenance.queryRunningFirmwareVersion` | — → `String` | `DeviceLightMaintenanceSource` (address-2 `diag.firmware.read`, no maintenance session) |
+| `maintenance.queryControllerUSB` | — → `ControllerUSBObservation` | `DeviceLightMaintenanceSource` (address-4 `SVDBG:TXUSB STATUS`) |
+| `maintenance.queryMicStatus` | `DeviceFirmwareTarget` → `MicFirmwareObservation` | `DeviceLightMaintenanceSource` (address-5 `0x24`/`0x54` lightweight status) |
+| `otaSession.sendRequest` | `sessionId` + `USBMaintenanceRequest` (≤ 519 B including header, single op) | `FirmwareMaintenanceSession.send(_:)` (address 5) |
+| `otaSession.sendDebugCommand` | `sessionId` + `command: String` (no newline) | `FirmwareMaintenanceSession.send(debugCommand:)` (address 4) |
+| `otaSession.release` | `sessionId` | `FirmwareMaintenanceSession.release()` |
+| `pluginDisplay.startSession` | — | `PluginDisplaySessionLifecycle` (address-2 `display.mode.set(streaming)`, returns after confirmation; failures return `domainError`) |
+| `pluginDisplay.submitFrame` | `jpeg: Data` (≤ 320 KiB, single op) | `PluginDisplaySessionLifecycle` (returns after Vendor Bulk write completes) |
+| `pluginDisplay.stopSession` | — | `PluginDisplaySessionLifecycle` (drains in-flight writes and switches back to `agent_monitor`; unconfirmed switch logs only) |
 
-Capability-type properties (`supportsFragmentation`, `supportsBidirectionalEvents`, `hasCurrentProjectionBinding`) have no op: they go into `helloAck.capabilities`, and changes are delivered through the `capabilities` stream on the events channel.
+Capability properties (`supportsFragmentation`, `supportsBidirectionalEvents`, `hasCurrentProjectionBinding`) have no polling op: they initialize from `helloAck.capabilities` and update via the `capabilities` event stream.
 
-The cross-wire representation of the `context` of the two projection ops is a glue DTO (`sessionID` + `generation` + `deviceInfo`) and does not carry `CDCSessionBinding.source` (in-process identity): the client side rebuilds the binding from the proxy object identity, and after a helper restart the new proxy invalidates every old context, with semantics consistent with in-process. The in-flight snapshot, the latest pending content, and the confirmed baseline all live in the host's publisher; the helper keeps no snapshot state.
+The wire `context` of `projection.*` carries only `sessionID + generation + deviceInfo` without in-process `CDCSessionBinding.source`: the client reconstructs a local binding with its connection proxy identity, and the server validates `sessionID + generation` against its live `currentProjectionContext` on `projection.publishProjection`, returning `.unavailable` on any mismatch (including contexts predating a helper restart). In-flight snapshots, pending content, and the confirmed baseline live exclusively in the host publisher.
 
 ## events Channel: Stream Events
 
 ```json
-{"stream":"connectionStates","payload":{…}}
-{"stream":"inboundEvents","payload":{…},"dropped":3}
+{"stream":"connectionStates","payload":"<base64-encoded JSON>"}
+{"stream":"inboundEvents","payload":"<base64-encoded JSON>","dropped":3}
 ```
 
-| stream | payload (Domain type) | Client rebuild policy |
-|---|---|---|
-| `connectionStates` | `ScreenConnectionState` | latest-wins |
-| `capabilities` | Capability snapshot (same as helloAck) | latest-wins |
-| `inboundEvents` | `ScreenInboundObservation` | Bounded drop-oldest; `dropped` is the server-side overflow gap count. The device's key edges, joystick directions, host scroll requests, navigation changes, input-state invalidation, user actions, TX battery change notifications and KEY4 display source switch requests are all in this one stream |
-| `settingsResponses` | `ScreenSettingsResponse` | Bounded drop-oldest |
-| `firmwareSessionEvents` | sessionId + `FirmwareMaintenanceSessionEvent` (text lines on address 4, maintenance results on address 5, connection events) | Bounded drop-oldest per sessionId |
-| `projectionResults` | `DisplaySnapshotResult` (`USBSnapshotResult` + binding generation) | Bounded drop-oldest; the device's commit (`0x7e`) or rejection (`0x7f`) of an already-sent snapshot is forwarded as-is by the subprocess, and the host matches the in-flight one by generation, snapshot number, target version and digest |
-| `inputDiagnostics` | `ScreenDebugInputDiagnosticsObservation` | Bounded drop-oldest; the device reports only after the host requests `debug.requestInputDiagnostics`, with no steady-state traffic |
-| `pluginInputEvents` | `DevicePluginDisplayInputEvent` | Bounded drop-oldest; the payload carries no session identity. Produced only while the device is showing a plugin screen: key edges of KEY1-3 and joystick direction changes in the address 1 input state, with one reset sent first when entering streaming. The plugin input routing consumes them in order (for semantics see "Input event channel" in plugin-link-v1) |
-| `displayChannelStates` | `DisplayChannel` | latest-wins; the device's current display channel: `plugin` when the display mode is `streaming`, otherwise `monitor`. Sent once when the display mode is confirmed by the device and differs from the previous one; after the handshake the current channel is sent once more, which the host relies on to re-establish a channel it invalidated when the device was lost |
+| stream | payload (Domain type) | Server queue / client buffering policy |
+| --- | --- | --- |
+| `connectionStates` | `ScreenConnectionState` | Server latest-wins; client `retainsLatest` + `bufferingNewest(1)` |
+| `capabilities` | `DeviceRuntimeIPCCapabilities` | Server latest-wins; client `retainsLatest` + capability cache update |
+| `inboundEvents` | `ScreenInboundObservation` | Server 64-frame drop-oldest; client `bufferingOldest(1024)`. Carries key edges, joystick directions, host scroll, navigation changes, input invalidation, user actions, TX battery changes, and KEY4 switch requests |
+| `settingsResponses` | `ScreenSettingsResponse` | Server 64-frame drop-oldest; client `bufferingOldest(256)` |
+| `firmwareSessionEvents` | `sessionId` + `FirmwareMaintenanceSessionEvent` | Server 64-frame drop-oldest; client filters by `sessionId`, `bufferingOldest(256)` per session |
+| `projectionResults` | `DisplaySnapshotResult` | Server 64-frame drop-oldest; client `bufferingOldest(256)`; forwards `0x7e`/`0x7f` verbatim |
+| `inputDiagnostics` | `ScreenDebugInputDiagnosticsObservation` | Server 64-frame drop-oldest; client `bufferingOldest(256)`; emitted only after `debug.requestInputDiagnostics` |
+| `pluginInputEvents` | `DevicePluginDisplayInputEvent` | Server 64-frame drop-oldest; client `bufferingOldest(256)`; emitted only during `streaming` (starting with `reset`) |
+| `displayChannelStates` | `DisplayChannel` | Server 64-frame drop-oldest; client `retainsLatest` + `bufferingNewest(1)`. Emits `plugin` or `monitor` on confirmed mode change and post-handshake recovery |
 
-The server maintains a bounded send queue per channel: events overflow is dropped according to that stream's policy and `dropped` is filled back. Sending on any channel of the server never blocks the CDC read loop.
+The server writes from a dedicated sender task and never blocks the CDC read loop. Drop-oldest streams record overflow counts in `dropped` on the next delivered envelope (currently `DeviceRuntimeIPCConnection` decodes the envelope without forwarding `dropped` to consumers). Unknown stream names are ignored for forward compatibility.
 
 ## Error Model
 
 | code | Semantics |
-|---|---|
-| `timeout` | The request exceeded the IPC-layer time limit (in flight at the subprocess with no reply) |
-| `connClosed` | The subprocess exited or the socket disconnected; in-flight requests are terminated |
-| `capacityExceeded` | The pending queue on the subprocess side is full (aligned with the existing `waiterCapacityExceeded` semantics) |
-| `unsupportedVersion` | hello version mismatch; the connection is closed immediately |
-| `unknownOp` / `invalidPayload` | The op does not exist / payload decoding failed |
-| `notReady` | The port is semantically not ready (e.g. no device connected) |
-| `domainError` | A forwarded Domain error, with `domainTag` carrying the error case name; each side maintains its own tag ↔ Domain error mapping table |
+| --- | --- |
+| `timeout` | Request exceeded its IPC timeout budget without a reply |
+| `connClosed` | Helper exited or socket closed; all in-flight requests fail |
+| `capacityExceeded` | Server concurrent request limit reached (default 64) or CDC writer queue full (`waiterCapacityExceeded`) |
+| `unsupportedVersion` | `hello` version mismatch or invalid payload; server disconnects immediately |
+| `unknownOp` / `invalidPayload` | Unknown op (or unregistered reverse handler) / argument decode failure or invalid request direction |
+| `notReady` | Port or handshake not ready (such as a non-`hello` request before handshake, or a non-IPC error from a reverse handler) |
+| `domainError` | Forwarded Domain error; `domainTag` holds the error case name and `detail` the full description. The helper's `DeviceRuntimeIPCGlue` mints the tag from the error case name, and the host restores typed errors through `DeviceRuntimeIPCClientMapping` and each port adapter; the tag set is a two-sided contract pinned by `DeviceRuntimeIPCContractTests` |
 
 ## Logging and Troubleshooting
 
-Logs for session lifecycle and restarts land on the same filter on both sides: subsystem `com.slashvibe.desktop`, category `devicePlugin` (shared with the plugin display surface).
+Session lifecycle and restart logs on both sides share subsystem `com.slashvibe.desktop`, category `devicePlugin`:
 
 - Live: `./Scripts/dev/dev_log.sh devicePlugin`
-- After the fact: `/usr/bin/log show --last 1d --predicate 'subsystem == "com.slashvibe.desktop" AND category == "devicePlugin"'`
+- Retrospective: `/usr/bin/log show --last 1d --predicate 'subsystem == "com.slashvibe.desktop" AND category == "devicePlugin"'`
 
-Evidence lines are notice and above. `notice` is the default level of os_log; it is persisted to disk and denotes facts that must leave a trace; `error` denotes failure. `info` goes only into the in-memory ring buffer and cannot be found after the fact (see unified log CLI pitfalls).
+Evidence lines use `notice` or above (`notice` persists as the os_log default level; `error` records failure; `info` stays in the in-memory ring buffer and is unavailable to `log show`; see [unified log CLI quirks](../../../pitfalls/unified-log-cli-quirks.md)).
 
 > [!WARNING]
-> **The persisted type of `LogLevel.warning` is error, not default**: os_log has no warning level, and `Logger.warning` and `Logger.error` write the same type. To "persist but not count as a failure" only `notice` works.
+> **`LogLevel.warning` persists as error, not default**: os_log has no separate warning type, so `Logger.warning` and `Logger.error` record identically. Use `notice` for persisted non-failure facts.
 
 | Log line | Side | Level | Meaning |
-|---|---|---|---|
-| `deviceRuntime.helper boot` | helper | notice | Process entry; the starting point when it dies during startup |
-| `ipc.session start side=helper` | helper | notice | hello validation passed, session usable |
-| `ipc.handshake rejected side=helper reason=…` | helper | error | hello missing or version mismatch; the connection is closed immediately |
-| `ipc.accept failed side=helper errno=…` | helper | error | accept on the listening socket failed |
-| `ipc.session start side=host session=#n` | host | notice | Handshake complete; `session` is the n-th connection within this process |
-| `ipc.handshake failed side=host session=#n reason=…` | host | error | The handshake request failed (timeout or connection closed) |
-| `ipc.session end side=<host\|helper> …` | both sides | see table below | Exactly one per session on each side |
-| `ipc.write failed` / `ipc.write overlap` / `ipc.write slow` | both sides | error / warning / notice | Write failure; concurrent writes on the same fd; a single write exceeding 100 ms |
-| `deviceRuntime.helper started pid=… attempt=#n` | host supervisor | notice | The n-th launch and handshake succeeded; `attempt` is the launch sequence number within this process |
-| `deviceRuntime.helper exited unexpectedly pid=… exit=… attempt=#n next_in_ms=…` | host supervisor | error | The helper from the n-th launch exited unexpectedly; `exit=signal(9) "Killed: 9"` or `exit=code(1)` |
-| `deviceRuntime.helper launch failed pid=… attempt=#n reason=… next_in_ms=…` | host supervisor | error | The handshake did not complete within the time limit after the n-th launch |
-| `deviceRuntime.helper stderr pid=… <raw text>` | host supervisor | notice | The helper's stderr forwarded verbatim; the cause of a startup failure is here, as well as by-design fallback notes |
+| --- | --- | --- | --- |
+| `deviceRuntime.helper boot` | helper | notice | Process entry point, anchoring startup crashes |
+| `ipc.session start side=helper` | helper | notice | `hello` accepted; session active |
+| `ipc.handshake rejected side=helper reason=…` | helper | error | Missing `hello` or unsupported version; disconnects immediately |
+| `ipc.accept failed side=helper errno=…` | helper | error | Listening socket `accept` failed |
+| `ipc.session start side=host session=#n` | host | notice | Handshake succeeded on the n-th connection in this process |
+| `ipc.handshake failed side=host session=#n reason=…` | host | error | Handshake failed (timeout or disconnect) |
+| `ipc.session end side=<host\|helper> …` | both | see below | Exactly one per session per side (host non-shutdown appends `write_inflight_max=…`) |
+| `ipc.write failed` / `ipc.write slow` | both | error / notice | Write failure; single write ≥ 100 ms |
+| `ipc.write overlap` | host | warning | Concurrent write detected on the same fd (should never occur under serialization) |
+| `deviceRuntime.helper started pid=… attempt=#n` | host supervisor | notice | n-th helper launch and handshake succeeded |
+| `deviceRuntime.helper stopped pid=…` | host supervisor | info | Explicit host-initiated helper stop |
+| `deviceRuntime.helper exited unexpectedly pid=… exit=… attempt=#n next_in_ms=…` | host supervisor | error | Unexpected helper exit (`signal(9) "Killed: 9"` or `code(1)`) |
+| `deviceRuntime.helper launch failed pid=… attempt=#n reason=… next_in_ms=…` | host supervisor | error | Launch or handshake timed out |
+| `deviceRuntime.helper stderr pid=… <raw text>` | host supervisor | notice | Verbatim helper stderr (startup failures and CLI socket contention fallback notices) |
 
-`cause` of `ipc.session end`:
+`cause` values on `ipc.session end`:
 
 | cause | Level | Meaning |
-|---|---|---|
-| `peerClosed` | notice | The peer closed the socket |
-| `readFailed errno=N` | notice | Read error |
-| `frameDecode` | error | Frame header validation failed: the byte stream is corrupted or misaligned, and this connection can no longer locate frame boundaries |
-| `controlFrameUndecodable` | error | The control frame payload is neither a request nor a response |
-| `unexpectedChannel` / `orphanResponse` | error | Protocol violation on the helper side |
-| `senderClosed` | error | Write failure on the helper send side; helper side only, traced before the fd is closed |
+| --- | --- | --- |
+| `peerClosed` | notice | Peer closed the socket |
+| `readFailed errno=N` | notice | Socket read error |
+| `frameDecode` | error | Header validation failed; stream misaligned |
+| `controlFrameUndecodable` | error | Control payload is neither a valid request nor a valid response |
+| `unexpectedChannel` / `orphanResponse` | error | Helper received a non-control frame or a response matching no pending reverse request |
+| `senderClosed` | error | Helper sender write failure (logged before closing fd) |
 | `writeFailed label=…` | error | Host write failure |
 | `shutdown` | info | Explicit host shutdown (app quit) |
 
-When the helper is killed by a signal, the crash report is at `~/Library/Logs/DiagnosticReports/slashvibe-device-runtime-*.ips`.
+When the helper terminates via a signal, macOS writes a crash report to `~/Library/Logs/DiagnosticReports/slashvibe-device-runtime-*.ips`.
 
 ## Version
 
-`protocolVersion = 1`. Adding ops, stream names or error codes is a compatible change (minor version bump); changes to frame layout, channel semantics or envelope structure are major versions, updated on both sides together.
+`protocolVersion = 1`. Adding ops, stream names, or error codes is backwards-compatible; changing frame layout, channel semantics, or envelope structure requires a major version bump updated on both sides together.
 
 ## Related
 
 - Depends on: [[adr/0009-device-runtime-process-isolation]]
-- Related: [[modules/Device/runtime/device-runtime-isolation-plan]]
+- Related: [[modules/Device/runtime/device-runtime-performance]]
+- Related: [[pitfalls/unified-log-cli-quirks]]
 - Implemented by: `Sources/SlashVibeDeviceProtocols/DeviceRuntimeIPC/`

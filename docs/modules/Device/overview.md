@@ -22,7 +22,7 @@ Code lives in the matching capability folders of `SlashVibe{Domain,Application,I
 | Wire format (`usb-pw-hdlc-v1`) | [wire-protocols.md](wire-protocols.md) |
 | CDC display downlink, snapshot transactions, host state | [SV-cdc-display-downlink.md](links/SV-cdc-display-downlink.md) |
 | Keys, joystick, host chat scrolling, UAC2 audio, hardware dictation | [controller-input-interface.md](links/controller-input-interface.md) |
-| Subprocess isolation, latency baseline, and local IPC v1 contract | [device-runtime-isolation-plan.md](runtime/device-runtime-isolation-plan.md), [device-runtime-ipc-v1.md](runtime/device-runtime-ipc-v1.md) |
+| Subprocess runtime latency and recovery SLOs, and the local IPC v1 contract | [device-runtime-performance.md](runtime/device-runtime-performance.md), [device-runtime-ipc-v1.md](runtime/device-runtime-ipc-v1.md) |
 | Device settings, custom cue sounds, TX battery and connection check | [device-settings.md](device-settings.md) |
 | Wired pairing and wireless Hall calibration | [device-initialization.md](device-initialization.md) |
 | Firmware install, recovery, manifests, and update distribution | [device-firmware-update.md](device-firmware-update.md), [update-distribution.md](update-distribution.md) |

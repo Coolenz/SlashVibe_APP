@@ -1,103 +1,57 @@
 # Device Settings (Mac ↔ Screen)
 
-Product intent and interaction contract of the Mac-side Device page and the Screen device configuration. The cross-end protocol (opcode, payload,
-capability) is defined by the firmware, and this document does not freeze protocol values on its own;
-specific visual tokens follow `Sources/SlashVibeApp/DesignSystem/Theme.swift`.
+This page defines the structure of the Mac Device settings chapter, the Screen configuration and custom cue sound sync contracts, and the TX battery and end-to-end device communication gate. Wire field definitions live in the protocol codecs, and visual tokens follow `Sources/SlashVibeApp/DesignSystem/Theme.swift`.
 
-## Product Goals
+## Page structure and ownership
 
-- Let users complete account, voice, integration, and Screen device configuration on the Mac.
-- The Screen remains the executing and persisting authority for device configuration; the Mac only submits settings intents and shows the authoritative read-back.
-- Agent, Voice, OTA, and Screen settings are independent of each other; when a device capability is missing, only the corresponding feature degrades.
+The Screen provides no local production settings page; Mac is the only user-facing configuration surface (Screen V6 also carries no wire command to replay device onboarding). Agent, Voice, OTA, and Screen settings operate independently, and a missing capability degrades only the item that depends on it.
 
-Non-goals: do not keep on the Mac a source of truth of device configuration that can silently override the Screen; do not access the serial port directly from the settings UI;
-do not create a second CDC opener, reader, or parallel protocol stack for new device features.
+The Device settings chapter separates everyday controls from developer-only controls ([Device chapter](../../../Sources/SlashVibeApp/Features/Settings/SettingsContinuousView.swift), [developer panel](../../../Sources/SlashVibeApp/Features/Settings/Device/DevicePageView.swift)):
 
-## Information Architecture
+| Area | Audience | Source of truth and delivery |
+| --- | --- | --- |
+| Device overview (connection state, running version, firmware update check/entry, repair) | All users (developer mode adds device ID, TX battery, last-received time) | Live reads from `DisplayCoordinator`, `UpdateBadgeStore`, and `TXPowerCoordinator` |
+| Screen brightness (20%–100%) | All users | Host-persisted (`AppPreferenceKeys.DeviceScreen.brightness`); `ScreenSettingsCoordinator` pushes it idempotently on write and on reconnect |
+| Speaker volume (0%–100%) | All users | Host-persisted (`AppPreferenceKeys.DeviceSpeaker.volume`); Mac scales plugin speaker PCM amplitude locally |
+| Device session list ordering | All users | Host preference (`AgentSessionOrdering`) projected down to the Screen; builds with the firmware renderer show a live five-session firmware preview |
+| Audio input, full Screen settings, custom cue sounds, board LED, TX battery details, wired initialization, wireless Hall calibration | Developer mode only | Dedicated coordinators communicating through the single CDC owner |
 
-- Main workspace: Agent/task status and the voice entry.
-- Settings: existing sections such as Voice, Integrations, and Device.
-- Device: Screen status, audio input, display / LED / speaker / session-ordering configuration, firmware update, custom cue sounds, and (in developer mode) TX power, wired initialization, and wireless Hall calibration.
-- The Screen locally provides no production settings page; the Mac is the only human-operable entry for Screen settings.
+## Screen configuration sync and board LED
 
-### Capabilities Visible on the Device Page
+Persisted Screen configuration uses address-2 control methods `settings.screen.read` and `settings.screen.apply` (`USBScreenSettingsControl.swift`), enabled only when the device advertises both methods at handshake (`supportsConfigSyncV2`). Configurable fields are joystick orientation (8 rotation/mirror transforms), brightness (20–100), sound effects toggle, startup sound toggle, and startup sound preset.
 
-- The page keeps only capabilities that have a complete Model/coordinator/transport/authoritative read-back loop: audio input, Screen daily settings (display, LED, speaker volume, session ordering), Screen firmware update, and developer-only maintenance sections (TX power, device initialization, wireless Hall calibration).
-- Static device preview, Template, Lights combos, idle mode, auto focus, font size, and auto brightness currently have no
-  device-authoritative state or save loop and are hidden by default. The underlying compatibility code and localization resources are not deleted for this; the entries return only after capability,
-  failure feedback, and read-back tests are in place.
-- Daily settings come first and firmware update / developer maintenance sections follow; no new View-local truth
-  is built for hidden items.
+- **Optimistic concurrency and read-back:** `ScreenSettingsCoordinator` holds the device's `authoritative` snapshot (with `revision`) and a local `draft`. Saving sends only changed fields with `expected_revision`, and succeeds only when the Screen returns `ok` with a new snapshot. Each send waits up to 2 seconds and retries up to 3 attempts with 100 ms backoff.
+- **Sync phases (`ScreenSettingsSyncPhase`):** `reconnecting`, `unsupported`, `loaded`, `saving`, `error`, and `outcomeUnknown`. A `revisionConflict` updates `authoritative` while keeping the user's draft. Transport failure, timeout, disconnect, `busy`, `applyFailed`, or `persistFailed` enters `outcomeUnknown`, preserving the draft without replaying the patch until a subsequent `read` reconciles live device state.
+- **Host brightness convergence:** `ScreenSettingsCoordinator` stores the host's desired brightness through `BrightnessStore`. When the device is unreachable, a request is in flight, or an unsaved settings draft exists, it records the value and delivers it after the next read-back or acknowledgement; on `revisionConflict`, it resends once against the new revision. When an earlier patch outcome is unknown (`hasUncertainPatch`), reconnect only reconciles and adopts the device value instead of overwriting it.
+- **Startup preset encoding:** writes encode `PS5` (default) as `0` and `Mac` as `1`; decoding device replies accepts `0` and `2` as `PS5` and `1` as `Mac`, rejecting all other wire values as malformed.
+- **Board LED:** `ScreenLEDCoordinator` reads and writes LED state on demand over address-4 debug text while the panel is visible and the binding is ready. It never applies optimistic toggles; disconnect, timeout, or failure clears the cached state and reports an explicit status (`available`, `working`, `unknown`, `disconnected`, `busy`, `unsupported`, `failed`).
 
-## Design Principles
+## Custom cue sounds
 
-- Authoritative read-back: a successful save only means the Screen has applied it, persisted it, and returned an authoritative revision.
-- Progressive disclosure: ordinary users see only the available capabilities; error details and firmware maintenance do not crowd into daily settings.
-- Bounded failure: disconnection, unsupported version, insufficient space, and uncertain results all keep the user's choice and do not automatically replay side effects.
-- Single ownership: the UI produces an intent, the Application coordinator manages the transaction, `CDCTransport`
-  exclusively owns the data plane, and the Screen validates and executes.
+Custom cue sound controls appear inside the developer-mode `ScreenSettingsSection` when the connection is ready and `ScreenDeviceInfo.soundAssetsSupported` is true (always true in normal Screen V6 app mode).
 
-## Current Implementation
+- **Slots and canonical format:** four fixed event slots — Startup (up to 5 s, 320,000 B limit), Attention, Ready/Complete, and Error (up to 3 s, 192,000 B limit each); navigation cues always use built-in short sounds. `AVFoundationScreenSoundAssetPreparer` decodes the user-selected file on Mac, validates duration and target frame count before resampling, and emits mono 32 kHz signed 16-bit little-endian PCM. Original paths and container files are never sent to the Screen.
+- **Transport and concurrency:** upload and reset-to-default run over regular address-1 device business frames (`soundAssetBegin`, `soundAssetData` up to 512 B per frame, `soundAssetEnd`, `soundAssetClear`, replying with `0x38` terminal status) through `runtimeGateway.acquireLease()` without opening a maintenance session. `ScreenSettingsModel` serializes operations via `soundAssetBusySlot`, ignores concurrent submissions while busy, and surfaces errors via `soundAssetOperationFailed`. If firmware OTA starts a maintenance session, writer fencing aborts uncommitted uploads. On the Screen, uploads write to the inactive A/B bank, verify length and SHA-256, and then switch active metadata, preserving the previous valid asset on failure, power loss, or voice preemption.
 
-### Screen Session Handoff
+## TX battery and connection status
 
-- Before the Screen Detail requests opening a Host session, the Mac captures, through the platform focus service, the foreground app other than the jump target;
-  the Application coordinator keeps a one-time pending-restore state only after the exact session jump succeeds.
-- When the Screen returns from that Detail to List it sends a typed return intent with the same `taskID + snapshotSequence` as the open.
-  The Mac consumes only an exactly matching state and restores once; duplicate, stale, or cross-binding events produce no
-  focus side effects.
-- Jump failure, link break, binding generation change, and coordinator stop all clear the pending-restore state. Production behavior
-  does not depend on `SVDBG:UI STATUS` diagnostic text; the bundle identifier mapping belongs only to Infrastructure.
+TX battery readings travel over address-2 control messages: `TX/status.battery.read` for on-demand reads and `TX/status.battery.changed` for change notifications. Both share the same payload: `freshness` (`fresh`, `stale`, or `no_sample`), `valid`, `percent` (present only when `valid` is true, in `0...100`), `charging`, `external_power`, and `age_ms` (`nil` with both power flags false on `no_sample`). The protocol reports no full, low-battery, or low-voltage flags.
 
-### Device First-Run Onboarding
+- **Sampling and expiry:** `TXPowerCoordinator` subscribes to inbound events for the current binding, performs one read when a Screen binding becomes ready and one when Settings opens, and skips requests when `sys.protocol.list` omits the method. The coordinator itself runs no timer, while `TXPowerIndicator` (in the Dashboard header and developer overview) calls `load()` every 5 seconds whenever `snapshot.state != .available` so notifications missed during startup or maintenance recover automatically. Freshness lasts 15 seconds (`USBTXBattery.freshWindowMilliseconds = 15_000`), with remaining validity computed as `15000 - age_ms` from request send time so RTT counts toward age. Expiry, disconnect, or binding change clears percentage and charging state; CDC maintenance pauses display; a newer event supersedes an in-flight read reply.
+- **End-to-end device communication gate (`TXPowerCoordinator.hasVerifiedDeviceCommunication`):** requires both a ready P4 endpoint and a fresh, valid TX battery sample for the current binding, proving TX → RX → P4 → Mac control-area communication. Dashboard, the status-bar menu, and onboarding all read this gate (loopback simulated devices bypass it on Dashboard and onboarding): an online P4 with a missing, invalid, or expired sample shows "Check control area" on Dashboard, an offline P4 shows "Device not connected", and a maintenance pause shows "Checking device".
 
-- The Screen shows the setup guide automatically only when "never paired since factory reset and onboarding not yet completed"; an ordinary disconnect continues to show
-  `Waiting for mac host` and cannot retrigger the first-launch page.
-- Onboarding replay has no wire message on Screen V6 (see [Device overview](overview.md)).
+## Implementation boundaries
 
-### Custom Cue Sounds
-
-- In the first version the event slots are fixed as Startup, Attention, Ready/Complete, Error; navigation sounds continue to use built-in short sounds,
-  to keep high-frequency custom assets from slowing interaction.
-- Each slot can be restored to Built-in or uploaded as Custom; the existing global cue-sound/startup-sound switches handle Off. The Mac handles
-  file selection, format decoding, duration validation, and conversion; the Screen does not decode containers such as MP3/AAC.
-- The canonical asset the Mac sends is mono, 32 kHz, signed PCM 16-bit little-endian. Startup is at most 5 s,
-  other events at most 3 s; the V1 fixed limits are 320000 B and 192000 B respectively.
-- Duplicate submission is forbidden during transfer; a connection cancel or a new upload terminates only the uncommitted transaction.
-- Asset transfer uses a reliable maintenance session under the existing single CDC owner; it is not stuffed into the existing 36-byte CONFIG, and no new
-  serial access is added. The operation is opened only when `ScreenDeviceInfo.soundAssetsSupported` is true (always true in normal Screen V6 app mode).
-- The Screen writes to the inactive A/B bank, fully verifies length and SHA-256, and then switches the active metadata; on failure, power loss, or
-  Voice preemption it continues to use the previous valid asset.
-
-### Components and States
-
-- Reuse the existing Settings field card, toggle, picker, file importer, progress, and error-hint components.
-- Screen settings sync phases (`ScreenSettingsSyncPhase`): `reconnecting`, `unsupported`, `loaded`, `saving`, `error`, `outcomeUnknown`.
-- Sound asset UI state (`ScreenSettingsModel`): tracks active upload/clear via `soundAssetBusySlot: ScreenSoundSlot?` and failure via `soundAssetOperationFailed: Bool`.
-- All sound effects must have an Off/Built-in fallback; sound must not be the only feedback.
-
-## Accessibility and Copy
-
-- All settings support keyboard focus and VoiceOver labels; state cannot be expressed by color or sound alone.
-- File errors give an actionable reason, such as duration too long, format cannot be converted, insufficient device space, or firmware unsupported.
-- Command names describe the result and do not expose implementation terms such as HostLink, CONFIG, and NVS.
-
-## Current Constraints
-
-- A SwiftUI View does not hold transport, file handles, or transaction retries; the Model publishes UI state, and the Application
-  coordinator performs import, conversion, installation, and reconcile.
-- File access uses the URL obtained from user selection and outputs canonical PCM on the Mac side; local paths, metadata, or the original
-  container are not sent to the Screen.
-- Sound assets need a device capability; old firmware keeps Settings usable but hides the corresponding items.
-- OTA, audio asset installation, and other control operations share the single CDC owner and serial writer; once an OTA reservation
-  activates, uncommitted sound uploads are aborted through the existing writer fencing.
-- Targeted tests cover conversion boundaries, transaction states, capability degradation, disconnect reconcile, and the single transport owner;
-  a full combination matrix disproportionate to product risk is not built.
+- SwiftUI views hold no transport, file handles, or transaction retries: the view model publishes UI state, Application coordinators handle import, conversion, sync, and reconciliation, and `CDCTransport` in DeviceRuntimeCore owns the serial descriptor and write queue exclusively.
+- Screen Detail → Host session focus handoff and return match by `taskID + operationNumber` in `HostSessionHandoffCoordinator`; see [Controller input and audio interface](links/controller-input-interface.md).
 
 ## Related
 
 - Related: [[modules/Device/overview#Hardware bridge]]
 - Related: [[modules/Device/links/SV-cdc-display-downlink]]
+- Related: [[modules/Device/links/controller-input-interface]]
 - Implemented by: `Sources/SlashVibeApp/Features/Settings/Device/`
 - Implemented by: `Sources/SlashVibeApplication/Display/ScreenSettingsCoordinator.swift`
+- Implemented by: `Sources/SlashVibeApplication/ScreenDebug/TXPowerCoordinator.swift`
+- Implemented by: `Sources/SlashVibeApplication/ScreenDebug/ScreenLEDCoordinator.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Display/AVFoundationScreenSoundAssetPreparer.swift`

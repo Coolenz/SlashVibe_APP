@@ -1,7 +1,7 @@
 #!/bin/zsh
 # P0/P5 device-link busy benchmark: write pressure + main-thread busy injection, with stage-boundary markers printed to stdout.
 #
-# See docs/modules/Device/runtime/device-runtime-isolation-plan.md#performance-acceptance for the collection method, SLOs, and measured table
+# See docs/modules/Device/runtime/device-runtime-performance.md#performance-acceptance for the collection method, SLOs, and measured table
 # Preconditions (the caller is responsible):
 #   - The app is running and the device is ready (display log phase=ready)
 #   - log stream is already collecting screenTransport + display (--level debug,

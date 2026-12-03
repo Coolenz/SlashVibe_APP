@@ -37,7 +37,7 @@ Because device hardware and firmware generations may be replaced wholesale—and
 - Related: [[adr/0003-retain-four-target-layout]]
 - Related: [[adr/0007-third-party-integration-sdk]]
 - Related: [[adr/0008-source-switching-and-audio-session]]
-- Related: [[modules/Device/runtime/device-runtime-isolation-plan#Contract Layering]]
+- Related: [[modules/Device/runtime/device-runtime-performance]]
 - Related: [[modules/Device/runtime/device-runtime-ipc-v1]]
 - Related: [[modules/Plugins/third-party-sdk-architecture]]
 - Related: [[architecture/layer-guidance]]

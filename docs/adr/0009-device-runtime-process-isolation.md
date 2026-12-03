@@ -38,4 +38,4 @@ Meanwhile, the device holds one exclusive USB connection whose lease and fenced-
 - Related: [[adr/0007-third-party-integration-sdk]]
 - Related: [[adr/0008-source-switching-and-audio-session]]
 - Related: [[modules/Device/overview]]
-- Related: [[modules/Device/runtime/device-runtime-isolation-plan]]
+- Related: [[modules/Device/runtime/device-runtime-performance]]

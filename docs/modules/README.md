@@ -45,7 +45,7 @@ There is also the Xcode CLI helper target `SlashVibeAgentBridge` (product `agent
    - Target E2E design: [end-to-end-testing](AgentMonitoring/end-to-end-testing.md) (mock LLM service, official agent CLI, three assertion surfaces — not in place yet).
 3. **[Device](Device/overview.md)** — Screen USB CDC link, subprocess runtime, settings, and OTA:
    - Wire and link contracts: [wire-protocols](Device/wire-protocols.md) (`SlashVibeDeviceProtocols` codecs and shared test vectors), [SV-cdc-display-downlink](Device/links/SV-cdc-display-downlink.md), [controller-input-interface](Device/links/controller-input-interface.md).
-   - Isolated device runtime: [device-runtime-ipc-v1](Device/runtime/device-runtime-ipc-v1.md), [device-runtime-isolation-plan](Device/runtime/device-runtime-isolation-plan.md).
+   - Isolated device runtime: [device-runtime-ipc-v1](Device/runtime/device-runtime-ipc-v1.md) (local IPC contract) and [device-runtime-performance](Device/runtime/device-runtime-performance.md) (latency and recovery SLOs).
    - Configuration and updates: [device-settings](Device/device-settings.md), [device-initialization](Device/device-initialization.md), [device-firmware-update](Device/device-firmware-update.md), [update-distribution](Device/update-distribution.md).
 4. **[Plugins](Plugins/overview.md)** — unified plugin system for device plugins and speech-recognition plugins ([ADR 0007](../adr/0007-third-party-integration-sdk.md)):
    - Host contracts: [third-party-sdk-architecture](Plugins/third-party-sdk-architecture.md), [plugin-link-v1](Plugins/plugin-link-v1.md), [plugin-package-v1](Plugins/plugin-package-v1.md), [plugin-process-lifecycle](Plugins/plugin-process-lifecycle.md).

@@ -17,7 +17,7 @@ enum ScreenDebugComposition {
             port: DeviceRuntimeIPCDebugAdapter(transport: transport),
             shipping: { command in
                 // Only arm changes TX state; status/query/cancel must remain usable for troubleshooting and recovery while Screen activation is pending
-                // (see docs/modules/Device/device-firmware-update.md "Shipping mode and local navigation commands").
+                // (see docs/modules/Device/device-firmware-update.md "Shipping mode and device inspection").
                 try await firmwareCoordinator.withPeripheralMaintenance(
                     requiresResolvedActivation: command == .arm
                 ) {
