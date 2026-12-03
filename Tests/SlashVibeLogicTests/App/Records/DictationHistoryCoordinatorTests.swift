@@ -261,6 +261,50 @@ struct DictationHistoryCoordinatorTests {
     }
 
     @Test
+    func retryPromotesInterruptedRecordToDeliveredAndClearsTheMarker() async throws {
+        let store = MockDictationRecordStore()
+        let interrupted = makeStoredRecord(text: "First half", audioFileName: "interrupted.wav", interrupted: true)
+        await store.seed([interrupted])
+        let coordinator = DictationHistoryCoordinator(store: store)
+        try await coordinator.load()
+        coordinator.attachRetryEngine(MockRetryEngine(
+            result: VoiceTranscriptResult(original: "First half and the rest", polished: "First half and the rest")
+        ))
+
+        #expect(await coordinator.canRetryRecord(interrupted))
+        let updated = try await coordinator.retryRecord(id: interrupted.id)
+
+        #expect(updated.status == .delivered)
+        #expect(updated.rawText == "First half and the rest")
+        #expect(updated.interrupted == false)
+        #expect(updated.attemptCount == 1)
+        #expect(coordinator.snapshot.records[0].status == .delivered)
+    }
+
+    @Test
+    func failedRetryKeepsInterruptedRecordInterrupted() async throws {
+        let store = MockDictationRecordStore()
+        let interrupted = makeStoredRecord(text: "First half", audioFileName: "interrupted.wav", interrupted: true)
+        await store.seed([interrupted])
+        let coordinator = DictationHistoryCoordinator(store: store)
+        try await coordinator.load()
+        coordinator.attachRetryEngine(MockRetryEngine(
+            result: nil,
+            error: DictationTranscriptionRetryError.speech(.connectionFailed)
+        ))
+
+        await #expect(throws: DictationTranscriptionRetryError.speech(.connectionFailed)) {
+            try await coordinator.retryRecord(id: interrupted.id)
+        }
+
+        // The first-half text is kept with its marker: it must not read as a delivered transcription
+        let record = coordinator.snapshot.records[0]
+        #expect(record.status == .recognitionInterrupted)
+        #expect(record.rawText == "First half")
+        #expect(record.attemptCount == 1)
+    }
+
+    @Test
     func retryWithMissingAudioThrowsAudioMissing() async throws {
         let store = MockDictationRecordStore()
         await store.setForceMissingAudio(true)
@@ -333,7 +377,8 @@ actor MockDictationRecordStore: DictationRecordStore {
         polishStatus: VoicePolishStatus?,
         serverSessionID: String?,
         variant: String?,
-        secondPass: String?
+        secondPass: String?,
+        interrupted: Bool = false
     ) async throws -> DictationRecord {
         if shouldFail { throw DictationRecordError.persistenceFailed }
         guard let index = records.firstIndex(where: { $0.id == id }) else {
@@ -351,6 +396,7 @@ actor MockDictationRecordStore: DictationRecordStore {
             polishChanged: polishChanged,
             polishStatus: polishStatus,
             serverSessionID: serverSessionID,
+            interrupted: interrupted,
             variant: variant,
             secondPass: secondPass,
             sourceContext: current.sourceContext
@@ -405,7 +451,7 @@ private func completion(
     )
 }
 
-private func makeStoredRecord(text: String, offset: TimeInterval = 0, audioFileName: String? = nil, serverSessionID: String? = nil) -> DictationRecord {
+private func makeStoredRecord(text: String, offset: TimeInterval = 0, audioFileName: String? = nil, serverSessionID: String? = nil, interrupted: Bool = false) -> DictationRecord {
     DictationRecord(
         id: UUID(),
         createdAt: Date().addingTimeInterval(offset),
@@ -413,6 +459,7 @@ private func makeStoredRecord(text: String, offset: TimeInterval = 0, audioFileN
         rawText: text,
         polishedText: nil,
         audioFileName: audioFileName,
-        serverSessionID: serverSessionID
+        serverSessionID: serverSessionID,
+        interrupted: interrupted
     )
 }

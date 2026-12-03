@@ -66,7 +66,7 @@ public struct DictationRecord: Identifiable, Sendable, Equatable {
     /// there is no retry entry, but the audio is fully kept and can be played back to check "whether nothing was actually said".
     public let noSpeech: Bool
     /// Recognition-interrupted marker: this session was settled before reaching a completion boundary due to a bad connection message. An interrupted record may carry non-empty
-    /// first-half text (rawText); it cannot be derived from rawText and must be persisted in its own column; a retry transition always resets it.
+    /// first-half text (rawText); it cannot be derived from rawText and must be persisted in its own column; a successful retry resets it and a failed retry keeps it.
     public let interrupted: Bool
     /// The protocol no longer has variant semantics; new records are always nil (old records are still read, and Insights groups them by history).
     public let variant: String?
@@ -165,7 +165,8 @@ public protocol DictationRecordStore: Sendable {
     /// Absolute path of the audio file; returns nil if the file does not exist.
     func audioFileURL(forFileName fileName: String) async -> URL?
     /// Retry transition: updates text, polish execution status, attempt count and server session id (status is derived from content); the audio file is left untouched.
-    /// `interrupted` is always reset to false: the retry session's outcome overrides the original outcome (success -> delivered; failure -> falls back to failedPendingRetry).
+    /// `interrupted` is the marker's value after the transition, passed explicitly by the caller. A successful retry passes false: the retry session's outcome replaces the original one (delivered).
+    /// A failed retry passes the record's current value: an interrupted record stays interrupted instead of being derived as delivered from its first-half text.
     /// `serverSessionID` = the server session id that produced this text (retry overwrite semantics); nil = the session never reached opened.
     /// `secondPass` is overwritten with the retry session's final frame result (attribution scope does not drift); `variant`
     /// is always nil for new requests; a retry keeps the original value.
@@ -178,7 +179,8 @@ public protocol DictationRecordStore: Sendable {
         polishStatus: VoicePolishStatus?,
         serverSessionID: String?,
         variant: String?,
-        secondPass: String?
+        secondPass: String?,
+        interrupted: Bool
     ) async throws -> DictationRecord
     /// Reads the record audio's PCM and sample rate (WAV header parse); returns nil if there is no audio or the file is missing / corrupt.
     func loadAudioPCM(for record: DictationRecord) async -> DictationAudioPCM?

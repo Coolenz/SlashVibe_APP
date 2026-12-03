@@ -140,13 +140,14 @@ public actor SQLiteDictationRecordStore: DictationRecordStore {
         polishStatus: VoicePolishStatus?,
         serverSessionID: String?,
         variant: String?,
-        secondPass: String?
+        secondPass: String?,
+        interrupted: Bool = false
     ) async throws -> DictationRecord {
         do {
             let changes = try await database.execute(
                 """
                 UPDATE dictation_records
-                SET raw_text = ?, polished_text = ?, attempt_count = ?, polish_changed = ?, polish_status = ?, server_session_id = ?, interrupted = 0, variant = ?, second_pass = ?
+                SET raw_text = ?, polished_text = ?, attempt_count = ?, polish_changed = ?, polish_status = ?, server_session_id = ?, interrupted = ?, variant = ?, second_pass = ?
                 WHERE id = ?;
                 """,
                 bindings: [
@@ -156,6 +157,7 @@ public actor SQLiteDictationRecordStore: DictationRecordStore {
                     .int(Self.encodePolishChanged(polishChanged)),
                     .text(polishStatus?.rawValue ?? ""),
                     .text(serverSessionID ?? ""),
+                    .int(interrupted ? 1 : 0),
                     .text(variant ?? ""),
                     .text(secondPass ?? ""),
                     .text(id.uuidString),

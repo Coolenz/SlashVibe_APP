@@ -223,12 +223,17 @@ public final class DictationHistoryCoordinator: ObservableObject {
         return await store.audioFileURL(forFileName: fileName) != nil
     }
 
+    /// States a manual retry accepts. A recognition-interrupted record keeps the full recording, so it retries like a failed one:
+    /// a successful retry delivers it and a failed one leaves it interrupted (the marker is kept, see `updateRecord`).
+    private static let retryableStatuses: Set<DictationRecordStatus> = [.failedPendingRetry, .recognitionInterrupted]
+
     public func canRetryRecord(_ record: DictationRecord) async -> Bool {
-        guard retryEngine != nil, record.status == .failedPendingRetry else { return false }
+        guard retryEngine != nil, Self.retryableStatuses.contains(record.status) else { return false }
         return await hasSavedRecording(record)
     }
 
-    /// In-place transition: success -> pending is promoted to success (text enters the list, audio is kept); still failing -> stays pending, attempt count +1.
+    /// In-place transition: success -> the record is promoted to delivered (text enters the list, audio is kept, the interrupt marker is cleared);
+    /// still failing -> the record keeps its state (failed-pending or recognition-interrupted), attempt count + 1.
     /// The delivery action on success (copy to clipboard) is performed by the UI layer.
     @discardableResult
     public func retryRecord(id: UUID) async throws -> DictationRecord {
@@ -236,7 +241,7 @@ public final class DictationHistoryCoordinator: ObservableObject {
             throw DictationHistoryRetryError.recordNotFound
         }
         let record = snapshot.records[index]
-        guard record.status == .failedPendingRetry else {
+        guard Self.retryableStatuses.contains(record.status) else {
             throw DictationHistoryRetryError.notPendingRetry
         }
         guard let retryEngine else {
@@ -258,7 +263,8 @@ public final class DictationHistoryCoordinator: ObservableObject {
                 polishStatus: result.polishStatus,
                 serverSessionID: result.serverSessionID,
                 variant: result.variant ?? record.variant,
-                secondPass: result.secondPass
+                secondPass: result.secondPass,
+                interrupted: false
             )
             replaceSnapshotRecord(updated)
             return updated
@@ -274,7 +280,8 @@ public final class DictationHistoryCoordinator: ObservableObject {
                 polishStatus: record.polishStatus,
                 serverSessionID: record.serverSessionID,
                 variant: record.variant,
-                secondPass: record.secondPass
+                secondPass: record.secondPass,
+                interrupted: record.interrupted
             ) {
                 replaceSnapshotRecord(updated)
             } else {

@@ -196,6 +196,57 @@ struct SQLiteDictationRecordStoreTests {
     }
 
     @Test
+    func updateRecordKeepsTheInterruptedMarkerWhenTheRetryFailed() async throws {
+        let fixture = makeFixture()
+        defer { fixture.tearDown() }
+
+        let interrupted = DictationRecord(
+            id: UUID(),
+            createdAt: Date(),
+            duration: 3.2,
+            rawText: "First half",
+            polishedText: nil,
+            audioFileName: "dictation-interrupted.wav",
+            interrupted: true
+        )
+        try fixture.createAudioFile(named: "dictation-interrupted.wav")
+        try await fixture.store.append(interrupted)
+        #expect(try await fixture.store.latestRecords()[0].status == .recognitionInterrupted)
+
+        // A failed retry passes the record's current marker: the first-half text must not be derived as delivered
+        let stillInterrupted = try await fixture.store.updateRecord(
+            id: interrupted.id,
+            rawText: interrupted.rawText,
+            polishedText: nil,
+            attemptCount: 1,
+            polishChanged: nil,
+            polishStatus: nil,
+            serverSessionID: nil,
+            variant: nil,
+            secondPass: nil,
+            interrupted: true
+        )
+        #expect(stillInterrupted.status == .recognitionInterrupted)
+        #expect(stillInterrupted.interrupted)
+        #expect(stillInterrupted.attemptCount == 1)
+
+        // A successful retry clears the marker
+        let delivered = try await fixture.store.updateRecord(
+            id: interrupted.id,
+            rawText: "First half and the rest",
+            polishedText: nil,
+            attemptCount: 2,
+            polishChanged: nil,
+            polishStatus: nil,
+            serverSessionID: "retry-sess",
+            variant: nil,
+            secondPass: nil
+        )
+        #expect(delivered.status == .delivered)
+        #expect(delivered.interrupted == false)
+    }
+
+    @Test
     func loadAudioPCMReturnsPCMAndSampleRateFromWAV() async throws {
         let fixture = makeFixture()
         defer { fixture.tearDown() }

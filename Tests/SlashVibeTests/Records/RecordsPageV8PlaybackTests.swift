@@ -188,7 +188,8 @@ actor PlaybackRecordStore: DictationRecordStore {
         polishStatus: VoicePolishStatus?,
         serverSessionID: String?,
         variant: String?,
-        secondPass: String?
+        secondPass: String?,
+        interrupted: Bool = false
     ) throws -> DictationRecord {
         guard let record = records.first(where: { $0.id == id }) else {
             throw DictationRecordError.recordNotFound
