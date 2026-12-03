@@ -1,15 +1,3 @@
----
-doc_type: architecture
-status: accepted
-project: slashvibe
-scope: system
-module: Auth
-tags:
-  - auth
-  - backend
-  - credentials
----
-
 # SlashVibe backend auth layer
 
 ## Responsibility boundary
@@ -45,7 +33,7 @@ flowchart TB
 
 ## Shared instances
 
-[`SpeechComposition`](../../../Sources/SlashVibeApp/Composition/SpeechComposition.swift) creates only **one** `authSession` and one `AuthenticatedURLSession`, injected into all SlashVibe backend clients: `SpeechCapabilitiesClient`, `CloudSpeechSessionStarter`, `RemoteSceneRulesSource`, and `UpdateManifestClient` (built by `SoftwareUpdateComposition` from the same instance). Access / refresh tokens are stored in two `LocalCredentialStore` instances, one per token, both on `UserDefaults.standard`, so credentials are shared app-wide.
+[`SpeechComposition`](../../../Sources/SlashVibeApp/Composition/SpeechComposition.swift) creates only **one** `authSession` and one `AuthenticatedURLSession`, injected into all SlashVibe backend clients: `SpeechCapabilitiesClient`, `CloudSpeechSessionStarter`, `RemoteSceneRulesSource`, and `UpdateManifestClient` (built by `SoftwareUpdateComposition` from the same instance). Access and refresh tokens are stored in two `LocalCredentialStore` instances, one per token, both on `UserDefaults.standard`, so credentials are shared app-wide. Their `service`/`account` storage keys are a stable external boundary; assess migration before changing them. `isLoggedIn` checks whether an access token is present, while `hasLocalCredentials()` checks whether a refresh token is present (a missing access token alone is recoverable via refresh and does not count as signed out).
 
 ## Backend endpoint configuration
 
@@ -56,8 +44,8 @@ The origin is injected uniformly from `Config/Environments/*.xcconfig` through I
 | speech-api | `/v1/speech/capabilities` | ASR / polish capability discovery |
 | speech-api | `/v1/speech/scene-rules` | Scene rules (bundled `scene-rules.json` is the fallback) |
 | speech-api | `/v1/speech/ws` | ASR WebSocket (Bearer validated at handshake) |
-| auth | `/v1/auth/authorize` | Browser authorization page (draft, see [Browser sign-in](browser-sign-in.md)) |
-| auth | `/v1/auth/token` | Exchange authorization code for access / refresh token (draft) |
+| auth | `/v1/auth/authorize` | Browser authorization page (App implemented; backend endpoint pending — see [Browser sign-in](browser-sign-in.md)) |
+| auth | `/v1/auth/token` | Exchange authorization code for access / refresh token (App implemented in `SlashVibeAuthClient` on the same auth base URL; backend endpoint pending) |
 | auth | `/v1/auth/refresh` | Refresh access token |
 | user-api | `/v1/user/me` | Current user profile (best-effort) |
 | user-api | `/v1/update/check` | Update manifest (official build only, and only while signed in) |
@@ -78,7 +66,7 @@ The origin is injected uniformly from `Config/Environments/*.xcconfig` through I
 
 The backend ASR WebSocket validates the Bearer only at handshake and does not re-validate the token while the connection is alive. The REST API validates the token on every request.
 
-If it still fails after the retry, an error is thrown and the business layer maps it to `SpeechFailure`; there is no silent fallback.
+If the retry still fails, the error is thrown and each caller translates it for its domain (for example, `SpeechFailure` in Voice); there is no silent fallback.
 
 ### Unrecoverable auth failure → clear the local session
 
@@ -93,9 +81,9 @@ If it still fails after the retry, an error is thrown and the business layer map
 | No local refresh token | Yes |
 | Other / no code | No |
 
-Backend auth errors are uniformly `{code, message}` (`code` is a stable business code); the client does not use an `errorCode=40000` series. The Mac does not treat a "bare 401 with no `AUTH_*` code" as a session-clearing signal, to avoid misreading a transient transport anomaly as a sign-out.
+Backend auth errors uniformly use `{code, message}` where `code` is a stable `AUTH_*` business code. A bare 401 without one of the session-invalidating `AUTH_*` codes above does not clear the local session, avoiding mistaking a transient transport anomaly for a sign-out.
 
-When the session is invalidated, `SlashVibeAuthSession` clears the local access / refresh tokens and the username cache, and calls back `onSessionInvalidated` (`BrowserSignInStore` → `objectWillChange`).
+When the session is invalidated, `SlashVibeAuthSession` clears the local access / refresh tokens and the profile cache (`usernameKey` / `displayNameKey`), and calls back `onSessionInvalidated` (`BrowserSignInStore.sessionDidExpire()` → sets `@Published signIn.sessionExpired = true`).
 
 ## Refresh single-flight
 
@@ -125,7 +113,7 @@ sequenceDiagram
 // composition root (already exists)
 let authenticatedSession = AuthenticatedURLSession(accessTokenProvider: authSession)
 
-// REST
+// REST (streaming endpoints use authenticatedSession.bytes(for: request) with the same 401 refresh-and-retry)
 var request = URLRequest(url: endpoint)
 request.httpMethod = "POST"
 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -140,7 +128,7 @@ try await authenticatedSession.openWebSocketHandshake(url: wsURL, urlSession: se
 
 Forbidden: each client reading the token directly to set Bearer, building its own 401 retry, or maintaining refresh state at the runner/coordinator layer.
 
-`AuthenticatedURLSession` and `SlashVibeAuthClient` send credentials only to hosts approved by `TokenRecipientPolicy` (officially `slashvibe.ai` and subdomains plus the local loopback), see [Browser sign-in "Host allowlist"](browser-sign-in.md).
+`AuthenticatedURLSession` (via `applyAuthorization(to:)`, checked before reading the token) and `SlashVibeAuthClient` send credentials only to hosts approved by `TokenRecipientPolicy` (officially `slashvibe.ai` and subdomains plus local loopback), see [Browser sign-in, Host allowlist](browser-sign-in.md#host-allowlist).
 
 ## Races and common failures
 

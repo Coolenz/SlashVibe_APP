@@ -1,19 +1,6 @@
----
-doc_type: architecture
-status: draft
-project: slashvibe
-scope: system
-module: Auth
-tags:
-  - auth
-  - oauth
-  - pkce
-  - backend-contract
----
-
 # Browser sign-in (authorization code + PKCE, loopback redirect)
 
-> Status: **draft interface contract**. The App side is implemented per this document; the backend authorization page `/v1/auth/authorize` and token endpoint `/v1/auth/token` are **not available yet**, so new users cannot sign in.
+> The App side is implemented per this contract; the backend authorization page `/v1/auth/authorize` and token endpoint `/v1/auth/token` are **not live yet**, so new sign-ins only work against the local mock backend until the backend ships.
 
 ## What works without signing in
 
@@ -92,18 +79,17 @@ Failure: `302 http://127.0.0.1:38617/auth/callback?error=<error>&state=<state>` 
 
 ### Callback page
 
-The callback page shows the real result of this attempt, in one of three forms: "Signed in / You can close this page now.", "Sign-in cancelled / You can close this page now.", "Sign-in didn't finish / Please sign in again in SlashVibe." (English: You’re signed in / Sign-in cancelled / Sign-in didn’t finish). Detailed reasons are only shown in the App.
+The callback page shows the real result of this attempt, in one of three forms (localized to Chinese or English per `Accept-Language`): "You’re signed in / You can close this tab.", "Sign-in cancelled / You can close this tab.", or "Sign-in didn’t finish / Try again in SlashVibe.". Detailed reasons are only shown in the App.
 
 - After the page loads it opens `slashvibe://open`, and below it there is also an "Open SlashVibe" button pointing to the same link. The browser first asks once whether to open SlashVibe (you can check "always allow"); once allowed, the system brings the app to the front. The app grabbing the foreground by itself is unreliable on macOS: when the browser was just opened or the user is interacting with it, the browser takes the foreground back.
 - The `slashvibe` scheme is registered in `CFBundleURLTypes` in `Config/Info.plist`; `AppDelegate` only accepts `slashvibe://open` and ignores every other link.
-
 - Output only one language, based on the request's `Accept-Language`: if the highest-weighted entry (the earlier one on ties) is Chinese, use Chinese; otherwise and when absent, use English.
 - Light/dark follows the system (`prefers-color-scheme`).
 - Only system fonts are used and no external resources are referenced: the page is served from the local loopback address and should not send requests to third parties.
 
 ### state validation
 
-`state` is validated before `error` / `code`: if it does not match (forged, or a leftover page from a previous sign-in), the whole callback is discarded and "The callback does not match this sign-in" is shown. Each `state` belongs to a single attempt: listening is already closed after a callback arrives and also after a timeout, so an expired or used `state` is never accepted again.
+`state` is validated before `error` / `code`: if it does not match (forged, or a leftover page from a previous sign-in), the whole callback is discarded (`BrowserSignInError.stateMismatch`, surfaced as `.incomplete` / `"Sign-in didn't finish"`). Each `state` belongs to a single attempt: listening is already closed after a callback arrives and also after a timeout, so an expired or used `state` is never accepted again.
 
 ## Token exchange
 
@@ -183,7 +169,7 @@ Transition rules:
 - User cancel is not a failure: cancelling in the app, or the authorization page calling back with `error=access_denied`, both return to `idle` without showing a reason. Other `error` values are handled as "Sign-in didn't finish".
 - When the session is invalidated by the backend, `sessionExpired` is set; the avatar menu shows "Sign-in expired" in the email row position and the last item becomes "Sign in again"; it is cleared after a successful sign-in.
 
-Failure reason classification (`BrowserSignInFailure.init(_:)`):
+Failure reason classification (`BrowserSignInFailure.init?(_:)`):
 
 | `BrowserSignInError` | Category | Title |
 |----------------------|------|------|
