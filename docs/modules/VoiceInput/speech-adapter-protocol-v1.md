@@ -1,11 +1,5 @@
 ---
-doc_type: spec
-status: active
-project: slashvibe
-module: VoiceInput
-tags:
-  - speech
-  - open-source
+kind: reference
 ---
 
 # Speech recognition adapter protocol v1
@@ -18,11 +12,10 @@ Voice input is by nature "audio streams out continuously, text streams back". Th
 
 v1 has only one transport: **a local program + standard input/output**.
 
-- An adapter is installed as a **speech recognition plugin**: the `manifest.json` in the plugin folder states `"kind": "speech-recognition"`, and `entry` points to the adapter (for the format see [plugin-package-v1](../EmbeddedSystemIntegration/plugin-package-v1.md)). The user imports it in "Plugin management" and selects it in "Settings › Voice › Recognition service". It can be written in any language: when `engine` is declared the entry is run by the interpreter the App resolves, otherwise the entry itself must be executable (`chmod +x`).
+- An adapter is installed as a **speech recognition plugin**: the `manifest.json` in the plugin folder states `"kind": "speech-recognition"`, and `entry` points to the adapter (for the format see [plugin-package-v1](../Plugins/plugin-package-v1.md)). The user imports it in "Plugins" and selects it in "Settings › Voice › Recognition service". It can be written in any language: when `engine` is declared the entry is run by the interpreter the App resolves, otherwise the entry itself must be executable (`chmod +x`).
 - **One process per dictation**: it is started when the dictation key is pressed and exits after the session ends. A self-contained entry is started with no command-line arguments; in engine mode the only argument is the absolute path of the entry.
 - **Message format**: both standard input and standard output are **UTF-8 encoded JSON Lines**, one message per line, and each message carries a `type` field.
 - **Standard error**: write whatever you like; the last 600 bytes are written into the SlashVibe log for troubleshooting.
-- **Future extension**: v1.1 plans to add a "connect to a WebSocket address" transport, with exactly the same messages, only carried in text frames.
 
 ## 2. Messages
 
@@ -32,8 +25,8 @@ v1 has only one transport: **a local program + standard input/output**.
 |--------|------|------|
 | `start` | `version` (fixed at 1), `sampleRate`, `encoding` (fixed at `pcm_s16le`), `channels` (fixed at 1), `language` (two-letter primary language, such as `zh`; `null` means auto-detect), `hotwords` (array of strings), `model` (the value of the plugin config item `model`; empty string when not declared or not filled in), `endpoint` (the value of the plugin config item `endpoint`; `null` when not declared or not filled in; an optional field added in v1), `contextPlanned` (boolean: whether a `context` will be sent after this session) | The first message, sent only once per session |
 | `audio` | `data`: base64-encoded PCM | Sent while recording, each carrying about 100 ms of audio |
-| `context` | `lines`: text lines of the screen context (array of strings) | Sent at most once; it may arrive at any moment while audio is being sent, or may not come at all (capture failed or not authorized). It is sent only when the user has turned on the "Screen context" switch; it is never sent when `contextPlanned` is `false`. Suitable for handing to services that support context, to improve proper-noun recognition |
-| `pause` | None | The App detected a clear pause (rules in [custom-speech](custom-speech.md) "Pause hints"). This is only a hint: a whole-utterance model can cut a segment here, and a streaming service can ignore it |
+| `context` | `lines`: text lines of the screen context (array of strings) | Sent at most once; it may arrive at any moment while audio is being sent, or may not come at all (capture failed or not authorized). It is sent only when the "App Structure (AX)" or the "Screen Text (OCR)" switch is on; it is never sent when `contextPlanned` is `false`. Suitable for handing to services that support context, to improve proper-noun recognition |
+| `pause` | None | The App detected a clear pause (rules in [custom-speech](custom-speech.md#pause-hint) ("Pause hint")). This is only a hint: a whole-utterance model can cut a segment here, and a streaming service can ignore it |
 | `finish` | None | The key was released and no more audio will follow |
 | `cancel` | None | The user cancelled. The adapter should exit as soon as possible and does not need to reply |
 
@@ -44,7 +37,7 @@ After `start` is sent, the App starts sending `audio` immediately without waitin
 | `type` | Fields | Meaning |
 |--------|------|------|
 | `ready` | None | The adapter is ready, for example already connected to the provider. It must be sent within **10 seconds**, otherwise it is treated as "unreachable" |
-| `partial` | `text` | An optional interim transcript. The v1 App only writes a log line and does not display it |
+| `partial` | `text` | An optional interim transcript. The v1 App only counts it and does not display it |
 | `final` | `text` | A piece of finalized text; it can be sent 0 to many times, and the App joins them in order: when both sides are ASCII characters a space is added between them, and Chinese and Japanese are joined directly. Do not resend text that was already sent earlier |
 | `done` | None | After `finish` is received, all `final` messages have been sent. Exit the process after sending `done` |
 | `error` | `code`, `message` | A fatal error occurred; exit after sending it. For the values of `code` see section 4 |
@@ -78,14 +71,14 @@ App                          Adapter
 
 ## 4. Errors
 
-| `error.code` | Prompt the user sees | Corresponding App error code |
+| `error.code` | Prompt the user sees (`Voice.xcstrings`) | Corresponding App error code |
 |--------------|----------------|-----------------|
-| `unauthorized` | The recognition service rejected the API Key; check in Settings | `CUSTOM_ASR_UNAUTHORIZED` |
-| `quota` | The recognition service quota is used up or rate limited | `CUSTOM_ASR_QUOTA_EXCEEDED` |
-| `unreachable` | Cannot reach the recognition service (recording saved) | `CUSTOM_ASR_UNREACHABLE` |
-| `network` | Network unavailable (recording saved) | `CUSTOM_ASR_NETWORK_UNAVAILABLE` |
-| `not-configured` | The recognition service is not configured yet; check in Settings | `CUSTOM_ASR_NOT_CONFIGURED` |
-| `failed` or other values | Adapter recognition failed (recording saved) | `CUSTOM_ASR_COMMAND_FAILED` |
+| `unauthorized` | "Your recognition service rejected the API key / Check Settings" | `CUSTOM_ASR_UNAUTHORIZED` |
+| `quota` | Recognition service quota used up or rate limited | `CUSTOM_ASR_QUOTA_EXCEEDED` |
+| `unreachable` | "Can't reach your recognition service" (+ "Recording saved" when saved) | `CUSTOM_ASR_UNREACHABLE` |
+| `network` | Network unavailable (+ "Recording saved" when saved) | `CUSTOM_ASR_NETWORK_UNAVAILABLE` |
+| `not-configured` | "Recognition service isn't set up yet / Check Settings" | `CUSTOM_ASR_NOT_CONFIGURED` |
+| `failed` or other values | "Recognition plugin failed" (+ "Recording saved" when saved) | `CUSTOM_ASR_COMMAND_FAILED` |
 
 - `message` is only written to the log and not shown to the user, and **do not put the Key in it**.
 - Before starting the process the App first checks the following situations, and when a problem is found pressing the dictation key reports the error directly:
@@ -98,7 +91,7 @@ App                          Adapter
 
 - The plugin config item `apiKey` (type `secret`) is stored in the plugin's hosted configuration `~/.slashvibe/plugin-configs/<id>.json` (readable and writable only by the current user), and is passed to the adapter only through the environment variable `SLASHVIBE_API_KEY`; when not filled in, this variable is not set. It does not appear in command-line arguments, standard input or logs.
 - The config item `model` is passed to the adapter as-is through `start.model`, and `endpoint` through `start.endpoint`; the App does not interpret them. The adapter can use `model` as a model name, a route name or anything else.
-- Each recognition plugin has three switches in the App, "Screen context / OCR / Hotwords" (managed by the host, no need to declare them in the manifest). After the user turns one off, the App neither captures nor sends the corresponding content in this dictation: when hotwords are off `start.hotwords` is an empty array; when neither screen context nor OCR is available `contextPlanned` is `false` and no `context` is sent. The adapter does not need to read these three switches itself.
+- Each recognition plugin has three switches in the App, "App Structure (AX)" / "Screen Text (OCR)" / "Personal dictionary as hotwords" (managed by the host, no need to declare them in the manifest). After the user turns one off, the App neither captures nor sends the corresponding content in this dictation: when hotwords are off `start.hotwords` is an empty array; when neither screen context nor OCR is available `contextPlanned` is `false` and no `context` is sent. The adapter does not need to read these three switches itself.
 - The other config items (and the ones above) are all in the JSON file pointed to by the environment variable `SLASHVIBE_PLUGIN_CONFIG`, which the adapter can read itself. The adapter can also not use these at all and read some other configuration file or the keychain itself.
 - A few other environment variables: `SLASHVIBE_ADAPTER_PROTOCOL=1`; `SLASHVIBE_PLUGIN_DATA` (the plugin's private data directory, kept after uninstall); `SLASHVIBE_PLUGIN_LANGUAGE` (the App UI language); and `PATH` (see section 6).
 
@@ -106,8 +99,8 @@ App                          Adapter
 
 - The adapter runs as the current user, and the App has no sandbox, so it can access everything you can access in the terminal. **Only import plugins you wrote yourself or whose code you have reviewed.**
 - The App only runs the recognition plugins already installed in the plugin directory and never downloads programs automatically.
-- What you say is handed to the adapter as audio, hotwords are handed to it too, and if "Screen context" is on, the text on the screen is handed to it as well. Where the adapter sends this data is the responsibility of its author.
-- `PATH` is the `PATH` the App obtains from your login shell (the App's own when it cannot be obtained), the same as device plugins, so tools installed by Homebrew and the like can generally be found by name. The interpreter declared in `engine` is resolved by the App as "the login shell's PATH → common install locations", and when the version is not satisfied the reason is shown in Plugin management.
+- What you say is handed to the adapter as audio, hotwords are handed to it too, and if the "App Structure (AX)" or "Screen Text (OCR)" switch is on, the text on the screen is handed to it as well. Where the adapter sends this data is the responsibility of its author.
+- `PATH` is the `PATH` the App obtains from your login shell (the App's own when it cannot be obtained), the same as device plugins, so tools installed by Homebrew and the like can generally be found by name. The interpreter declared in `engine` is resolved by the App as "the login shell's PATH → common install locations", and when the version is not satisfied the reason is shown in Plugins.
 - The working directory is not guaranteed to be any particular directory, so use absolute paths in the adapter.
 
 ## 7. Versions and compatibility

@@ -1,89 +1,72 @@
----
-doc_type: architecture
-status: accepted
-project: slashvibe
-scope: module
-module: VoiceInput
-tags:
-  - dictionary
-  - auto-learn
----
+# Auto-add to dictionary
 
-# Auto-Add to Dictionary (Learning Words from Corrections)
-
-## What It Does
-
-After voice text is pasted into another app, users often fix misheard names and terms by hand. SlashVibe records the corrected word and puts it in the personal dictionary (source marked "Auto-added"). The dictionary is uploaded as hot words with every recognition, so the next time it is heard correctly.
-
-Switch: Settings › Voice › "Auto-add corrected words", on by default.
-
-## Prior Art
-
-| Project | License | How it works | What we took |
-|---|---|---|---|
-| [OpenWhispr](https://github.com/OpenWhispr/openwhispr) `src/utils/correctionLearner.js`, `src/helpers/textEditMonitor.js` | MIT | After pasting, read the input field through Accessibility every 0.5 seconds for up to 30 seconds; align the original and the edited text word by word, and look for "one word replaced by another" | Polling interval; a change of more than half counts as a rewrite; do not learn short or common words; edit distance threshold 0.65; common word list |
-| [VoiceInk](https://github.com/Beingpax/VoiceInk) `Features/Dictionary/AutoLearn/` | GPL-3.0 | Observe for up to 60 seconds, ending early when focus leaves; use 16 characters before and after the paste position as anchors to find the changed segment in the final text; at most 3 per run; word-form changes do not count | 60 seconds, end when focus leaves; 16-character anchors; 3 per run; word-form change filter; English phrases of at most 3 words |
-| [Wispr Flow](https://docs.wisprflow.ai/articles/4052411709-Teach-Flow-your-words-with-the-dictionary) (closed source) | — | A settings switch; auto words the user deleted are not added back | Deleted auto words are recorded and not added back automatically |
-
-The code was written by us and nothing was copied. Both open-source projects split words only by spaces, which does not work for Chinese; the Chinese part is our own approach (see below).
+After voice text is pasted into another app, users often fix misheard names and terms by hand. When they do, SlashVibe adds the corrected word to the dictionary (origin `learned`, shown as "Auto-added"), and it is sent as a hot word with the next recognition. The switch is "Auto-add corrected words" in the Writing group of Settings › Voice, on by default.
 
 ## Flow
 
-1. **Trigger**: voice text is delivered successfully by "paste" (`TranscriptDeliveryOutcome.pasted`) and the switch is on. The delivery result is returned as is, and observation runs in the background; a new delivery cancels the previous observation that has not finished.
-   Entry: `SlashVibeApp/Composition/AutoLearningTranscriptPublisher.swift`.
-2. **Find the pasted segment** (`AXDictationEditObserver`): read the system focused input field (not this app, not a password field). After pasting, wait 0.3 seconds and then read, trying up to 4 times, until this text appears in `AXValue`. The position prefers the cursor (after pasting the cursor is at the end of this segment); when the cursor cannot be read, require the text to appear only once in the input field, otherwise give up.
-3. **Wait for the user to finish editing**: read once every 0.5 seconds. It ends when focus leaves this input field, the input field is cleared (mostly sent by pressing Return), or 60 seconds pass, taking the last content read.
-4. **Find the edited segment**: use 16 characters before and after the paste position as anchors to locate it in the final content; give up if the anchors are not unique, and do not guess.
-5. **Extract words** (`DictationCorrectionLearner`, a pure algorithm in the domain layer): see below.
-6. **Store** (`UserDictionaryCoordinator.learn(from:)`): skip words already in the dictionary or deleted by the user; when the dictionary is full (200 entries) nothing is added, and the user's own words are not pushed out. One learning run publishes only one snapshot.
+1. **Trigger**: the delivery outcome is `pasted` and the switch is on. The outcome is returned unchanged and the observation runs in the background; a new delivery cancels the previous observation that has not finished. The entry point is `AutoLearningTranscriptPublisher`. What `pasted` means is in [text-delivery](text-delivery.md).
+2. **Find the pasted segment**: read the system's focused input field (it belongs to another app and is not a password field). After the paste, read every 0.3 seconds, up to 4 times, until the text appears in `AXValue`.
+   - The position prefers the cursor: after a paste the cursor sits at the end of the pasted text, so the text of equal length before the cursor is compared.
+   - When the cursor cannot be read or does not match, the pasted text must appear exactly once in the field; otherwise the observation gives up.
+   - A paste longer than 12,000 characters is skipped.
+3. **Wait for the user's edit**: read every 0.5 seconds until focus leaves the field, the field is cleared (mostly by pressing Return to send), the value can no longer be read, or 60 seconds pass. The last content read is used.
+4. **Find the edited segment**: the last 16 characters before the paste position and the first 16 after it are anchors that locate the segment in the final content. When the paste sits at the start or the end of the field, the missing side is not required. Each anchor must occur exactly once, compared character for character with case; a missing or ambiguous anchor ends the observation, and nothing is guessed.
+5. **Extract words**: `DictationCorrectionLearner`, a pure function in the domain layer; the rules are in the next section.
+6. **Store**: `UserDictionaryCoordinator.learn(from:)`. Words already in the dictionary and auto-added words the user deleted are skipped. When the dictionary is full nothing is added, and the user's own words are never pushed out. One learning run writes at most the remaining capacity and publishes one snapshot.
 
-## Extraction Rules
+## Extraction rules
 
-Segmentation: a run of Latin letters and digits (including hyphens and apostrophes inside a word) counts as one word; each Chinese character (and kana and Hangul) counts on its own; the rest are separators. Words are aligned by longest common subsequence, comparing case-sensitively. Only replacements of the form "delete a segment, immediately insert a segment" are taken; pure additions or pure deletions do not count as corrections.
+**Segmentation**: a run of letters and digits is one word; a hyphen or apostrophe inside the run is part of the word, a trailing one is not. Each Chinese character, kana and Hangul syllable is a word on its own. Everything else is a separator. The two word sequences are aligned by longest common subsequence, comparing case-sensitively. Only a replacement counts as a correction: a span deleted and a span inserted at the same place. Pure additions and pure deletions are ignored.
 
-Overall filter: if the replaced words (by character for Chinese) exceed half of the original, it is treated as a rewrite and nothing is learned. At most 3 words are learned per run.
+**Overall filter**: when the replaced words exceed half of the original (counted by character for Chinese), the edit is a rewrite and nothing is learned. At most 3 words are learned from one edit.
 
-English (including mixed text):
+The approach follows two open-source dictation tools, OpenWhispr and VoiceInk's Auto Learn. Both split words on spaces only, which does not work for Chinese, so the Chinese rules are this project's own. The sources are cited in the comments above `DictationCorrectionLearner` and `AXDictationEditObserver`.
 
-- A learned phrase has at most 3 words (e.g. "Claude Code"); when more words were changed in a row and the word counts before and after are equal, words are paired one to one and judged individually.
-- At least 3 characters; not in the common word list.
-- Word-form changes (adding s, es, ed, ing, etc.) do not count.
-- Edit distance of the old and new words with spaces removed / the length of the longer one ≤ 0.65.
-- Only case or spacing changed: learned only if there is an uppercase letter in the middle (github → GitHub, iphone → iPhone) or the words were joined (open whisper → OpenWhispr); changing only the first letter of a sentence to uppercase is not learned.
+### English
 
-Chinese:
+- A learned phrase has at most 3 words, for example "Claude Code". When more than 3 words changed in a row and the counts before and after are equal, the words are paired one to one and judged individually.
+- A word has at least 3 characters, at most 30, contains a letter, and is not in the common word list.
+- A word-form change is not a correction: one word is the other plus the suffix s, es, ed, d, ing, er, est or 's.
+- With spaces removed and lowercased, the edit distance between the old and the new word divided by the length of the longer one is at most 0.65.
+- When only case or spacing changed, the word is learned in two cases only: an uppercase letter follows the first character (github → GitHub, iphone → iPhone), or the word count differs, meaning words were split or joined (open whisper → OpenWhispr). Capitalizing the first letter alone is not learned.
 
-- The length difference before and after does not exceed one times (mostly misheard, not rewritten).
-- Use the system word segmentation (Foundation `enumerateSubstrings(.byWords)`, which supports Chinese) to find the word where the change sits. Names and terms not in the system dictionary are split into single characters (the person name "Zhang San-feng" splits as "Zhang San / feng", "Feishu" as "Fei / shu", the person name "Li Lei" as "Li / Lei"), and these are exactly the words to learn: adjacent single-character segments are merged in; if that is still fewer than two characters, the immediately adjacent short word (at most 3 characters) is merged in.
-- A learned word is 2 to 6 characters.
+### Chinese
 
-Examples (all in the tests; the Chinese examples are described in English):
+- The new and old spans differ by at most about twice: the longer one is at most the shorter one × 2 + 1. A larger difference is a rewrite.
+- The system word segmentation (Foundation `enumerateSubstrings(.byWords)`) finds the word the change sits in. Names and terms missing from the system dictionary are split into single characters, and those are exactly the words to learn: adjacent single characters are merged in first; when the span is still under two characters, the adjacent word of at most 3 characters is merged in, the one before first, otherwise the one after.
+- A learned word has 2 to 6 characters.
 
-| Original | After | Learned |
+### Examples
+
+| Original | After edit | Learned |
 |---|---|---|
 | Please send the deck to Shunade by Friday | …to Sinead by Friday | Sinead |
 | I use github every day | I use GitHub every day | GitHub |
-| "Use cloud code to change this" (Chinese sentence) | "Use Claude Code to change this" | Claude Code |
-| "Hand this to Doubao-misheard-as-another-word" (Chinese sentence, a misheard name of a chatbot product) | the same sentence with the correct product name | the corrected product name (Doubao) |
-| "Today meeting with Zhang San-feng (misheard final character)" (Chinese sentence) | the same sentence with the correct final character | the corrected person name (Zhang San-feng) |
-| why did it break | what did it break | (not learned: common word) |
-| run the test again | run the tests again | (not learned: word-form change) |
+| 今天和张三丰开会， | 今天和张三峰开会， | 张三峰 (a person's name; the last character was misheard) |
+| 请联系李蕾确认 | 请联系李雷确认 | 李雷 (a person's name) |
+| why did it break | what did it break | Nothing: common word |
+| run the test again | run the tests again | Nothing: word-form change |
 
-## Data
+## What the user sees
 
-- `dictionary_entries.source`: `manual` (added by the user or imported) or `learned`. Database migration #8 adds the column, and existing words are all `manual`.
-- `dictionary_rejected_learned`: dedup keys of auto words the user deleted. Written when a `learned` word is deleted; these words are not added back automatically, and manual additions by the user are unaffected.
-- The "Auto-added" category of the dictionary page shows `learned` words; when there are none it explains where words come from, and when the switch is off it says where to turn it on.
+- **Notice**: when words are learned, "Added to dictionary: …" appears at the bottom center of the screen, above the recording capsule, with an Undo button; it disappears after 5 seconds. Undo deletes the words learned in that run; because their origin is `learned`, they are not auto-added again.
+- **Dictionary page**: the "Auto-added" filter shows the `learned` words. While there are none, the page explains where the words come from; when the switch is off, it says to turn it on in Settings › Voice.
 
-## Privacy and Boundaries
+## Privacy and boundaries
 
-- Read-only, writes no Accessibility attribute; password fields are not read; this app's own input fields are not read.
-- Only the pasted segment and 16 characters before and after it are looked at; content does not leave this Mac and is not written to logs (the log records only "how many words were learned").
-- Requires the Accessibility permission (which voice input needs anyway); without the permission nothing is observed.
+- **Read-only**: the observer only reads Accessibility attributes and writes none. It reads other apps' fields only and skips password fields.
+- **The field's text stays on this Mac**: the observer reads the whole field value on every poll but hands only the pasted segment, before and after the edit, to word extraction. Logs carry outcomes and counts only.
+- **A learned word is stored in the dictionary**, and from then on it is sent like every other dictionary word, as a hot word at session start; the rules are in [dictionary](dictionary.md).
+- **Permission**: Accessibility is required; without the permission there is no observation.
 
-## Known Limitations
+## Known limitations
 
-- The input fields of some apps do not expose content through Accessibility (some Electron apps, web editors, terminals), and nothing is learned there.
-- If the user edits only after 60 seconds, or does not leave the input field or send after finishing and more than 60 seconds pass, the content at 60 seconds is used.
-- Chinese relies on the system word segmentation, and occasionally a word is learned as a phrase with one extra character; the user can delete it on the dictionary page, and deleted ones are not added back.
-- There is no "learned a new word" notification; learned words can be seen only in the "Auto-added" category of the dictionary page.
+- Some apps do not expose their input fields through Accessibility (some Electron apps, web editors, terminals), and nothing is learned there.
+- Chinese relies on the system word segmentation, and occasionally a word is learned as a phrase with one extra character. The user can delete it on the Dictionary page, and a deleted word is not auto-added again.
+
+## Related
+
+- Related: [[modules/VoiceInput/dictionary]]
+- Related: [[modules/VoiceInput/text-delivery]]
+- Implemented by: `Sources/SlashVibeApp/Composition/AutoLearningTranscriptPublisher.swift`, `Sources/SlashVibeInfrastructure/Dictionary/AXDictationEditObserver.swift`, `Sources/SlashVibeDomain/Dictionary/DictationCorrectionLearner.swift`, `Sources/SlashVibeApp/Overlays/LearnedWord/LearnedWordToastController.swift`; wired in `Sources/SlashVibeApp/Composition/SpeechComposition.swift` and `Sources/SlashVibeApp/Composition/AppDependencies.swift`
+- Tests: `Tests/SlashVibeLogicTests/App/Dictionary/DictationCorrectionLearnerTests.swift`, `Tests/SlashVibeLogicTests/App/Dictionary/AXDictationEditObserverTests.swift`, `Tests/SlashVibeLogicTests/App/Dictionary/UserDictionaryAutoLearnTests.swift`

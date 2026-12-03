@@ -62,7 +62,8 @@ When a change involves a trade-off, these decide it.
 | touch the device link, settings, or firmware update | [Device overview](docs/modules/Device/overview.md); for firmware, [Device firmware update](docs/modules/Device/device-firmware-update.md) |
 | touch the plugin host or plugin protocols | [Plugins overview](docs/modules/Plugins/overview.md); for author-facing SDK changes, [sdk/README.md](sdk/README.md) → [sdk/AGENTS.md](sdk/AGENTS.md) |
 | touch Agent Monitor | [AgentMonitoring overview](docs/modules/AgentMonitoring/overview.md) → [design.md](docs/modules/AgentMonitoring/design.md), the sole authority → [providers](docs/modules/AgentMonitoring/providers.md) |
-| touch the voice runtime | [Speech runtime](docs/modules/VoiceInput/speech-runtime.md) |
+| touch microphone routing or audio capture | [Audio capture](docs/modules/VoiceInput/audio-capture.md) |
+| touch how text is pasted into the target app | [Text delivery](docs/modules/VoiceInput/text-delivery.md) |
 | touch dictation records | [Dictation records](docs/modules/VoiceInput/dictation-records.md) |
 | touch backend auth | [Backend auth](docs/modules/Auth/backend-auth.md) |
 | change app launch, permissions, or signing | [Application shell](docs/modules/App/application-shell.md), [Permissions](docs/modules/App/permissions.md), [signing pitfalls](docs/pitfalls/local-signing-and-permissions.md) |

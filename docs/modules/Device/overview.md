@@ -93,7 +93,7 @@ In the host app, `AppDependencies` creates `DeviceRuntimeIPCClient` (providing t
 - Depends on: [[adr/0001-macos-app-as-business-source]]
 - Depends on: [[adr/0009-device-runtime-process-isolation]]
 - Depends on: [[adr/0010-host-device-contract-separation]]
-- Related: [[modules/VoiceInput/speech-runtime]]
+- Related: [[modules/VoiceInput/audio-capture]]
 - Related: [[modules/Plugins/overview]]
 - Implemented by: the `SlashVibeDevice*` targets and matching device subdirectories under `SlashVibe{Domain,Application,Infrastructure}`
 - Tests: `Tests/SlashVibeTests/Device/`, `Tests/SlashVibeLogicTests/Device/`

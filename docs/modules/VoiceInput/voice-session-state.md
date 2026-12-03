@@ -1,162 +1,151 @@
----
-doc_type: architecture
-status: accepted
-project: slashvibe
-scope: voice-session
-module: VoiceInput
-tags:
-  - speech-runtime
-  - voice
-  - state-machine
----
-
 # Voice session state machine matrix
 
-> Current behavior contract. Edge-case transition rulings are in the "Transition rules" section of [speech-runtime](speech-runtime.md).
->
-> The stop path and failure settlement follow [Capture line and settlement semantics](capture-settlement.md) ([ADR 0006](../../adr/0006-dictation-capture-line-and-settlement.md)): finalizing entry condition = the user has stopped, a keyUp from any source stops the microphone immediately (tutorial exception), A/B failure classification (class B marks defer settlement), closed has two roles, noSpeech settles immediately.
+This page describes `VoiceCaptureSessionRunner` as it is today: the six states, the handling of every event in every state, and how a failure becomes user-facing copy. The stop path, the failure classification (class A / class B) and the timeout budgets are in [Capture line and settlement semantics](capture-settlement.md) ([ADR 0006](../../adr/0006-dictation-capture-line-and-settlement.md)); this page does not repeat them.
 
-## 1. States and events
+## States and events
 
 | State | Meaning |
-|------|------|
+|---|---|
 | `idle` | No session |
-| `preparing` | After key down: permission gate, start capture, capture target, caps, assemble request |
-| `connecting` | WS handshake |
+| `preparing` | After key down: sign-in and network preflight, permission, capture start, focus target, caps, request assembly |
+| `connecting` | `session.start` handshake |
 | `recording` | Streaming audio |
-| `finalizing` | The user has stopped (input ended, processing): drain the buffer, finalize, then wait for closed |
-| `failed` | Failure (details in `SpeechFailure` + `userMessage`) |
+| `finalizing` | The user has stopped (input ended, processing): drain the buffer, send finalize, wait for `closed` |
+| `failed` | Failure. Details live in `SpeechFailure` and the snapshot's `userMessage` |
 
-Events: external = `keyDown(board)`, `keyDown(macOS)`, `keyUp`, `overlayStop`, `overlayCancel`.
-Internal = `permissionDenied`, `captureStartFailed`, `capsLoaded`, `capsFailed`, `sessionStarted`, `sessionStreamMissing`, `sessionStartFailed`, `latchTimerFired`, `audioPumpEnded`, server events (`serverFinal`/`serverPolishDone`/`serverError(fatal|nonFatal)`/`serverClosed`/`serverStreamEnded`), `maxSessionDeadline`, `settleTimeout`, `recoveryTimeout`, `linkUnsatisfied` (the network path stays unsatisfied during finalizing, a dead-link probe hint).
+External events arrive from `VoiceSessionCoordinator`. The press and release of Screen KEY1 and of a Mac trigger produce `keyDown(source)` / `keyUp`. Confirm (KEY2 under the default keymap) and the overlay's ✓ produce `overlayStop`. Cancel (KEY3 under the default keymap) and the overlay's × produce `overlayCancel`.
 
-## 2. Transition matrix
+Internal events are the runner's own receipts, all normalized into `VoiceCaptureSessionEvent`: `permissionDenied`, `captureStartFailed`, `capsLoaded`, `capsFailed`, `sessionStarted`, `sessionStreamMissing`, `sessionStartFailed`, `latchTimerFired`, `audioPumpEnded`, the server events (`serverFinal`, `serverPolishDone`, `serverError`, `serverClosed`, `serverStreamEnded`), `maxSessionDeadline`, `settleTimeout`, `recoveryTimeout`, `linkUnsatisfied`.
+
+One more entry bypasses the event enum: `interrupt()`, called by `ScreenVoiceInputCoordinator.reset()`.
+
+## Transition matrix
+
+Three conventions:
+
+- "Screen KEY1 pressed again" means Screen KEY1 is pressed again while a recording is active.
+- "Cancel" has the same result in preparing, connecting, recording and finalizing: the generation advances, teardown runs, one `.cancelled` completion is emitted, and no dictation record is written.
+- `interrupt()` has the same result in preparing, connecting and recording: **failed** with `.internalError`, attributed to the device.
 
 ### idle
-- `keyDown(any)` → **preparing**: begin(), gen += 1, create session, permission gate, startCapture, start latch if board, start runSession.
-- Others are no-ops.
+
+- `keyDown` (any source) → **preparing**: `begin()` advances the generation, creates the session, and runs the sign-in and network preflight and then capture start (including the permission gate); Screen KEY1 starts the tap/hold timer; `runSession` starts.
+- Every other event is a no-op.
 
 ### preparing
-- `keyDown(board, same source)` / `keyUp`(board `.hold` / macOS) / `overlayStop` → **finalizing**: `endRequestedBeforeReady`, stop the microphone immediately and enter finalizing (tutorial exception: keep the old delayed-stop path). When the stop precedes completion of startup (inside the permission dialog / startup retry window), it stops as soon as startup completes.
-- `keyUp`(board, pushToTalkMode nil) → preparing + `.tap`.
-- `overlayCancel` → **idle**: gen += 1, teardown, completion nil.
+
+- `keyDown` (Screen KEY1 pressed again) / `keyUp` (hold already decided, or a Mac trigger) / `overlayStop` → **finalizing**: `endRequestedBeforeReady` is recorded, the microphone stops at once and finalizing is entered. The tutorial is the exception and keeps the delayed-stop path. When the stop arrives before capture start has completed (during the permission dialog or the start retry window), capture stops as soon as the start completes.
+- `keyUp` (Screen KEY1, tap or hold not yet decided) → stays in preparing, decided as `.tap`.
 - `permissionDenied` → **failed** `.permissionDenied`; `captureStartFailed` → **failed** `.internalError`.
-- Class A preflight fails (no network interface) → **failed** `.networkUnavailable` (local offline evidence), no microphone start; no local credentials → no microphone start, completes directly as `.cancelled` (no hint, no record).
-- `capsFailed` → class B mark: stay in preparing, quiet; settle on stop (see the finalizing row).
-- `capsLoaded`: preparing → **connecting**; finalizing (stop already expressed) → no-op, the handshake continues in the background.
-- `latchTimerFired` → preparing + `.hold`.
-- Others are no-ops.
+- Class A preflight failure → **failed**, microphone not started. No network interface → `.networkUnavailable`, and local offline evidence is recorded. SlashVibe Cloud selected without local credentials → `.loginRequired`, prompt `voice.error.signInOrConnectSpeech`, 2.8 s dwell, no record.
+- `capsFailed` → class B mark: recorded only; stays in preparing with no prompt, settled when the user stops.
+- `capsLoaded`: stays in preparing → **connecting**; already in finalizing (user has stopped) → no-op, the handshake continues in the background.
+- `latchTimerFired` → stays in preparing, decided as `.hold`.
 
 ### connecting
-- `keyDown(board, same source)` / `keyUp`(board `.hold` / macOS) / `overlayStop` → **finalizing**: `endRequestedBeforeReady`, stop the microphone immediately (tutorial exception as above).
-- `keyUp`(board, pushToTalkMode nil) → connecting + `.tap`.
-- `overlayCancel` → **idle**: gen += 1, teardown, completion nil.
-- `sessionStarted`(flag false) → **recording**: commit + startAudioPump.
-- `sessionStarted`(flag true) → stay **finalizing**: start the pump to drain buffered audio → drainAndFinalize, without bouncing back to recording (the tutorial's delayed stop path still passes through recording briefly before wrapping up).
+
+- `keyDown` (Screen KEY1 pressed again) / `keyUp` (hold already decided, or a Mac trigger) / `overlayStop` → **finalizing**: same as preparing.
+- `keyUp` (Screen KEY1, not yet decided) → stays in connecting, decided as `.tap`.
+- `sessionStarted` (stop not requested) → **recording**: commits the state and starts the audio pump.
+- `sessionStarted` (stop requested) → stays in **finalizing**: starts the audio pump to drain the buffered audio, then `drainAndFinalize`, without going back to recording. The tutorial's delayed-stop path passes through recording briefly before wrapping up.
 - `sessionStreamMissing` → **failed** `.internalError`.
-- `sessionStartFailed` → if the user has stopped (finalizing) → **failed** mapped, settled immediately; otherwise class B mark: stay in connecting, quiet, settle on stop.
-- `latchTimerFired` → connecting + `.hold`.
-- Others are no-ops.
+- `sessionStartFailed`: user has stopped → **failed**, mapped from the error, settled at once; otherwise a class B mark: stays in connecting, settled when the user stops.
+- `latchTimerFired` → stays in connecting, decided as `.hold`.
 
 ### recording
-- `keyDown(board, same source)` / `keyUp`(board `.hold` / macOS) / `overlayStop` / `maxSessionDeadline` → **finalizing** (stopping commits finalizing and arms the settle watchdog; then drain the buffer → send finalize → wait for wrap-up, all within the finalizing state). When a class B mark already exists (recognition interrupted / connection failed), it does not wrap up toward a dead session and settles directly by the mark: recognition interrupted → no text pasted, first-half text + full recording filed; failure → `failed` mapped.
-- `keyUp`(board, pushToTalkMode nil) → recording + `.tap`; `.tap` → no-op.
-- `overlayCancel` → **idle**: gen += 1, teardown, completion nil.
-- `serverFinal` / `serverPolishDone` → recording, accumulate text.
-- `serverError(nonFatal)` → recording, show a hint only for `WS_AUDIO_IDLE`.
-- `serverError(fatal)`: `WS_NO_SPEECH` → **failed** (stop the microphone and settle immediately — the server has proven sustained silence); others → class B mark, recording continues, quiet, settle on stop.
-- `serverClosed` → recording + recognition-interrupted mark (no settlement, no microphone stop, no hint); when the user stops, it settles with the recognition-interrupted outcome.
-- `serverStreamEnded` → class B mark, recording continues (the pump tolerates dead connections chunk by chunk, and the recording bypass is not cut), settle on stop.
-- `audioPumpEnded`: captureEndExpected false → **failed** `.internalError`; true → no-op (drain already awaited).
-- `latchTimerFired` → recording + `.hold`.
-- Others are no-ops.
+
+- `keyDown` (Screen KEY1 pressed again) / `keyUp` (hold already decided, or a Mac trigger) / `overlayStop` / `maxSessionDeadline` → **finalizing**: the settle watchdog starts on entry; then drain the buffer → send finalize → wait for wrap-up, all inside finalizing. With a class B mark already present, the session is not finalized toward a dead connection; the mark settles it directly: recognition interrupted → nothing is pasted, the partial text and the full recording are filed; connection failure → **failed**.
+- `keyUp` (Screen KEY1, not yet decided) → stays in recording, decided as `.tap`; already `.tap` → no-op.
+- `serverFinal` → stays in recording, accumulates `finalText` (segments joined by a space). `serverPolishDone` → stays in recording, overwrites the stored polish result.
+- `serverError` (non-fatal) → stays in recording; only `WS_AUDIO_IDLE` shows a hint.
+- `serverError` (fatal): `WS_NO_SPEECH` → **failed**, the microphone stops and the failure settles at once because the server has ruled sustained silence; others → class B mark, recording continues, settled when the user stops.
+- `serverClosed` → stays in recording with the recognition-interrupted mark: no settlement, no microphone stop, no prompt; settled as recognition interrupted when the user stops.
+- `serverStreamEnded` → class B mark (`.connectionFailed`), recording continues. The audio pump tolerates send failures chunk by chunk, so the recording side-channel stays intact.
+- `audioPumpEnded`: `captureEndExpected` false → **failed** `.internalError`, attributed to the device; true → no-op, the drain is waiting for it.
+- `latchTimerFired` → stays in recording, decided as `.hold`.
 
 ### finalizing
-- The settle watchdog is armed on entry (the budget covers drain + finalize send + the whole wait for wrap-up); sending the finalize frame is additionally hard-aborted by a 5s client budget (`URLSessionWebSocketTask.send` is not bound by the URLSession timeout and must be set separately), and on timeout the send is cancelled → **failed** `.connectionFailed`.
-- `keyDown` / `keyUp` / `overlayStop` / `maxSessionDeadline` / `latchTimerFired` / `audioPumpEnded` → no-op (the latch/maxSession timers are cancelled on entering finalizing).
-- `overlayCancel` → **idle**: gen += 1, teardown, completion nil.
-- `serverFinal` / `serverPolishDone` → finalizing, accumulate text.
-- `serverError(fatal)` → **failed** `.server`; `serverError(nonFatal)` → no-op (Q3).
-- `serverClosed` → **idle**: completion decision.
+
+- The settle watchdog starts on entry; its budget covers draining, the finalize send and the whole wait for wrap-up. The finalize frame send has its own 5 s client budget, because `URLSessionWebSocketTask.send` is not bound by the URLSession timeout; on expiry the send is cancelled → **failed** `.connectionFailed`.
+- `keyDown` / `keyUp` / `overlayStop` / `maxSessionDeadline` / `latchTimerFired` / `audioPumpEnded` → no-op. The tap/hold and maxSession timers are cancelled on entering finalizing.
+- `serverFinal` / `serverPolishDone` → stays in finalizing, accumulates text.
+- `serverError` (fatal) → **failed** `.server(code:message:)`; non-fatal → no-op.
+- `serverClosed` → **idle**: the completion decision runs.
 - `serverStreamEnded` → **failed** `.connectionFailed`.
-- `settleTimeout` → **failed**, with attribution split two ways: the finalize frame was not delivered (drain/send stuck on a dead link) → `.connectionFailed`; delivered but no wrap-up arrives → `.finalizeTimeout`.
-- `linkUnsatisfied` → **failed** `.networkUnavailable`: the dead-link probe (polling from entering finalizing, confirmed by 2 consecutive unsatisfied) settles early. A hint signal — NWPath cannot see an upstream black hole, and the timeout budgets remain the fallback; no probing during the recording phase.
+- `settleTimeout` → **failed**, attributed by whether the finalize frame was delivered: not delivered (drain or send stuck on a dead link) → `.connectionFailed`; delivered but no wrap-up → `.finalizeTimeout`.
+- `linkUnsatisfied` → **failed** `.networkUnavailable`: from entering finalizing the network path is probed every second; two consecutive unsatisfied results settle early. It is only a speed-up signal: NWPath cannot see an upstream black hole, and the timeout budgets remain the fallback. Nothing is probed during recording.
 
 ### failed
-- `keyDown(any)` → **preparing**: cancel recoveryTask, session=nil, begin.
+
+- `keyDown` (any source) → **preparing**: cancels `recoveryTask`, clears the session, `begin()`.
 - `keyUp` / `overlayStop` → no-op.
-- `overlayCancel` → **idle**: cancel recoveryTask, teardown; **does not emit a second completion (Q8)**.
-- `recoveryTimeout` → **idle**: session=nil, commitIdle.
+- `overlayCancel` → **idle**: cancels `recoveryTask`, teardown; no second completion.
+- `recoveryTimeout` → **idle**: clears the session, commits the idle snapshot. It fires after 1.4 s for most failures and 2.8 s for failures that need the user.
 
-## 3. Exception mapping
+## Exception mapping
 
-Failure copy is not decided one to one by SpeechFailure. Failure settlement first hands the terminal state to `captureRunnerDidCompleteFailure`: it writes the dictation record, re-checks that the audio is on disk (the record is in the snapshot + has playable audio + the file exists), then picks a tier by the save result and attribution marks. In the table below, the `*Saved` notation means split two ways by save result (saved uses the `*Saved` variant, not saved uses the base variant); "fallback" means tier 6. Tier priority from high to low:
+User-facing copy is not decided one to one by `SpeechFailure`. Failure settlement first hands the terminal state to `captureRunnerDidCompleteFailure`: it writes the dictation record, re-checks that the recording is on disk (the record is in the list, has playable audio, and the file exists), then picks copy by the save result and the attribution marks. Below, `*Saved` means two variants by save result: saved uses the `*Saved` variant, not saved the base variant; "fallback" means tier 7. Priority from high to low:
 
 1. `.permissionDenied` → `microphonePermissionRequired`
-2. `.loginRequired` (the official cloud is selected and there are no local credentials, the class A preflight of begin, no microphone start) → `voice.error.signInOrConnectSpeech`; server `AUTH_*` (credentials present but rejected) → `voice.error.requiresLogin`
-3. Device interrupt disconnect (embedded disconnect interrupt, audio pump ended abnormally) → `voice.error.deviceDisconnected(Saved)`
-4. `.networkUnavailable` with local offline evidence (startup preflight NWPath unsatisfied, dead-link probe, `URLError.notConnectedToInternet`) → `voice.error.networkUnavailable(Saved)`; a `.networkUnavailable` without evidence (link lost mid-session) goes to fallback
-5. `WS_NO_SPEECH` verdict → `voice.error.noAudioInput`
-6. Fallback → `voice.error.recordingSaved` / `voice.error.internal`
+2. `.loginRequired` (SlashVibe Cloud selected without local credentials, the class A preflight of `begin`, microphone not started) → `voice.error.signInOrConnectSpeech`; server `AUTH_*` (credentials present but rejected) → `voice.error.requiresLogin`
+3. Speech recognition plugin errors (`CUSTOM_ASR_*`, see [custom-speech](custom-speech.md)) → `voice.error.custom*` / `voice.error.networkUnavailable(Saved)`
+4. Device interrupt (`interrupt()`, or the audio pump ending abnormally) → `voice.error.deviceDisconnected(Saved)`
+5. `.networkUnavailable` with local offline evidence (startup preflight NWPath unsatisfied, dead-link probe, `URLError.notConnectedToInternet`) → `voice.error.networkUnavailable(Saved)`; `.networkUnavailable` without evidence (link lost mid-session) goes to fallback
+6. `WS_NO_SPEECH` → `voice.error.noAudioInput`
+7. Fallback → `voice.error.recordingSaved` / `voice.error.internal`
 
-Empty capture does not override the failure hint to a microphone check; only the `WS_NO_SPEECH` verdict shows "No speech detected"; the long 2.8s dwell of the failure hint is decided by empty capture or NO_SPEECH, and other failures use 1.4s.
+Only `WS_NO_SPEECH` shows "No speech detected"; an empty capture does not rewrite the failure prompt. The 2.8 s dwell applies to `.loginRequired`, empty capture, `WS_NO_SPEECH` and recognition interrupted without playable audio; other failures use 1.4 s.
 
-| Phase | Error | SpeechFailure | userMessage |
-|------|------|---------------|-------------|
-| Permission gate | denied / not granted | `.permissionDenied` | `microphonePermissionRequired` |
-| Capture start | startCapture throws | `.internalError` | Fallback |
-| caps/handshake | `SpeechCapabilitiesError.server` / `SpeechSessionStartError.server` | `.server(code:message:)` | Mapped by code (below) |
-| caps/handshake | `invalidResponse` / `.internalError` | `.internalError` | Fallback |
-| caps/handshake | `AuthTokenError.notAuthenticated` | `.server(AUTH_UNAUTHORIZED)` | `voice.error.requiresLogin` |
-| caps/handshake | `AuthTokenError.sessionInvalidated` | `.server(AUTH_REFRESH_INVALID)` | `voice.error.requiresLogin` |
-| caps/handshake | `AuthTokenError.refreshFailed` | `.internalError` | Fallback |
-| caps/handshake | `URLError.notConnectedToInternet` | `.networkUnavailable` (offline evidence set) | `voice.error.networkUnavailable(Saved)` |
-| caps/handshake | `URLError.networkConnectionLost` / `dataNotAllowed` | `.networkUnavailable` (no evidence) | Fallback |
-| caps/handshake | Other `URLError` (`cannotConnectToHost` / `dnsLookupFailed` / `timedOut`, etc.) | `.connectionFailed` | Fallback |
-| Handshake | `SpeechSessionStartError.connectionFailed/handshakeTimeout/connectionLost/closedBeforeOpened` | `.connectionFailed` | Fallback |
-| Server | `error(fatal: true)` | `.server(code:message:)` | Mapped by code (below) |
+| Stage | Error | SpeechFailure | userMessage |
+|---|---|---|---|
+| Permission | Denied or not granted | `.permissionDenied` | `microphonePermissionRequired` |
+| Capture start | `startCapture` throws | `.internalError` | Fallback |
+| caps / handshake | `SpeechCapabilitiesError.server`, `SpeechSessionStartError.server` | `.server(code:message:)` | By code (rows below) |
+| caps / handshake | `invalidResponse`, `.internalError` | `.internalError` | Fallback |
+| caps / handshake | `AuthTokenError.notAuthenticated` | `.server(AUTH_UNAUTHORIZED)` | `voice.error.requiresLogin` |
+| caps / handshake | `AuthTokenError.sessionInvalidated(code)` | `.server(code)`; `AUTH_REFRESH_INVALID` when the code is empty | The four `AUTH_*` codes → `voice.error.requiresLogin`; others → fallback |
+| caps / handshake | `AuthTokenError.refreshFailed` | `.internalError` | Fallback |
+| caps / handshake | `URLError.notConnectedToInternet` | `.networkUnavailable` (offline evidence recorded) | `voice.error.networkUnavailable(Saved)` |
+| caps / handshake | `URLError.networkConnectionLost`, `dataNotAllowed` | `.networkUnavailable` (no evidence) | Fallback |
+| caps / handshake | Other `URLError` (`cannotConnectToHost`, `cannotFindHost`, `dnsLookupFailed`, `timedOut`, etc.) | `.connectionFailed` | Fallback |
+| Handshake | `SpeechSessionStartError` `connectionFailed` / `handshakeTimeout` / `connectionLost` / `closedBeforeOpened` | `.connectionFailed` | Fallback |
+| Server | `error(fatal: true)` | `.server(code:message:)` | By code (rows below) |
 | Server | `WS_NO_SPEECH` | `.server(WS_NO_SPEECH)` | `voice.error.noAudioInput` |
 | Server | `AUTH_TOKEN_EXPIRED` / `AUTH_TOKEN_INVALID` / `AUTH_UNAUTHORIZED` / `AUTH_REFRESH_INVALID` | `.server(AUTH_*)` | `voice.error.requiresLogin` |
-| Server | `transport` (transport layer disconnected mid-session) | `.server(transport)` | Fallback |
-| Server | `WS_ASR_UPSTREAM` (the server cannot reach the upstream ASR) | `.server(WS_ASR_UPSTREAM)` | Fallback |
-| Server | `WS_FIRST_AUDIO_TIMEOUT` (the server did not receive the first audio packet) | `.server(WS_FIRST_AUDIO_TIMEOUT)` | Fallback |
-| Server | Other codes | `.server(code:message:)` | Fallback |
-| Server | `error(fatal: false)` (WS_AUDIO_IDLE) | Does not fail | Shows `voice.hint.audioIdle` only while recording |
-| Connection | Event stream ends without closed | `.connectionFailed` | Fallback |
+| Server | Any other code | `.server(code:message:)` | Fallback |
+| Speech recognition plugin | `CUSTOM_ASR_*` (all 9) | `.server(CUSTOM_ASR_*)` | `voice.error.custom*` / `voice.error.networkUnavailable(Saved)` |
+| Server | `error(fatal: false)` (`WS_AUDIO_IDLE`) | Does not fail | `voice.hint.audioIdle`, shown only while recording |
+| Connection | Event stream ends without `closed` | `.connectionFailed` | Fallback |
 | Audio pump | Pump ends while not draining | `.internalError` (attributed to the device) | `voice.error.deviceDisconnected(Saved)` |
-| settle | Timing starts on entering finalizing (covering drain + send + wait); budget = finalizeSettle + polish + margin (the sum of the two wrap-up windows from the same source as caps) | Attribution split two ways: finalize frame not delivered `.connectionFailed` / delivered `.finalizeTimeout` | Fallback |
-| finalize send | A single-frame send exceeds 5s (client hard abort; WS send is not bound by the URLSession timeout) | `.connectionFailed` | Fallback |
-| Dead-link probe | The path is unsatisfied 2 consecutive times during finalizing (polling 1s, confirmed in about 2-3s); a hint signal that only speeds up settlement | `.networkUnavailable` (offline evidence set) | `voice.error.networkUnavailable(Saved)` |
-| Delivery | Clipboard write failed (`setString` returns false) | Completes with `.internalError` | `voice.error.clipboardWriteFailed` |
-| Completion | Recording duration <500ms / no deliverable text (empty or only punctuation) / has text | None | None / `voice.error.noAudioInput` (no deliverable text lands an "empty recording" record, see dictation-records.md) / outcome copy |
+| Device interrupt | `interrupt()` | `.internalError` (attributed to the device) | `voice.error.deviceDisconnected(Saved)` |
+| Settlement | Timed from entering finalizing; covers drain, send and wait; budget = finalizeSettle + polish + margin | Finalize frame not delivered `.connectionFailed`; delivered `.finalizeTimeout` | Fallback |
+| Finalize send | A single-frame send exceeds 5 s (client hard abort) | `.connectionFailed` | Fallback |
+| Dead-link probe | Path unsatisfied 2 consecutive times during finalizing (probed every second, confirmed in about 2–3 s) | `.networkUnavailable` (offline evidence recorded) | `voice.error.networkUnavailable(Saved)` |
+| Delivery | Clipboard write fails (`setString` returns false) | Completes with `.internalError` | `voice.error.clipboardWriteFailed` |
+| Completion | Recording under 500 ms / `final.text` has no letter or digit / has text | None | No prompt / `voice.error.noAudioInput` (an "empty recording" record is stored too) / delivery outcome copy |
 
-## 4. Invariants
+## Invariants
 
-- `begin` / `cancel` / `fail` all advance the generation (Q1).
-- finalizing is a bounded state: the settle watchdog is armed on entry, covering pump drain, finalize send and waiting for wrap-up as a whole, and does not depend on any single await returning; sending the finalize frame is additionally hard-aborted by a 5s client budget; the dead-link probe (a hint signal) can trigger settlement early during this time, and the budget fallback is unchanged.
-- Revalidate after any `await`: `isCurrent(gen)` + `session != nil` + the state allows the event.
-- Every terminal state (complete / fail / cancel) emits the completion callback exactly once (success/cancel via `captureRunnerDidComplete`, failure via `captureRunnerDidCompleteFailure` with the save result passed back); a dismiss after `failed` does not emit again.
-- `teardown` closes capture and the client and cancels sessionTask / audioTask / latchTimerTask / maxSessionTask / settleTask; `recoveryTask` is started by fail and cancelled by a keyDown retry or cancel; latchTimerTask / maxSessionTask are also cancelled on entering finalizing.
-- The tap/hold latch is produced only by the on-screen voice key (`HardwareSourceKind.screen`); a keyUp from a macOS source ends it.
-- finalize must be ordered after all audio.
+- `begin`, `cancel` and `fail` each advance the generation. `fail` advances it too so that events already queued after failed are not handled.
+- After every `await`, revalidate: `isCurrent(gen)`, `session != nil`, and that the current state allows the event.
+- finalizing is bounded. The settle watchdog starts on entry and covers draining, the finalize send and the wait for wrap-up, without depending on any single `await` returning; the finalize send has its own 5 s client budget; the dead-link probe can settle early, and the budget fallback is unchanged.
+- finalize is ordered after all audio.
+- The tap/hold latch is produced by Screen KEY1 (`HardwareSourceKind.screen`) only; a keyUp from a Mac trigger ends the recording directly.
+- `teardown` closes capture and the client, cancels `sessionTask`, `audioTask`, `latchTimerTask`, `maxSessionTask`, `settleTask`, `linkProbeTask` and `screenLineTask`, and clears the captured focus target. `recoveryTask` is started by fail and ended by a keyDown retry or a cancel in the failed state. Entering finalizing also cancels `latchTimerTask` and `maxSessionTask`.
+- Every terminal state emits completion exactly once. Success and cancel go through `captureRunnerDidComplete(_:)`; failure goes through `captureRunnerDidCompleteFailure(_:)` and passes the save result back. A cancel after failed does not emit again.
 
-## 5. A2 state feedback mapping
+## Failure retrieval seam
 
-| Trigger point | Runner signal | Product-layer requirement |
-|--------|-------------|-----------|
-| S1 idle/ready | snapshot `.idle` | TBD |
-| S2 start recording | snapshot `.preparing` | Required, one-shot, carrier ≤200ms TBD |
-| S3 recording | snapshot `.recording` | Required, persistent |
-| S4 long-press confirmed | pushToTalkMode `.hold` | TBD |
-| S5 end recording | snapshot `.finalizing` | TBD |
-| S6 processing | `.preparing` / `.connecting` / `.finalizing` | Required, persistent |
-| S7 long audio | No dedicated signal, derived from duration | TBD |
-| S8 complete | `.idle` + `userMessage` + completion | Required, one-shot |
-| S9 failure | `.failed` + `userMessage` + completion | Required, one-shot |
-| S10 network unavailable | `.failed` + `.networkUnavailable` | Required, one-shot |
-| S11 permission missing | `.failed` + `.permissionDenied` | Required, one-shot |
-| S12 connection failed | `.failed` + `.connectionFailed` | TBD |
+- At the terminal state the runner hands the full `VoiceSessionCompletion` to the coordinator. `VoiceSessionCoordinator` decides whether to pass it to `DictationSessionRecorder`: the tutorial and the Screen "Other" row do not pass it.
+- On the failure path the runner waits for the result. `captureRunnerDidCompleteFailure` writes the record, re-checks that the recording is on disk, and returns a Boolean; the runner uses it to choose the "saved" or "not saved" prompt.
+- Which terminal states are recorded, and with which status, is decided by `DictationHistoryCoordinator`; see [Dictation records](dictation-records.md).
 
-## 6. B1.5 failure retrieval seam
+## Related
 
-- Terminal states are dequeued from the coordinator: success/cancel via `captureRunnerDidComplete(_:)`, failure via `captureRunnerDidCompleteFailure(_:)` (awaits writing the record and re-checks the save result); local dictation records (the recording bypass output and the B1.5 three-state mapping) are consumed at the coordinator layer via `DictationSessionRecorder` without intruding into the runner — see [dictation-records.md](dictation-records.md).
+- Depends on: [[adr/0006-dictation-capture-line-and-settlement]]
+- Related: [[modules/VoiceInput/capture-settlement]]
+- Related: [[modules/VoiceInput/audio-capture]]
+- Related: [[modules/VoiceInput/text-delivery]]
+- Related: [[modules/VoiceInput/dictation-records]]
+- Implemented by: `Sources/SlashVibeApplication/Voice/VoiceCaptureSessionRunner.swift`
+- Tests: `Tests/SlashVibeLogicTests/App/Voice/`

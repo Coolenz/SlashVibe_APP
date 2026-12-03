@@ -60,7 +60,7 @@
 
 ## Related
 
-- Related: [[modules/VoiceInput/speech-runtime]]
+- Related: [[modules/VoiceInput/audio-capture]]
 - Related: `Tests/SlashVibeLogicTests/App/Voice/AudioCaptureArchitectureTests.swift` (`CaptureDeviceBinding` regression)
 - Implemented by: `Sources/SlashVibeInfrastructure/Voice/Audio/SystemMicCaptureSource.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Voice/Audio/CaptureDeviceBinding.swift`

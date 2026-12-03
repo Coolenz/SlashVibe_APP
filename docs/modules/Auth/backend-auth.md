@@ -140,7 +140,7 @@ HTTP and WebSocket handshake both trigger refresh retry solely on **HTTP status 
 ## Related
 
 - Related: [[modules/Auth/browser-sign-in]]
-- Related: [[modules/VoiceInput/speech-runtime]]
+- Related: [[modules/VoiceInput/speech-websocket-protocol]]
 - Implemented by: `Sources/SlashVibeInfrastructure/Auth/SlashVibeAuthSession.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Auth/SlashVibeAuthClient.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Auth/AuthenticatedURLSession.swift`

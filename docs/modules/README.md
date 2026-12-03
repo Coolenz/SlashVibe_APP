@@ -37,9 +37,10 @@ There is also the Xcode CLI helper target `SlashVibeAgentBridge` (product `agent
 ## Current Documents
 
 1. **[VoiceInput](VoiceInput/overview.md)** — recording → ASR → polish → paste chain and custom dictionary:
-   - Runtime and state: [voice-session-state](VoiceInput/voice-session-state.md), [speech-runtime](VoiceInput/speech-runtime.md), [speech-websocket-protocol](VoiceInput/speech-websocket-protocol.md), [capture-settlement](VoiceInput/capture-settlement.md) ([ADR 0006](../adr/0006-dictation-capture-line-and-settlement.md)).
+   - Session: [capture-settlement](VoiceInput/capture-settlement.md) (the rules) and [voice-session-state](VoiceInput/voice-session-state.md) (the state matrix) ([ADR 0006](../adr/0006-dictation-capture-line-and-settlement.md)).
+   - Capture and delivery: [audio-capture](VoiceInput/audio-capture.md), [text-delivery](VoiceInput/text-delivery.md).
    - Context, records, and dictionary: [scene-routing](VoiceInput/scene-routing.md), [dictation-records](VoiceInput/dictation-records.md), [dictation-source-context](VoiceInput/dictation-source-context.md), [dictionary](VoiceInput/dictionary.md), [dictionary-auto-learn](VoiceInput/dictionary-auto-learn.md).
-   - Speech recognition plugins: [custom-speech](VoiceInput/custom-speech.md), [custom-speech-guide](VoiceInput/custom-speech-guide.md), [speech-adapter-protocol-v1](VoiceInput/speech-adapter-protocol-v1.md).
+   - Recognition engine: [speech-websocket-protocol](VoiceInput/speech-websocket-protocol.md); speech recognition plugins: [custom-speech](VoiceInput/custom-speech.md), [custom-speech-guide](VoiceInput/custom-speech-guide.md), [speech-adapter-protocol-v1](VoiceInput/speech-adapter-protocol-v1.md).
 2. **[AgentMonitoring](AgentMonitoring/overview.md)** — multi-provider agent observation, reduction, and writeback:
    - Domain design authority: [`AgentMonitoring/design.md`](AgentMonitoring/design.md) (chapter map + glossary, with chapters under [`AgentMonitoring/design/`](AgentMonitoring/design/)); integration profiles in [providers](AgentMonitoring/providers.md); Codex external contracts in [codex-contracts](AgentMonitoring/design/codex-contracts.md).
    - Target E2E design: [end-to-end-testing](AgentMonitoring/end-to-end-testing.md) (mock LLM service, official agent CLI, three assertion surfaces — not in place yet).

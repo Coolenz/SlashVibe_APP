@@ -1,30 +1,23 @@
----
-doc_type: architecture
-status: accepted
-project: slashvibe
-scope: system
-module: VoiceInput
-tags:
-  - speech-runtime
-  - scene-routing
-  - screen-capture
----
+# Scene routing
 
-# Scene routing (context-aware smart dictation)
+When dictation starts, the client classifies the scene from the foreground app (ai / email / work-im / personal-chat / other) and captures screen context from two sources: lines read from the app's Accessibility (AX) tree, and lines recognized by OCR from one screenshot of the focused window. The lines go to two places:
 
-When dictation starts, the client determines the scene from the foreground app (AI / email / work IM / personal chat / Others). There is no AI special case in capture: AX-derived lines feed second-pass recognition via `context.asr` immediately after parsing completes (independent of the polish chain), and are merged with the OCR lines of the frozen focused window into **one** `screenLines` array sent up with `sceneContext` (with the polish chain on, all scenes apply); when the AX final state is empty, OCR lines fall back into `context.asr` (within a 2.5s budget from capture start, relaxed at key-up). The server selects the polish template by scene and style tier. Term extraction (triggered by `context.asr` lines, not limited to scenes, decoupled from the polish chain) has dual consumers for its output: the second-pass engine's bias vocabulary + the EDITS guard; the polish prompt carries only `screen_lines` (`screen_terms` / `term_sources` have been removed).
+- `context.asr`, which enhances recognition. AX lines go first; OCR lines are used only when AX has none.
+- `screenLines` inside `sceneContext`, which feeds polish. It is one array: the AX lines, then the deduplicated OCR lines.
+
+Capture is the same in every scene and ignores the polish switches; only the upload of `sceneContext` depends on them. The server selects the polish template by scene and style tier. Term extraction (triggered by `context.asr` lines, not limited to scenes, decoupled from the polish chain) has dual consumers for its output: the second-pass engine's bias vocabulary + the EDITS guard; the polish prompt carries only `screen_lines` (`screen_terms` / `term_sources` have been removed).
 
 This document maintains only how the context is produced, merged and consumed. For the fields and full sequence of `session.start`, `context.polish` and `polishDone.contextTrace`, see the [ASR and polish WebSocket protocol](speech-websocket-protocol.md).
 
-The source record reuses the same determination and is independent of the polish switch; the web URL is read only when AX context is on and authorized. The server-side scene payload still obeys the polish and scene-awareness switches; the local record adds no upload fields. For the boundaries of source freezing, persistence and icons see [transcription source software and scene](dictation-source-context.md).
+The source app and scene of the local record come from the same classification and do not depend on the polish switches; the browser URL is read only when the AX context switch is on and Accessibility is trusted. The `sceneContext` sent to the server still follows the polish and scene-awareness switches, and the local record adds no upload field. How the source is frozen, stored and drawn is in [source app and scene of a record](dictation-source-context.md).
 
 ## Data flow
 
 ```mermaid
 flowchart LR
   KeyDown["key down"] --> Anchor["Freeze AX focused window → CGWindowID<br/>(exact binding; failure = no context + log)"]
-  KeyDown --> AX["AX body/history clue lines<br/>(all scenes, before determination, depends only on the AX switch)"]
-  Anchor --> Judge["Determine scene bundleId+URL"]
+  KeyDown --> AX["AX lines<br/>(every scene, starts before determination, depends only on the AX switch)"]
+  Anchor --> Judge["Determine scene from bundleId and URL"]
   Judge --> OCR["Frozen window + Vision OCR<br/>(depends only on the OCR switch, decoupled from the polish chain)"]
   Judge --> Start["session.start + base sceneContext"]
   AX --> ASRCtx["context.asr (recognition enhancement, independent channel, at most once)"]
@@ -43,72 +36,102 @@ flowchart LR
 
 | Side | Responsibility |
 |---|---|
-| Client | Scene determination (purely local contains matching), window freezing and OCR, upload of `screenLines` / `context.asr`, the `session.start.asrContextPlanned` declaration (true when either capture switch is on), privacy switches and Accessibility / Screen Recording authorization (term-extraction model choice is not uploaded; the server falls back to the first caps entry) |
+| Client | Scene determination, window freezing and OCR, AX capture, the upload of `context.asr` and of `screenLines`, the `session.start.asrContextPlanned` declaration (true when either capture switch is on), the capture switches and the Accessibility / Screen Recording checks (term-extraction model choice is not uploaded; the server falls back to the first caps entry) |
 | Server | Holds and selects the 5 prompt templates, small-model term extraction, hallucination filtering, the `screen_lines` single-field prompt, the finalize guard, dual consumption of term-extraction results (second-pass vocabulary + guard) |
 
 ## Resolution and delivery of scene values
 
-The schema and default semantics of wire fields are maintained by the [protocol overview](speech-websocket-protocol.md). This module owns only two derived rules: the output style tier must be ruled by the capabilities matrix; `screenLines` is a single merged array with AX blocks first and OCR lines after, carrying no source tags.
+The schema and default semantics of wire fields are maintained by the [protocol overview](speech-websocket-protocol.md). This module owns two derived rules: the output style tier follows the capabilities matrix, and `screenLines` is one merged array with the AX lines first and the OCR lines after, carrying no source tag.
 
 ### Output style tier (per scene)
 
-- **Storage**: `VoiceInputSettings.polishStyleLevelByScene: [Scene: StyleLevel]` — one tier per scene, a missing key / formal = the formal tier. `structured` can be opened to any scene by the server matrix, and currently AI is formal + structured. No model ID is hard-coded at the factory, and the style-tier default is an empty map.
-- **Resolution (single source `SpeechCapabilities.styleLevelForRequest(preferred:scene:)`)**: preferred nil/formal → omitted; the client has no scene special cases. Matrix not broadcast → pass preferred through; matrix broadcast and the scene's available tiers do not include preferred → omitted (the same convention as the server returning formal for a missing tier; the client does not proactively send a value known to be unsupported).
+- **Storage**: one tier per scene in `polishStyleLevelByScene`; a missing key means `formal`, and the default is an empty map.
+- **Resolution has one function**, `SpeechCapabilities.styleLevelForRequest(preferred:scene:)`. A preferred tier of nil or `formal` is omitted. When caps deliver no matrix (`polishStyleLevels` is nil or empty), the preferred tier is sent as it is. When caps deliver a matrix and the scene's available tiers do not include the preferred one, it is omitted. The client has no special case per scene; which scenes offer `structured` comes from caps.
 
 ### Delivery window semantics (single-snapshot invariant)
 
-Key-down freezes the window and starts two capture chains, fully parallel with scene determination, caps loading and the WS handshake; `session.start` **is not blocked for either capture**.
+Key down runs a fixed order, and `session.start` waits for neither capture:
 
-**AX chain (all scenes, started before determination)**: depends only on `useAXApplicationContext` (+ Accessibility authorization, no AI special case, not dependent on the polish chain). It is uploaded via `context.asr` as soon as parsing completes (without waiting for OCR — earlier arrival means earlier term extraction and earlier second-pass vocabulary injection), at most once, with a key-up deadline; the same lines also serve as the AX prefix block of the sceneContext merged array — **one capture, two consumers**. When the AX final state is empty (capture failure / empty lines / switch off), the **OCR fallback** of `context.asr` is unlocked (see below).
+1. Freeze the window and remember the focused element (`captureCurrentTarget`).
+2. Start AX capture. It looks only at the AX context switch (`useAXApplicationContext`); the collector checks Accessibility.
+3. Classify the scene.
+4. Start OCR capture. It looks only at the OCR switch (`useScreenOCRContext`).
+5. Load caps and build `session.start`.
 
-**OCR chain, two consumers (polish merged lines + context.asr fallback)**: capture start depends only on `useScreenOCRContext` (+ Screen Recording, decoupled from the polish chain — symmetric with the AX chain); the sceneContext merged delivery still requires the polish chain on (the `sceneBaseContext` guard) and happens **after both sources are ready** (AX parsing + OCR parsing, including failure/empty): if both are ready before the start frame is built, they merge into start (`atStart`); otherwise the merged array of the **same frozen snapshot** is sent later via `context.polish`; results completed after key-up are not uploaded in sceneContext (`droppedAfterKeyUp`). At most one upload of lines per session. context.asr fallback: when the AX final state is empty, non-empty lines OCR successfully parsed within 2.5s of capture start (a tentative client budget) are uploaded via `context.asr`, not subject to the key-up deadline (a short session that lands before wrap-up can still be sent late; the server silently ignores late lines arriving after the engine starts); when AX has lines there is no fallback (source priority, metered by `asr context sent source=ax|ocr`). Turning off either sub-switch synthesizes a "resolved with no lines" final state (the same semantics as the degraded path on capture failure), and the other source can alone make up the uploaded `screenLines`.
+**AX chain**: the result feeds two paths as soon as it lands.
 
-The wire semantics of `context.polish` is full replacement; see the [protocol overview](speech-websocket-protocol.md). Application stores only the complete `resolvedSceneContext` produced by `SpeechSessionRequestBuilder.makeRequest`; a late resend replaces only `screenLines` on a copy of that value via `replacingScreenLines(with:)`, then calls `replaceSceneContext(with:)`. It is forbidden to store it in parts or re-assemble the payload from the original scene/app/settings.
+- `context.asr` sends all AX lines at once, without waiting for OCR: at most once per session, and never after key up.
+- The same lines are also the prefix of `screenLines`.
+- The OCR fallback of `context.asr` is released only when AX has no lines: the capture failed, the result was empty, the switch was off, or the capture was cancelled at key up.
+
+**When the merged `screenLines` are sent**
+
+- Preconditions: polish and scene awareness are both on, and both sources have finished. Finished includes failure and empty. When a switch is off, the client synthesizes a finished result with no lines, and the other source makes up `screenLines` alone.
+- Both sources are ready before `session.start` is built: the merged lines go into `session.start`. The request builder drops `sceneContext` from the start frame when `caps.polishScenes` is empty; the lines are then not resent, and the `via=start` log line is still written.
+- Otherwise the lines go after `opened` and before key up, through `context.polish`, which replaces the whole snapshot. This resend checks the two switches only; it does not check `polishScenes`.
+- OCR results that finish after key up are left out of `sceneContext`.
+- At most one upload per session.
+
+**The OCR fallback of `context.asr`** is sent when three conditions hold: AX has no lines, the OCR result has lines, and no more than 2.5 seconds (`asrContextFallbackBudget`) have passed from the start of OCR capture to the moment the decision is made. It has no key-up deadline. There is no fallback when AX has lines. The log line `asr context sent source=ax` or `source=ocr` names the source.
+
+**A resend carries capture data only**: `VoiceCaptureSessionRunner` keeps `sceneBaseContext` (`scene` and `appName`) and builds `SceneContextPayload(scene: base.scene, appName: base.appName, screenLines: merged)` for `replaceSceneContext(with:)`. `styleLevel` lives in `session.start.polish` and is fixed at the handshake. Re-assembling the scene or the app from raw settings on a resend is forbidden.
 
 ## Window freezing and OCR
 
-- **Linearization point**: the same point at which `FocusedTextTranscriptPublisher.captureCurrentTarget()` captures the paste target; the `CapturedFocusTarget` extension carries `FrozenWindow`.
-- **Exact binding (no fallback)**: the AX focused window frame (`AXPosition`+`AXSize`) is exactly aligned with the `kCGWindowBounds` of the same-pid entry from `CGWindowListCopyWindowInfo`; or a hit-test of the AX window's center point with `NSWindow.windowNumber(at:)`. Failure of any step = this session explicitly has no visual context + one failure-reason log; it does not capture the whole screen, capture another window, or guess by pid+z-order.
-- **Single-frame capture**: macOS 14+ goes through ScreenCaptureKit (`SCContentFilter(desktopIndependentWindow:)` + `SCScreenshotManager`); macOS 13 uses `CGWindowListCreateImage` by the frozen windowID. Images live only in memory and are not written to disk or uploaded.
-- **Vision OCR**: `.accurate`, revision 3, `usesLanguageCorrection=false`, fixed `zh-Hans` first with `en-US` as a supplement, not following the dictation language. Recognized fragments are clustered into paragraph blocks, re-read per block after cropping, and then noise, timestamps and line-start icon residue are filtered.
-- **OCR reading order**: vertical-first — paragraphs whose left edges are roughly aligned are output continuously from top to bottom, then the next group to the right is read, avoiding interleaving of multi-column content because of whitespace between paragraphs; small indentation / coordinate jitter is tolerated, and whole-window panel recognition is not done. Each paragraph is still one array element, multiple lines within a block are joined with `\n`, and within a line it goes left to right; a whole column is not merged into one crop box. The AX prefix, upload format and source line-number rules are unchanged.
-- **Permissions**: Screen Recording strongly depends on the `useScreenOCRContext` switch (see the [system permissions list](../SlashVibeApp/permissions.md)); capture is decoupled from the polish chain — screenshots are taken even when polish / scene awareness is off (to feed the `context.asr` fallback decision). Successful authorization requires an app restart to take effect, and revocation reconciliation turns it back off.
+- **Freeze point**: the window is frozen in `FocusedTextTranscriptPublisher.captureCurrentTarget()`, in the same capture as the delivery target. `CapturedFocusTarget` carries the `FrozenWindow`; the OCR adapter gets it through `FrozenWindowSource` and resolves no window itself.
+- **Exact binding, no fallback** (`FocusedWindowBinder`): the frame of the AX focused window (`AXPosition` + `AXSize`) is compared with the on-screen windows of the same pid from `CGWindowListCopyWindowInfo`; a difference of at most 2 pt on every edge is a match. When no frame matches, the window's center point is hit-tested (`NSWindow.windowNumber(at:)`), and the window hit must belong to the same pid. When a step fails, this session has no visual context (`windowBindingFailed`) and a debug log records the reason. The capture never moves to another window or to the whole screen.
+- **Single-frame capture**: macOS 14 and later use ScreenCaptureKit (`SCContentFilter(desktopIndependentWindow:)` + `SCScreenshotManager`), with the output sized to the pixel density of the window's display; macOS 13 uses `CGWindowListCreateImage` by the frozen windowID. The capture and the OCR each have an 8-second hang guard. Images live only in memory and are not written to disk or uploaded.
+- **Vision OCR**: `.accurate`, revision 3, `usesLanguageCorrection=false`. The recognition languages are fixed to `zh-Hans` first and `en-US` second, whatever the dictation language: Vision decodes by list priority, and `en-US` first drops whole blocks of Chinese.
+- **Block assembly** (`HostScreenLineBlockAssembly`, a pure function):
+  1. Coarse filter: height at least 6 px, confidence between 0.4 and 1, at least 2 letters or digits.
+  2. Cluster into rows, split a row into columns by gaps, and merge vertically adjacent columns that overlap horizontally into one block.
+  3. Re-read each block once from its crop. The new text replaces the first-pass text only when an observation's center falls in the block and passes the coarse filter; otherwise the first-pass text stays.
+  4. Filter: a block with fewer than 2 letters or digits, or with no letter at all, is dropped; inside a block, lines without a letter and timestamp lines are dropped. A leading symbol string is stripped from every line, and an isolated single character from a block's first line (icon residue).
+- **Reading order**: top to bottom first, then to the right. The leftmost block is the anchor; blocks whose left edge is close to it are ordered by y, then the next group to the right is read. One block is one array element, and its lines are joined with `\n`.
+- **Permission**: capture runs only when the OCR switch is on and Screen Recording is authorized, checked before every capture. It ignores the polish switches: the screenshot is taken even when polish and scene awareness are off, to feed the `context.asr` fallback. After a revoked permission the switch keeps the user's choice and capture is skipped with `permissionDenied`. A granted permission takes effect after the app restarts; see [permissions](../App/permissions.md).
 
 ## AX screen context
 
-- **Capture chain**: key-down focused element (`CapturedFocusedElementSource`) + frontmost pid → a landmark-stack DFS inside `AXCaptureActor` (800 nodes / 0.3s budget) produces `[HostScreenTextFragment]` (with element frame) + a geometric `ComposerAnchor` → `VisualContextSelector.render` produces `HostScreenTextContext` (ordered lines + line-level rects + a middle-omission marker). Each node does one `AXUIElementCopyMultipleAttributeValues` batch read of 9 attributes (role/subrole/value/title/description/placeholder + AXFrame/Position/Size) + one children read; IPC drops from ~7 per-attribute calls to 2. Coordinates use AX global screen coordinates, self-consistent within one capture.
-- **Degradation ladder (one verdict per capture)**: Tier decision = the composer anchor rect is valid and the text coverage of fragments with valid rects (positive width/height and not the whole window) ≥ 80%. Tier 1 uses geometric rendering; otherwise, if there is text, Tier 2 tree-order fallback is used (StaticText in document order + basic predicates + head/tail truncation, no line-level rects); with no text / a read failure it returns nil (including the WeChat form) and goes through the existing pure-OCR path. The log reason token carries the tier attribution, and there is no per-app branch.
-- **Geometric rendering (Tier 1)**: line reassembly (same line if vertical overlap with the last fragment in the line ≥ 50% of the smaller height; within a line sort by x, split columns when the gap > 3× line height, add a space at word-boundary gaps; multi-line fragments are split after becoming independent lines). Region classification is anchored on the composer rect: horizontally overlapping the composer and above it = body, with the main landmark one-way reinforcing it to body; horizontally separated vertical columns = sidebar clues; below the composer is discarded. Body takes only in-line StaticText (buttons stripped); the clue pool prefers StaticText and falls back to button lines, in document order, with exact cross-pool dedup against the body within quota.
-- **Text predicates (app-independent and deterministic only)**: placeholder exclusion, timestamp patterns, containing a ⌘ shortcut, no-letter symbols, >2 characters. The head/tail/hints three-pool split is internal selector policy and does not enter the domain contract.
-- **Quota**: `AIContextRecipe` defaults to head 1600 / tail 3200 / clues 50 (tuning is an independent knob that remote scene-rules can deliver, to be touched only after end-to-end net benefit measurement shows a direction).
-- **Gating and two-way consumption**: all scenes, depends only on `useAXApplicationContext` (+ Accessibility authorization); `context.asr` takes all lines exclusively, and `lines` also serve as the prefix block of the sceneContext upload array.
-- **Merge contract**: `HostScreenTextContext.lines` (order = upload order: body head, tail, clues) is placed before the deduplicated OCR lines by `HostScreenLineMerger`; the index is the line number (line numbers are used only for AX/OCR source annotation).
-- **Rendered result retained locally only**: `HostScreenTextContext` enters only the DEBUG debug snapshot (`axLines` + `axOmitsMiddle`; the old axHeadLines/axTailLines/axHintLines keys are ignored by the decoder), and what goes on the wire is `lines`.
+- **Capture chain**: capture runs serially in `AXCaptureActor`. Its inputs are the pid of the frontmost app and the focused element remembered at key down. The walk is a depth-first traversal with an explicit stack and a budget of 800 nodes or 0.3 seconds; one AX call times out after 0.25 seconds. When the budget runs out or a children read fails, the fragments collected so far are used. Each node gets one batch read of 9 attributes (role, subrole, value, title, description, placeholder, frame, position, size) and one children read.
+- **Fragments**: only `AXStaticText` (its value) and `AXButton` (its title, else its description) produce fragments. The focused element is the input box, the composer, and is recorded as `ComposerAnchor`.
+- **Two rendering paths, decided once per capture** (`VisualContextSelector.usesGeometry`): the geometric path is used when the composer's rect is valid and the text of fragments with a valid rect (positive width and height, and not the whole window) covers at least 80%. Otherwise the document-order path is used. With no text at all the result is nil and this session has OCR only.
+- **Geometric rendering**
+  - Row reassembly: a fragment belongs to the row when its vertical overlap with the row's last fragment is at least 50% of the shorter height. Within a row fragments are sorted by x; a gap over 3× the row height splits the row into two columns, and a gap over 0.35× the glyph height adds a space.
+  - Regions are anchored on the composer rect. A row above the composer that overlaps it horizontally, or that carries a main landmark, is body; every other row is a sidebar hint; a row below the composer is discarded.
+  - The body keeps StaticText text only. Sidebar hints take pure StaticText rows first, then rows with buttons, in document order, deduplicated against the body.
+  - The body is cut to the first 1600 characters and the last 3200 characters, with the middle omitted; at most 50 hints are kept.
+- **Document-order rendering**: only the StaticText fragments before the composer, in document order, filtered and cut to head and tail the same way. It has no line rects.
+- **Filters**, the same for every app: longer than 2 characters, with at least one letter, without ⌘, and not a timestamp. Text equal to the composer's placeholder is excluded.
+- **Quota**: `AIContextRecipe` defaults to 1600 / 3200 / 50 and applies to AX capture in every scene. Remote and bundled rules may both carry `aiContextRecipe`; when neither does, the compile-time default applies.
+- **Gate and order**: capture looks at the AX context switch only. `lines` is already in upload order: body head, body tail, sidebar hints.
+- **Only `lines` goes on the wire**: `lineRects` serves cross-source dedup and `omitsMiddle` stays local.
 
 ## Cross-source dedup
 
-Enabled uniformly for all apps (no bundle ID allowlist). The line rects of the two sources share one canonical coordinate system — AX global screen coordinates (top-left origin, points); OCR sub-line rects are converted into that domain at the adapter exit (window-origin translation + measured scale = image pixels / window points, covering Retina / 1x / system default output; when the window frame or image is degenerate there is no geometry as a whole). Each OCR line is judged against the AX lines, and a hit on any one deletes that OCR sub-line:
-
-1. **Spatial overlap** (both sources' line rects available): the OCR sub-line's center point falls inside an AX line rect, or the overlap area accounts for ≥ 50% of the OCR sub-line;
-2. **Exact whole line**: equal to some AX line after trim;
-3. **Whitespace-stripped substring**: after stripping whitespace ≥ 12 characters, a substring of the AX text, with intact ASCII identifier boundaries (tokens such as `src/identifiers.swift` cut in the middle are not deleted).
-
-A mixed OCR block deletes only the hit sub-lines, and unique sub-lines keep their original text and order; an OCR block with no AX basis is kept as is. Fuzzy edit-distance matching (trigram positioning + banded DP) is not used: in replay it contributed only 15% of deletions and was the only source of semantic mis-deletion.
-
-The OCR-side re-read quality gate is enabled unconditionally for all apps: a re-read fragment must pass the box-center check and coarse filter (height ≥6px, confidence finite and ∈ [0.4, 1], ≥2 letters/digits), and when all fail it falls back to the qualified first pass. The OCR assembly exit carries line-level rects (block alignment / sub-line rects) for spatial dedup and DEBUG consumption. The final 0.7/0.8 threshold calibration, XY-cut partitioning and re-read consistency scoring are not used; they would come into play only if fixture acceptance finds AX/OCR cannot match in the same region (inaccurate boxes, counting only when they still do not match after the coordinate domains are unified).
-
-The Runner caches the merged array via `refreshMergedContext` when source results change, and start, context.polish and DEBUG consume the same array.
+- Every app is treated the same. Merging happens in one place, `HostScreenLineMerger`, which returns one array with no separator.
+- **One coordinate system**: the line rects of both sources are in AX global screen coordinates. OCR sub-line rects are converted on the way out of the adapter: the window origin is translated and the measured scale (image pixels / window points) is applied. When the window frame or the image size is zero there is no geometry, and only the text checks apply.
+- **An OCR sub-line is deleted when any one check hits**:
+  1. Whole line: equal to an AX line after trimming.
+  2. Spatial overlap, with rects on both sides: its center lies in an AX line rect, or its overlap with an AX line rect is at least 50% of its own area.
+  3. Whitespace-stripped substring: at least 12 characters after stripping whitespace, a substring of one AX line after stripping whitespace, and the match does not cut an ASCII identifier such as `src/identifiers.swift` in half.
+- Only the sub-lines that hit are deleted from an OCR block; the others keep their text and order.
+- The runner recomputes the merged array whenever a source lands (`refreshMergedContext`). `session.start` and `context.polish` consume that same array.
 
 ## Scene determination
 
-- **The determination input is only `bundleId` + `url`** (the URL is read only for browsers in the rules; web area `AXDocument` → address bar fallback; AppleScript is forbidden to avoid the Automation TCC dialog).
-- Priority `ai > email > work-im > personal-chat > other`, contains hard matching stops at the first hit; mutual exclusivity of the four rule sets is locked by the bundled rules integrity test (`BundledSceneRulesTests`).
-- Pattern style: bundleId or hostname; when bundleId is missing only the URL is judged, and with neither it is `other`.
+- **The input is `bundleId` and `url` only.** The URL is read only for the browsers in `browserUrlReaders` (7 in the bundled rules), and only when the AX context switch is on and Accessibility is trusted.
+- **How the URL is read**: through AX only. The `AXDocument` of the window or the web area comes first; the address bar is the fallback. The web page content is not entered. AppleScript is not used, so the Automation permission dialog never appears.
+- **Priority** ai > email > work-im > personal-chat > other. Each pattern is a plain substring, compared with `contains` against the lowercased bundle ID first and then the lowercased full URL. The four pattern lists share no pattern, and no pattern is a substring of a pattern in another list. When an input hits two lists, the priority decides.
+- An empty bundle ID matches nothing and only the URL is judged. With no hit the scene is `other`.
+- **The product name** (`appName`) comes from `recognizedApps`, with a URL hit before a bundle ID hit.
 
 ## Rule sources: two layers in the same format
 
-- The **bundled `scene-rules.json`** (offline fallback) and **remote `GET /v1/speech/scene-rules`** (in-memory TTL 24h + ETag/304) use the same JSON format; on remote failure it degrades to the bundled one.
-- The rules serve scene determination and AI quota: `recognizedApps` / `aiPatterns` / `emailPatterns` / `workImPatterns` / `personalChatPatterns` / `browserUrlReaders` / `aiContextRecipe`. There is no `nearbyContentRecipes` section; leftover remote keys are ignored.
+- Two sources share one JSON format: the bundled `scene-rules.json` and the remote `GET /v1/speech/scene-rules`.
+- `RemoteSceneRulesSource` starts with the bundled rules in memory and pulls the remote rules after sign-in succeeds. The in-memory value has a 24-hour TTL; once it expires, the refresh runs in the background and the caller gets the old value at once. A remote request carries the ETag, and a 304 only renews the TTL.
+- A remote failure keeps the in-memory value, which is the last remote rules, or the bundled rules when none has arrived. Failures are network errors, non-2xx responses, decode failures and `version` 0. `currentRules()` always returns valid rules and never throws.
+- A missing or undecodable bundled file is a broken build and fails fast with `preconditionFailure`.
+- The rule fields are `recognizedApps`, the four pattern lists, `browserUrlReaders` and `aiContextRecipe`. Unknown keys are ignored on decode.
 
 ## Server side: term extraction and prompt assembly
 
@@ -136,19 +159,22 @@ The guard has no homophone-rival veto and no component/near-sound alignment with
 
 | Exit | Form | Gating |
 |---|---|---|
-| payload upload | `polish.sceneContext` (`scene` / `appName` / `styleLevel?` / `screenLines`) | `polishEnabled` + `scenePolishEnabled`; the AX/OCR segments of `screenLines` are gated respectively by `useAXApplicationContext` + Accessibility and `useScreenOCRContext` + Screen Recording (all scenes, no AI special case). Screenshots and the AX tree itself never leave this machine |
+| payload upload | `polish.styleLevel` and `polish.sceneContext` (`scene` / `appName` / `screenLines`) | `sceneContext` needs `polishEnabled` and `scenePolishEnabled`, and going into `session.start` it also needs a non-empty `caps.polishScenes`. In `screenLines` the AX part is gated by `useAXApplicationContext` + Accessibility and the OCR part by `useScreenOCRContext` + Screen Recording, the same in every scene. Screenshots and the AX tree itself never leave this machine |
 | payload upload (recognition enhancement) | `context.asr` (AX-derived lines first; when the AX final state is empty, OCR fallback lines — within the 2.5s budget from OCR capture start; the only raw material of the second-pass engine's `context.text`, not entering the polish prompt) | AX lines: only `useAXApplicationContext` + Accessibility; OCR fallback lines: `useScreenOCRContext` + Screen Recording. Both are independent of the polish / scene-awareness switches (the second pass is an ASR capability). AX lines share the same source as the sceneContext AX prefix block (the same capture) |
-| derived-signal log | determination result / line count / character count / extraction metering | Always available; raw text never enters logs |
+| derived-signal log | capture outcome and reason, rendering path, node / fragment / line counts, character counts, elapsed time; extraction metering on the server | Always available; raw text never enters logs |
+
+The local record stores only the derived scene and source app; see [dictation-source-context](dictation-source-context.md).
 
 Raw capture data has no local persistence exit; deeper observation goes through the server sessionId log chain.
 
 ## Related
 
-- Depends on: [[modules/VoiceInput/speech-runtime]]
+- Depends on: [[modules/VoiceInput/voice-session-state]]
 - Related: [[modules/VoiceInput/speech-websocket-protocol]]
 - Related: [[modules/VoiceInput/overview]]
-- Related: [[modules/SlashVibeApp/permissions]]
-- Implemented by: `Sources/SlashVibeDomain/Voice/SceneRouting/` (determination / rules / the `HostScreenLineSource` contract / `ServerContextTrace` / voice-ax-spatial's `VisualContextSelector` geometric quota chain and `HostScreenLineMerger` spatial dedup)
-- Implemented by: `Sources/SlashVibeInfrastructure/Voice/SceneRouting/FrozenWindow.swift` (exact binding) and `VisionHostScreenLineCaptureAdapter.swift` (single frame + OCR + line-level rects); `AXTextFragmentCollector.swift` + `AXCaptureActor.swift` (geometry capture); `FocusedTextTranscriptPublisher.swift` (freeze linearization point + focus anchor)
-- Implemented by: `Sources/SlashVibeApplication/Voice/VoiceCaptureSessionRunner.swift` (delivery window semantics + AX capture task)
+- Related: [[modules/VoiceInput/dictation-source-context]]
+- Related: [[modules/VoiceInput/text-delivery]]
+- Related: [[modules/App/permissions]]
+- Implemented by: `Sources/SlashVibeDomain/Voice/SceneRouting/`, `Sources/SlashVibeInfrastructure/Voice/SceneRouting/`, `Sources/SlashVibeInfrastructure/Voice/FocusedTextTranscriptPublisher.swift`, `Sources/SlashVibeApplication/Voice/VoiceCaptureSessionRunner.swift`, `Sources/SlashVibeApplication/Voice/DictationSourceResolver.swift`, `Sources/SlashVibeDomain/Voice/SpeechCapabilities.swift`, `Sources/SlashVibeApp/Resources/scene-rules.json`
 - Implemented by: `slashvibe_server/apps/speech-api/internal/polish/` (term extraction / three-field prompt / guard) and `internal/ws/` (parallel extraction / trace return; for the protocol see its AGENTS.md)
+- Tests: `Tests/SlashVibeLogicTests/App/Voice/SceneRouting/` (classifier, rules source, selector, merger, collector, block assembly, request building, runner), `Tests/SlashVibeTests/Voice/SceneRouting/BundledSceneRulesTests.swift`, `Tests/SlashVibeLogicTests/App/Voice/VoiceScreenLineCaptureTests.swift`, `Tests/SlashVibeLogicTests/App/Voice/HostScreenLineBlockAssemblyTests.swift`

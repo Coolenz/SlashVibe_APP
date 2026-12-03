@@ -1,98 +1,89 @@
----
-doc_type: architecture
-status: accepted
-project: slashvibe
-scope: module
-module: VoiceInput
-tags:
-  - voice
-  - speech-runtime
-  - scene-routing
----
+# VoiceInput
 
-# VoiceInput Module Architecture
+Voice input turns one press-to-talk into polished text and writes it into the input field the user has focused. The pipeline is: trigger (Screen KEY1 or a Mac trigger) → capture → recognize → polish → deliver. This page is the entry point of the module. It records only the rules and trade-offs that the code does not show; the details are in the document map.
 
-Turns one "press to talk" into polished text and pastes it into the input field the user currently has focused. Pipeline: hardware or hotkey trigger → capture → cloud ASR → server-side polish → paste. This document is the entry point and records only rules and design cleverness that cannot be seen from the code; for details see the in-depth documents and the code.
-
-## Data flow
+## Responsibilities
 
 ```mermaid
 flowchart LR
-  Trig["Trigger: hotkey or device KEY"] --> Prep["preparing: permission gate + capture first + focus capture + caps"]
-  Prep --> Conn["connecting: WS handshake session.start+sceneContext"]
-  Conn --> Rec["recording: audio pump nonisolated uplinks PCM"]
-  Rec --> Fin["finalizing: session.finalize after draining"]
-  Fin --> Srv["Server ASR + template selection by scene injected polishDone"]
-  Srv --> Cmp["completion: recording shorter than 500ms or no deliverable text is discarded, otherwise paste"]
-  Cmp --> Idle["idle: returns automatically after about 1.4s"]
+  Trig["Trigger: Screen KEY1 or a Mac trigger"] --> Prep["preparing: permission, capture, focus target, caps"]
+  Prep --> Conn["connecting: session.start handshake"]
+  Conn --> Rec["recording: audio pump uploads PCM"]
+  Rec --> Fin["finalizing: drain audio, then send session.finalize"]
+  Fin --> Srv["Server recognizes and polishes with the scene's template"]
+  Srv --> Cmp["Completion: deliver or discard"]
+  Cmp --> Idle["idle: returns at once"]
+  Prep & Conn & Rec & Fin --> Fail["failed: an error in any stage"]
+  Fail -->|"after 1.4s; 2.8s for failures that need the user"| Idle
 ```
 
-Business source of truth is in the Application coordinators, not in views or Infrastructure adapters: `VoiceSessionCoordinator` holds the outward projection `VoiceSessionSnapshot`, and the internal source of truth for a single push-to-talk is held by `VoiceCaptureSessionRunner`. `SlashVibeApplication` does not depend on macOS APIs / network SDKs and depends only on Domain protocols; concrete capabilities are injected by Infrastructure and App.
+`VoiceSessionCoordinator` publishes the outward snapshot `VoiceSessionSnapshot`; the internal state of one press-to-talk is held by `VoiceCaptureSessionRunner`. The rules for where business state lives and for layer dependencies are in [State and data flow](../../architecture/state-and-data-flow.md) and [Layer guidance](../../architecture/layer-guidance.md).
 
-## Design cleverness by stage
+The module splits at the `SpeechSessionClient` / `SpeechSessionStarter` / `SpeechCapabilitiesSource` seam. Everything above it is independent of the recognition engine; the documents in the last layer of the map describe what sits below.
+
+Two recognition engines share this state machine: SlashVibe Cloud (WebSocket, sign-in required, with server-side polish and scene context) and a speech recognition plugin (local process, recognition only, no sign-in).
+
+Delivery has two destinations. By default the text is pasted into the focused input field. When the user speaks on the "Other" row of a Screen question card, the original text is returned to the Screen instead: no paste, no polish request, no dictation record and no usage count.
+
+### Document map
+
+Read top to bottom: the session layer states the rules first and the mechanism second.
+
+| Layer | Topic | Document |
+| --- | --- | --- |
+| Session | Rules: who stops the microphone, when a recording settles, failure classes, time budgets, capture line | [capture-settlement](capture-settlement.md) |
+| Session | Mechanism: the event-by-state matrix, failure-to-copy mapping, invariants | [voice-session-state](voice-session-state.md) |
+| Capture and delivery | Which microphone is used, the capture and conversion chain | [audio-capture](audio-capture.md) |
+| Capture and delivery | Single-write delivery into the target app | [text-delivery](text-delivery.md) |
+| Context | Scene classification, screen lines, privacy boundary | [scene-routing](scene-routing.md) |
+| Records and dictionary | Dictation record storage, states and manual retry | [dictation-records](dictation-records.md) |
+| Records and dictionary | Source app and scene of a record | [dictation-source-context](dictation-source-context.md) |
+| Records and dictionary | Dictionary and auto-learning | [dictionary](dictionary.md), [dictionary-auto-learn](dictionary-auto-learn.md) |
+| Recognition engine | Cloud WebSocket frames, fields and timing | [speech-websocket-protocol](speech-websocket-protocol.md) |
+| Recognition engine | Plugin protocol, App-side implementation, integration guide | [speech-adapter-protocol-v1](speech-adapter-protocol-v1.md), [custom-speech](custom-speech.md), [custom-speech-guide](custom-speech-guide.md) |
+
+## Core Contract
 
 ### Trigger and capture
 
-- **Capture precedes the handshake**. On key down `startCapture` runs immediately, and audio during the WS handshake is buffered and queued inside the stream so the start of the sentence is not lost; the audio pump starts only after `opened`.
-- **tap/hold applies only to the device**. board KEY1 ≤400ms is a tap (ends at the next key down), >400ms is a hold (ends at this key up); the macOS trigger has no latch and ends at key up. Recording always starts at key down.
-- **Sample rate declaration and conversion share a source**. The `sampleRate` of `session.start` must be taken from `settings.sampleRate` together with the capture conversion target, otherwise the server interprets the bytes at the wrong rate and ASR returns nothing.
+- **Capture precedes the handshake.** Capture starts at once when the key goes down (`DictationCaptureLine.begin`). Audio captured during the handshake stays in the capture stream and is consumed by the audio pump only after `opened`, so the start of the sentence is kept.
+- **Tap and hold belong to Screen KEY1 only.** A release within 400 ms is a tap: recording ends at the next key down. Holding past 400 ms is a hold: recording ends at release. A Mac trigger has no such latch and ends at release. Both start recording at key down.
+- **The capture conversion rate and `session.start.sampleRate` come from one setting.** When they differ, the server reads the bytes at the wrong rate and recognition returns nothing. The request builder clamps the declared value to `caps.sampleRates`: when the setting is outside `caps.sampleRates`, the declaration takes the first caps entry while capture still converts at the setting's rate.
 
-### ASR session
+### Session
 
-- **The audio pump is nonisolated**. After `opened` the global executor sends block by block directly to the client actor without main actor scheduling -- a busy main actor causes send lag and finalize jumping ahead.
-- **finalize comes after all audio**. `requestEnd` = stop capture → wait for the pump to drain → only then send `session.finalize`; the semantics is "all audio has been delivered", and the server ignores late audio during wrap-up.
-- **Watchdog timeouts come from caps `timeouts`**: handshake 10s, maxSession proactive wrap-up, settle 15s after finalize, automatic return to idle about 1.4s after a failure.
+- **The audio pump runs off the main actor.** After `opened`, `pumpAudio` (`nonisolated`) sends each block to the session client directly. Scheduled through the main actor, audio would lag whenever it is busy and `session.finalize` would arrive ahead of the audio.
+- **`session.finalize` is sent after all audio.** Ending a recording runs in this order: stop capture → wait for the audio pump to drain → send `session.finalize`. The server ignores audio that arrives during wrap-up.
+- **The three timeouts aligned with server windows derive from caps `timeouts`.** The handshake wait uses `timeouts.handshake`; the proactive wrap-up happens at `maxSession − finalizeSettle`; the settle watchdog starts on entering `finalizing` with a budget of `finalizeSettle + polish + 5s`. Values and sources are in [capture-settlement](capture-settlement.md#timeout-budget).
 
 ### State machine
 
-- **6 states** (idle/preparing/connecting/recording/finalizing/failed), with transitions funneled into a single `transition(from:)`: external events normalized, internal receipts unified as `VoiceCaptureSessionEvent`, and side effects and snapshot commits all in one place.
-- **Generation advancing prevents stale**. begin/cancel/fail all advance the generation; after any `await` you must `guard isCurrent(gen) && session != nil`.
-- **Failure is a transient outcome**. Details go through `SpeechFailure` + the snapshot `userMessage` and do not enter the state enum; it returns to idle automatically after about 1.4s, can be re-pressed or canceled and restarted; each terminal state emits completion only once.
+- **Six states, one transition entry.** The states are idle, preparing, connecting, recording, finalizing and failed. External inputs (keys, overlay buttons) and internal receipts (permission, handshake, server events, timeouts) are normalized into `VoiceCaptureSessionEvent`, and `transition(from:)` does the state check, side effects, snapshot commit and generation advance in one place.
+- **Generation keeps stale events out.** begin, cancel and fail each advance the generation. After every `await`, check `isCurrent(gen) && session != nil`.
+- **failed is a transient state.** Failure details live in `SpeechFailure` and the snapshot's `userMessage`, outside the state enum. failed returns to idle after 1.4 s; failures that need the user (not signed in, no speech detected, empty capture) stay 2.8 s. During that time another key press or a cancel starts over. Each terminal state emits completion once.
 
-### Polish
+### Polish and scene context
 
-- **Done within the server-side ASR session**. The `session.start.polish` object carries `provider/model` and produces `polishDone`; the client has no separate polish call.
-- **Short dictation is routed by the server**. When the text is ≤ 12 characters and the recording < 2.5s the polish LLM is skipped and `polishDone` returns the original text as is (`status=ok` / `changed=false`); recordings shorter than 2.5s do not take part in the second-pass race (`secondPass=short_bypass`). The client consumes the same shape, with no protocol branch.
-- **sceneContext drives template selection**. With scene context the server selects the template by AI/email/chat/Others and injects it (see [Scene routing](scene-routing.md)).
-
-### Scene context
-
-- **Judgment is independent of AX**: only `bundleId` + URL (the URL is read for 7 browsers), no AppleScript (to avoid the Automation TCC prompt); priority `ai > email > work-im > personal-chat > other`.
-- **Two layers of rules in the same format**: a bundled JSON fallback + remote `GET /v1/speech/scene-rules` (ETag/304, 24h in-memory TTL).
-- **AI scene: AX main context + OCR supplement** -- structured AX body/history clue lines first, frozen-window OCR lines after, combined into one `screenLines` array. See [Scene routing](scene-routing.md) for details.
-- Capture is all best-effort and does not block the session; `useAXApplicationContext` and `useScreenOCRContext` gate the two capture chains separately, either can degrade to the other on failure, and when neither has a result only the base scene is uploaded.
+- **Polish runs inside the recognition session.** `session.start.polish` carries `provider`, `model` and `styleLevel`, and the result comes back as `polishDone`. The client makes no separate polish call.
+- **Scene context is uploaded only when three conditions hold.** Polish is requested, the user's scene-awareness switch is on, and the server delivers scene templates (`caps.polishScenes` is not empty). With any one missing, nothing is uploaded and the server uses the generic template.
+- **Scene classification uses only `bundleId` and URL.** The URL is read only for the browsers listed in the rules (7 in the bundled rules), by walking AX nodes; AppleScript is not used, so the Automation permission prompt never appears. Match priority is ai > email > work-im > personal-chat > other.
+- **Screen lines have two sources and two destinations.** AX lines and OCR lines of the frozen window are merged into one `screenLines` array (AX first, de-duplicated OCR after), used only for scene context. `context.asr` is sent separately: AX lines first, and OCR lines produced within 2.5 s only when AX is empty. Each is sent at most once.
+- **Context capture is best-effort.** `useAXApplicationContext` and `useScreenOCRContext` gate the two capture chains; when one fails, the other is used alone. AX context and OCR capture run alongside the handshake and do not block the session; results that arrive late are re-sent through `context.polish`. Details are in [Scene routing](scene-routing.md).
 
 ### Delivery
 
-- **A single publish writes the target field at most once**. Write the clipboard first, then deliver Cmd+V once; without Accessibility trust or when pasting fails fall back to the clipboard, without pretending it has been pasted. Falling through to paste after AX `SetAttributeValue` is forbidden -- the same text must not appear in two places.
-- **Very short or empty audio is discarded**. A whole recording <500ms is discarded, an empty `final.text` is discarded, and empty content is not delivered.
+- **One publish writes the target field at most once.** Write the clipboard first, then send Cmd+V once. Without Accessibility trust, or when Cmd+V is not posted, the text stays on the clipboard and the outcome reports "copied". Writing the field through AX `SetAttributeValue` after Cmd+V is forbidden: the same text would appear twice.
+- **Recordings that are too short or have no deliverable content are discarded.** Nothing is delivered when the recording is under 500 ms, or when `final.text` contains no letter or digit (for example only `♪`). An empty recording is still saved as a dictation record with a prompt to check the microphone; the rules are in [capture-settlement](capture-settlement.md#settlement-rules).
 
 ### Dictation records
 
-- Recording bypass artifact: local dictation records are consumed in the coordinator layer through `DictationSessionRecorder`, without intruding on the runner (see [Dictation records](dictation-records.md)).
-
-## Where to read details
-
-| Topic | Document |
-|------|------|
-| State machine matrix, transitions, exception mapping | [voice-session-state](voice-session-state.md) |
-| Mac runtime, audio capture and sampling | [speech-runtime](speech-runtime.md) |
-| ASR/polish WebSocket timing, events and fields | [speech-websocket-protocol](speech-websocket-protocol.md) |
-| Speech recognition adapter (the user's own recognition service, connected through a streaming JSON Lines protocol; an optional alternative alongside SlashVibe Cloud, no sign-in needed) | Protocol [speech-adapter-protocol-v1](speech-adapter-protocol-v1.md); App-side implementation [custom-speech](custom-speech.md); integration guide [custom-speech-guide](custom-speech-guide.md); examples `Examples/speech-adapters/` |
-| Scene routing, AI context selection algorithm, privacy egress | [scene-routing](scene-routing.md) |
-| Dictation record storage | [dictation-records](dictation-records.md) |
-| Layering and module boundaries (global methodology) | [layer-guidance](../../architecture/layer-guidance.md) |
-| Source of truth | `Sources/SlashVibe{Domain,Application,Infrastructure}/Voice/` |
+- **The coordinator layer decides what is stored.** At the terminal state the runner hands the full `VoiceSessionCompletion` to the coordinator, and `DictationHistoryCoordinator` decides whether to save it. On the failure path the runner waits for the "recording saved" verdict and uses it to choose the prompt. See [Dictation records](dictation-records.md).
 
 ## Related
 
-- Depends on: [[modules/VoiceInput/speech-runtime]]
-- Related: [[modules/VoiceInput/speech-websocket-protocol]]
-- Related: [[modules/VoiceInput/voice-session-state]]
-- Related: [[modules/VoiceInput/scene-routing]]
-- Related: [[modules/VoiceInput/dictation-records]]
+- Depends on: [[adr/0006-dictation-capture-line-and-settlement]]
 - Related: [[architecture/layer-guidance]]
-- Implemented by: `Sources/SlashVibeApplication/Voice/VoiceSessionCoordinator.swift`
-- Implemented by: `Sources/SlashVibeApplication/Voice/VoiceCaptureSessionRunner.swift`
-- Implemented by: `Sources/SlashVibeDomain/Voice/SceneRouting/`
-- Implemented by: `Sources/SlashVibeInfrastructure/Voice/Audio/SystemMicCaptureSource.swift`
+- Related: [[modules/Device/links/controller-input-interface]]
+- Related: [[pitfalls/mac-audio-capture]]
+- Implemented by: `Sources/SlashVibeApplication/Voice/`, `Sources/SlashVibeDomain/Voice/`, `Sources/SlashVibeInfrastructure/Voice/` (including `SpeechPlugin/`); the dictionary lives in the matching `Dictionary/` folders
+- Tests: `Tests/SlashVibeLogicTests/App/Voice/`

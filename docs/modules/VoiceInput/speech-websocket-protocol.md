@@ -1,19 +1,6 @@
----
-doc_type: architecture
-status: accepted
-project: slashvibe
-scope: system
-module: VoiceInput
-tags:
-  - voice
-  - websocket
-  - asr
-  - polish
----
-
 # ASR and polish WebSocket protocol
 
-This is the **only** document in the Mac knowledge base that enumerates the voice WebSocket sequence, messages, and fields item by item. `speech-runtime.md` covers only Mac-side orchestration, and `scene-routing.md` covers only the production and consumption of scene context; neither maintains its own copy of the wire summary any more.
+This is the **only** document in the Mac knowledge base that enumerates the voice WebSocket sequence, messages, and fields item by item. `voice-session-state.md` covers only the Mac-side session state machine, and `scene-routing.md` covers only the production and consumption of scene context; neither maintains its own copy of the wire summary.
 
 The online endpoint is `/v1/speech/ws`. The native client carries the Bearer token in the `Authorization` header of the WebSocket handshake; the first text frame after connecting must be `session.start`. Before a session the client first reads `/v1/speech/capabilities` and uses the capabilities broadcast by the server to resolve ASR, polish, term-extraction selection, and timeouts.
 
@@ -22,7 +9,7 @@ WebSocket control frames are not business events in the text below: the server s
 The code is the source of truth over this document:
 
 - Mac encoding and decoding: `CloudSpeechSessionStarter.swift`, `CloudSpeechSessionClient.swift`.
-- Mac domain mirror: `SpeechSessionClient.swift`, `SpeechEvent.swift`, `ServerContextTrace.swift`.
+- Mac domain mirror: `SpeechSessionClient.swift`, `SpeechEvent.swift`.
 - Server protocol and state machine: sibling repository `slashvibe_server/apps/speech-api/internal/ws/protocol.go`, `session.go`, `errors.go`.
 - Server implementation notes: `slashvibe_server/apps/speech-api/internal/ws/AGENTS.md`.
 
@@ -105,10 +92,10 @@ Upstream has only four kinds of JSON text frames and one kind of binary frame.
   "polish": {
     "provider": "gemini",
     "model": "gemini-3.5-flash-lite",
+    "styleLevel": "structured",
     "sceneContext": {
       "scene": "ai",
       "appName": "ChatGPT",
-      "styleLevel": "structured",
       "screenLines": ["Line 1", "Line 2"]
     }
   }
@@ -131,6 +118,7 @@ Upstream has only four kinds of JSON text frames and one kind of binary frame.
 |---|---|---|
 | `provider` | Required when `polish` is present | Polish provider; together with `model` it must form a selection that exists in capabilities. |
 | `model` | Required when `polish` is present | Polish model. The server does not choose a default model in place of an empty value. |
+| `styleLevel` | Optional | Session-level output style tier, frozen at handshake (not sent in `context.polish`); omitted, an unknown value, or a tier unsupported by that scene all fall back to `formal`. The actual support matrix is per `polishStyleLevels` in capabilities, including the project's own `structured` tier. |
 | `termExtraction` | Optional | `{provider, model}` of backend term extraction. When omitted the server takes the first item of the term-extraction capability list; an explicitly invalid one rejects the whole session. **The client does not send it** (omitted means the server falls back to the first caps item, the first-class path); the field is kept on the wire for other integrators to select explicitly. |
 | `sceneContext` | Optional | When omitted the general polish template is used; when present, scene polish is used. Sending this field when the server has not broadcast `polishScenes` triggers `WS_CONFIG_INVALID`. |
 
@@ -140,7 +128,6 @@ Upstream has only four kinds of JSON text frames and one kind of binary frame.
 |---|---|---|
 | `scene` | Optional in the protocol; the Mac currently always sends it | Scene key: `ai` / `email` / `work-im` / `personal-chat` / `other`. An empty or unknown value is normalized to `other` by the server. |
 | `appName` | Optional | Readable name of the frontmost app, used only as polish context. |
-| `styleLevel` | Optional | Output style tier; omitted, an unknown value, or a tier unsupported by that scene all fall back to `formal`. The actual support matrix is per `polishStyleLevels` in capabilities, including the project's own `structured` tier. |
 | `screenLines` | Optional | AX/OCR merged lines of the frozen window; the array index is the 0-based line number. The server truncates whole lines from the tail to a 20000-rune budget and then uses them for the line-visibility check of the prompt and the EDITS guard (the term-extraction input is the `context.asr` lines, supplied via a separate path). Non-AI templates do not consume screen fields. |
 
 The protocol has no `textbox`, URL, or client-derived-terms fields. There is no session `variant` concept — the second pass is a default capability for the whole session. There is no client "want trace" request bit — diagnostic return is decided by a server environment switch (`Diagnostics.ContextTrace`, on for dev/test, off for prod). These must not be added back. Screenshots and the raw AX structure are also not uploaded; only the merged `screenLines` are.
@@ -161,13 +148,12 @@ After `opened` the client continuously sends raw PCM binary frames: s16le, mono,
   "sceneContext": {
     "scene": "ai",
     "appName": "ChatGPT",
-    "styleLevel": "structured",
     "screenLines": ["Late OCR line"]
   }
 }
 ```
 
-The channel is polish-only — it only replaces the polish scene snapshot and does not trigger term extraction (term extraction recognizes only `context.asr`). **The semantics are a full replacement (replace), not a field patch.** The server directly replaces the value from the session's `session.start.polish.sceneContext` with the new `sceneContext`; `scene`, `appName`, `styleLevel`, and `screenLines` omitted in the new frame are not inherited from the old value.
+The channel is polish-only — it only replaces the polish scene snapshot and does not trigger term extraction (term extraction recognizes only `context.asr`). **The semantics are a full replacement (replace), not a field patch.** The server directly replaces the value from the session's `session.start.polish.sceneContext` with the new `sceneContext`; `scene`, `appName`, and `screenLines` omitted in the new frame are not inherited from the old value.
 
 The receive window is ASR `streaming` and `finalizing`, until the server enters `polishing`:
 
@@ -176,7 +162,7 @@ The receive window is ASR `streaming` and `finalizing`, until the server enters 
 - When polish is off, `sceneContext` is missing, the server has no scene template configured, or polish has already started, the server silently ignores it, sending no ACK and no error.
 - The Mac currently sends it only when the AX/OCR lines of the same frozen snapshot arrive late, at most once per session.
 
-Cross-end invariant: the Mac must keep the `resolvedSceneContext` already resolved by `SpeechSessionRequestBuilder`; late lines may only replace `screenLines` on a copy of this value and then send the full replacement. The message must not be reassembled from the raw settings or several scattered fields, otherwise the `styleLevel` already decided by capabilities and any configuration added in the future would be lost. If a true partial update is needed later, a new command with explicit patch semantics and field presence should be added, rather than changing the existing meaning of `context.polish`.
+Cross-end invariant: the Mac keeps `sceneBaseContext` (`scene` + `appName`) from session start and builds `SceneContextPayload(scene: base.scene, appName: base.appName, screenLines: merged)` for the full replacement, while `styleLevel` lives on `session.start.polish` and is frozen at handshake. The message must not be reassembled from raw settings on a late resend. If a true partial update is needed later, a new command with explicit patch semantics and field presence should be added, rather than changing the existing meaning of `context.polish`.
 
 ### `context.asr`
 
@@ -264,7 +250,7 @@ The `transport` (connection exception) and `internal` (server frame cannot be de
 ## Evolution rules
 
 - `session.start.polish` is the master polish switch, and `polish.sceneContext` is the scene polish switch within it; do not add flat `polishProvider`, `polishModel`, or standalone boolean switches.
-- `context.polish` is always handled as a full replacement. The sender holds one resolved `SceneContextPayload` value object, and must not let multiple asynchronous producers each own write access to `scene`, `styleLevel`, and `screenLines`.
+- `context.polish` is always handled as a full replacement. The sender holds one resolved `SceneContextPayload` (`scene`, `appName`, `screenLines`) value object, and must not let multiple asynchronous producers each own write access to its fields.
 - Normal completion recognizes only `closed`; `utteranceEnded` is only the end of an ASR sub-phase. Do not reintroduce a path that waits a fixed number of seconds and then publishes with a half-finished result.
 - New events can be ignored by old Mac clients for forward compatibility; when adding or tightening required fields the Mac decoder and wire tests must be updated in sync. Currently a missing or unknown `polishDone.status` is explicitly converted to a client `internal` fatal error.
 - When adding, deleting, or changing fields, the same change must sync both ends' codecs, the wire tests, and this document; server-internal algorithm details stay in the backend `ws/AGENTS.md` and are not to be copied here.
@@ -273,7 +259,6 @@ The `transport` (connection exception) and `internal` (server frame cannot be de
 
 - Depends on: [[modules/Auth/backend-auth]]
 - Related: [[modules/VoiceInput/overview]]
-- Related: [[modules/VoiceInput/speech-runtime]]
 - Related: [[modules/VoiceInput/voice-session-state]]
 - Related: [[modules/VoiceInput/scene-routing]]
 - Implemented by: `Sources/SlashVibeInfrastructure/Voice/CloudSpeechSessionStarter.swift`

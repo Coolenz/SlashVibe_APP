@@ -115,7 +115,7 @@ When adding UI: main window content → `Features/`; MenuBar → `StatusBar/`; `
 
 ## Notes for Changes
 
-- When adding a default provider, transport, or store, also update [Speech Runtime](../VoiceInput/speech-runtime.md) or the [hardware bridge](../Device/overview.md#hardware-bridge).
+- When adding a default provider, transport, or store, also update the [VoiceInput overview](../VoiceInput/overview.md) or the [hardware bridge](../Device/overview.md#hardware-bridge).
 - When changing app launch, the bundle id, signing, or the permission path, also update [Local signing and permissions](../../pitfalls/local-signing-and-permissions.md) and [System Permissions List](permissions.md).
 - When changing main window presentation, ⌘+Tab, or exit behavior, also update [application-shell](application-shell.md).
 - A UI store may cache display data, but it must not become a cross-module business source of truth.
@@ -127,7 +127,7 @@ When adding UI: main window content → `Features/`; MenuBar → `StatusBar/`; `
 - Related: [[modules/App/design-system]]
 - Related: [[modules/App/agent-island]]
 - Related: [[adr/0003-retain-four-target-layout]]
-- Related: [[modules/VoiceInput/speech-runtime]]
+- Related: [[modules/VoiceInput/overview]]
 - Related: [[modules/Device/overview#Hardware bridge]]
 - Implemented by: `Sources/SlashVibeApp/AppShell/ApplicationShell.swift`
 - Implemented by: `Sources/SlashVibeApp/AppShell/SlashVibeApp.swift`

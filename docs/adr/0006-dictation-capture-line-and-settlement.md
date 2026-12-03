@@ -40,5 +40,5 @@ Implementation shape: `DictationCaptureLine` owns the physical capture lifecycle
 
 - Authority: [[modules/VoiceInput/capture-settlement]]
 - Related: [[modules/VoiceInput/voice-session-state]]
-- Related: [[modules/VoiceInput/speech-runtime]]
+- Related: [[modules/VoiceInput/audio-capture]]
 - Depends on: [[adr/0001-macos-app-as-business-source]]

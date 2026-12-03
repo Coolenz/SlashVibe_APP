@@ -1,61 +1,49 @@
-# Source software and scene of transcription records
+# Source app and scene of a record
 
-## What the user can see
+A dictation record stores the source app at recording start and a coarse scene, for example `ChatGPT · AI`, `Gmail · Email`, `Slack · Work chat`. The source label and filter on the Records page and the source-app list on the Dashboard all read the same field on the record (`DictationRecord.sourceContext`).
 
-When a recording is written into software normally, the source software and a coarse scene category are saved, for example `ChatGPT · AI`, `Gmail · Email`, `Slack · Work chat`. A delivery that is only copied to the clipboard has no software recipient, so the record's source is left empty, no software name/icon is shown, and it does not count toward recently used software; the transcription text and audio are still saved normally. The Dashboard's source apps and recently used software, and the Records source-app filter and record labels, all read the same fact saved on the record.
+## What the user sees
 
-Records without a source show "Source unknown". The source is never backfilled from the current foreground software, no data is fabricated, and nothing defaults to ChatGPT. Unrecognized software still shows its actual software name; the scene shows "Other", and the fallback category is not presented as precise recognition.
+- A dictation written into an app normally carries a source. A delivery that only copies to the clipboard has no receiving app, so the source is left empty: the card shows no source and the filter groups it under "Source unknown". Text and audio are saved as usual.
+- The source is fixed when recording starts. Switching apps later does not rewrite it, a retry keeps it, and a record is never backfilled from the current frontmost app.
+- An app the rules do not recognize shows its real name, and the scene shows "Other".
+- Recognition goes no further than the app and five scenes (AI, email, work chat, personal chat, other); it does not infer the email subject, the conversation or the project.
 
-The recognition covers only the software and five scene categories: AI / email / work chat / personal chat / other. It cannot reliably infer "email subject or body", "specific chat session", or "file or project in an editor"; such finer-grained information is not captured.
+## Fields
 
-## Domain data
+`DictationSourceContext` has four fields, all from one identity capture at recording start:
 
-```swift
-public struct DictationSourceContext: Sendable, Equatable {
-    public let bundleIdentifier: String
-    public let appName: String?
-    public let scene: Scene
-    public let matchedBy: SceneMatchSource
-}
-```
+- `bundleIdentifier`: the bundle id of the source app. Without a valid bundle id the whole source is nil.
+- `appName`: a matched product rule first, for example Gmail inside a browser; a browser page that matches no rule is named by its host, without path, query or fragment; a native app by its macOS display name.
+- `scene`: reuses `Scene`; `other` means no finer category matched.
+- `matchedBy`: what the classification was based on: bundle id, URL, or the fallback.
 
-- `bundleIdentifier`: the identifier of the external target software at recording trigger. When a valid software identifier cannot be obtained, the whole context is nil and the UI shows source unknown.
-- `appName`: the product name identified by rules takes priority (e.g. Gmail in a browser); otherwise the macOS display name of the target software is used. It is not a global live name.
-- `scene`: reuses `Scene`; `other` means no finer category was matched.
-- `matchedBy`: reuses the Bundle ID / URL / fallback fact; no fabricated confidence is used.
-- `DictationRecord` has `sourceContext: DictationSourceContext? = nil`.
-- `AppIdentity` has an optional `displayName: String? = nil`, for the display name of software not listed in the rules.
-- `SceneEnvironmentCapturing` has an entry that turns off browser URL capture; the protocol default implementation returns only the software identifier when URL is off, and the real Adapter avoids AX URL reads entirely.
-- No field stores the full URL, window title, on-screen body text, account token, or project / session ID.
+No field stores the full URL, the window title, on-screen text, account tokens, or project and conversation ids.
 
-Code paths: `Sources/SlashVibeInfrastructure/Voice/SceneRouting/SceneEnvironmentCaptureAdapter.swift`, `Sources/SlashVibeDomain/Voice/SceneRouting/DefaultSceneClassifier.swift`, `Sources/SlashVibeApplication/Voice/VoiceCaptureSessionRunner.swift`, `Sources/SlashVibeApplication/Voice/VoiceSessionCompletion.swift`, `Sources/SlashVibeApplication/Records/DictationHistoryCoordinator.swift`, `Sources/SlashVibeInfrastructure/Storage/AppDatabaseMigrator.swift`.
+## Capture rules
 
-## Capture and state constraints
+1. The identity is read from the frontmost app in the session's capture step (`captureAppIdentity`); app switches afterwards do not rewrite the record. The delivery target is recorded separately by the delivery module; see [text-delivery](text-delivery.md).
+2. Identity capture is independent of the polish switch. The browser URL is read only when the user has turned on AX context and Accessibility is authorized; with it off, or on a read failure, the app identity is still kept. Reading the bundle id needs no Screen Recording permission.
+3. The local record and the scene classification use the same identity capture and do not walk the AX tree again. The scene context sent to the server still follows the polish and scene-awareness switches, and the local record adds no upload.
+4. Every async return checks the session generation, so a late result from the previous session cannot land in the next one.
+5. A capture or classification failure does not block recording, recognition or writing; the source is treated as missing.
 
-1. The source PID / Bundle ID / display name is fixed at the target capture point when speech starts, and later software switches do not rewrite this record. The implementation reuses the frozen target of `FocusedTextTranscriptPublisher`, avoiding a mismatch caused by independently reading the foreground again.
-2. Software identity capture is independent of the polish switch. Web fine-grained classification is attempted only when the user has enabled AX context and Accessibility is authorized; with context off or a read failure the software identity is still kept, and Screen Recording permission is not required to obtain the Bundle ID.
-3. The same identity snapshot is used for the local record and the existing scene determination; the AX tree is not traversed again. The server-side scene context still obeys the polish / scene-awareness switches, and the local record adds no upload.
-4. All async returns check the session generation. A late capture from the previous session cannot overwrite the next session; cancel, retry and starting a new session clean up correctly.
-5. A capture or classification failure does not block recording, transcription or text writing; it returns a missing source per the best-effort contract. Missing resource / database migration failures use the explicit error path.
-6. Success, too-short, audio-failure and empty-recording cases all pass through the same sourceContext; cancel and the terminal states that write no record still add no record. A retry keeps the source of the original recording and does not switch to the foreground software at retry time.
+## Storage and boundary
 
-## Local storage and backend boundary
+The source is stored locally in the `dictation_records` table, in four nullable columns: `source_bundle_identifier`, `source_app_name`, `source_scene`, `source_match_source`. Rows without a source are NULL. The source is deleted together with the record, is not uploaded, and is not backfilled.
 
-The source is stored locally: `VoiceSessionCompletion` passes through the optional source → History Coordinator creates the record → SQLite migration v7 adds four nullable TEXT columns: `source_bundle_identifier`, `source_app_name`, `source_scene`, `source_match_source`. Rows without a source stay NULL; a new record with no source uses the empty-string encoding of the existing SQLite binding and decodes to nil. Queries and retry return values both decode the source fields; unknown / corrupt enums return an explicit persistence error.
+## Icons
 
-This needs no new database, API or authentication on the backend. Local records are on this machine, and the source metadata is removed together with the record's deletion / eviction. It is not uploaded automatically and records are not backfilled with a source.
+`SourceApplicationLabel` provides the source icon and is shared by the Records page and the Dashboard.
 
-Two cases would need backend cooperation:
+- Native apps use their real Mac icon, looked up by bundle id through `NSWorkspace`.
+- Recognized Google products use bundled official icons, 11 in total: Gmail, Docs, Sheets, Slides, Drive, Calendar, Meet, Chat, Forms, Keep and Gemini.
+- Other recognized websites fetch `https://<host>/favicon.ico` on demand. `WebsiteFaviconLoader` uses an ephemeral session with a 5 s request and 8 s overall timeout, accepts at most 512 KB, and caches on disk for 7 days. When nothing can be fetched, the label shows text only and never borrows the browser's icon.
 
-- **Remote rule fix**: `GET /v1/speech/scene-rules` should likewise include the `chatgpt.com → ChatGPT` name rule and the Google product fine-grained rules (Sheets / Slides / Forms / Keep); the existing `AuthenticatedURLSession` handles login and refresh, and no new authentication or database structure is needed.
-- **Account sync / operations statistics**: only when cross-device restore or upload is separately requested would server-side record metadata, user ownership and an API be added; identity is determined after validation of the existing JWT, and a client-submitted userId cannot be trusted.
+## Related
 
-## Icon strategy
-
-Native apps use the real Mac icons; Google web scenes use the bundled official icons; other web pages use the Chrome icon; no dynamic favicon is hooked up.
-
-`SourceApplicationLabel` is shared by the Dashboard, Records labels and source filter. Native software prefers `NSWorkspace.urlForApplication(withBundleIdentifier:)` + `icon(forFile:)`; Google web pages use the bundled SVG as is according to the recognized product name; unknown web pages use the local Chrome icon, and when Chrome is not installed use the bundled icon exported from a local Chrome. A missing source shows the system generic app icon and "Source unknown", and no software source is faked.
-
-11 official Google icons are bundled: Gmail, Docs, Sheets, Slides, Drive, Calendar, Meet, Chat, Forms, Keep and Gemini. At runtime no website / favicon request is made; the official web assets are bundled.
-
-The feature writes no user settings: it does not turn off polish / AX, and does not end a recording because of a software switch.
+- Related: [[modules/VoiceInput/dictation-records]]
+- Related: [[modules/VoiceInput/scene-routing]]
+- Related: [[modules/VoiceInput/text-delivery]]
+- Implemented by: `Sources/SlashVibeDomain/Records/DictationSourceContext.swift`, `Sources/SlashVibeApplication/Voice/DictationSourceResolver.swift`, `Sources/SlashVibeInfrastructure/Voice/SceneRouting/SceneEnvironmentCaptureAdapter.swift`, `Sources/SlashVibeApp/Features/Records/SourceApplicationLabel.swift`
+- Tests: `Tests/SlashVibeLogicTests/App/Voice/DictationSourceCaptureTests.swift`
