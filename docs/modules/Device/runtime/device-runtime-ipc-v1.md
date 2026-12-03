@@ -101,9 +101,9 @@ The wire `context` of `projection.*` carries only `sessionID + generation + devi
 | `projectionResults` | `DisplaySnapshotResult` | Server 64-frame drop-oldest; client `bufferingOldest(256)`; forwards `0x7e`/`0x7f` verbatim |
 | `inputDiagnostics` | `ScreenDebugInputDiagnosticsObservation` | Server 64-frame drop-oldest; client `bufferingOldest(256)`; emitted only after `debug.requestInputDiagnostics` |
 | `pluginInputEvents` | `DevicePluginDisplayInputEvent` | Server 64-frame drop-oldest; client `bufferingOldest(256)`; emitted only during `streaming` (starting with `reset`) |
-| `displayChannelStates` | `DisplayChannel` | Server 64-frame drop-oldest; client `retainsLatest` + `bufferingNewest(1)`. Emits `plugin` or `monitor` on confirmed mode change and post-handshake recovery |
+| `displayChannelStates` | `DisplayChannel` | Server latest-wins; client `retainsLatest` + `bufferingNewest(1)`. Emits `plugin` or `monitor` on confirmed mode change and post-handshake recovery |
 
-The server writes from a dedicated sender task and never blocks the CDC read loop. Drop-oldest streams record overflow counts in `dropped` on the next delivered envelope (currently `DeviceRuntimeIPCConnection` decodes the envelope without forwarding `dropped` to consumers). Unknown stream names are ignored for forward compatibility.
+The server writes from a dedicated sender task and never blocks the CDC read loop. Drop-oldest streams record overflow counts in `dropped` on the next delivered envelope, which `DeviceRuntimeIPCConnection` logs as a persisted `notice` (`ipc.events dropped`). Unknown stream names are ignored for forward compatibility.
 
 ## Error Model
 
@@ -140,6 +140,7 @@ Evidence lines use `notice` or above (`notice` persists as the os_log default le
 | `ipc.session end side=<host\|helper> …` | both | see below | Exactly one per session per side (host non-shutdown appends `write_inflight_max=…`) |
 | `ipc.write failed` / `ipc.write slow` | both | error / notice | Write failure; single write ≥ 100 ms |
 | `ipc.write overlap` | host | warning | Concurrent write detected on the same fd (should never occur under serialization) |
+| `ipc.events dropped side=host session=#n stream=… count=…` | host | notice | Server-side drop-oldest queue overflow reported by `envelope.dropped` |
 | `deviceRuntime.helper started pid=… attempt=#n` | host supervisor | notice | n-th helper launch and handshake succeeded |
 | `deviceRuntime.helper stopped pid=…` | host supervisor | info | Explicit host-initiated helper stop |
 | `deviceRuntime.helper exited unexpectedly pid=… exit=… attempt=#n next_in_ms=…` | host supervisor | error | Unexpected helper exit (`signal(9) "Killed: 9"` or `code(1)`) |
