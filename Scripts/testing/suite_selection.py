@@ -216,6 +216,18 @@ def emit_plan(repo: Path, scope: str, shard_total: int, shard_index, needles, sc
     has_match = any(k in {"ARG_LOGIC", "ARG_HOSTED"} for k, _ in lines)
     if needles and not has_match:
         # Consistent with the old --filter behavior: zero hits is a caller argument error, not an empty run.
+        # --filter matches suite *source paths*. A value shaped like `<...>/<Suite>/<test>` is a test identifier:
+        # its parent still names a suite file, which is the tell that the caller wanted one test, not one suite.
+        suites, _ = load_scan(Path(scan_file)) if scan_file else scan_repo(repo)
+        paths = [s["path"].lower() for s in suites]
+        parents = [n.rsplit("/", 1)[0] for n in needles if "/" in n]
+        looks_like_test_id = any(
+            parent in rel for parent in parents for rel in paths
+        )
+        if looks_like_test_id:
+            print("error: --filter selects suites by source path and does not take a test name; "
+                  "to run one test use Scripts/testing/run_single_test.sh <Target>/<Suite>/<test>",
+                  file=sys.stderr)
         return False
     for key, value in lines:
         print(f"{key}\t{value}")

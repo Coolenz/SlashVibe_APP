@@ -65,10 +65,17 @@ def slow_test_seconds():
 
 
 def main():
-    if len(sys.argv) != 2:
-        print("usage: test_summary.py <path-to-.xcresult>", file=sys.stderr)
+    usage = "usage: test_summary.py <path-to-.xcresult> [--expect <test-identifier>]"
+    # Accepted shapes: <bundle>   |   <bundle> --expect <id>
+    argv = sys.argv[1:]
+    expect = None
+    if len(argv) == 3 and argv[1] == "--expect":
+        expect = argv[2]
+        argv = [argv[0]]
+    if len(argv) != 1:
+        print(usage, file=sys.stderr)
         return 2
-    xcresult = Path(sys.argv[1])
+    xcresult = Path(argv[0])
     if not xcresult.exists():
         print(f"(no result bundle at {xcresult}; build likely failed before testing)",
               file=sys.stderr)
@@ -127,6 +134,20 @@ def main():
         for dur, _, ident in sorted(tests, reverse=True)[:5]:
             print(f"  {dur:.2f}s  {ident}")
     print("-" * 64)
+
+    # --expect: exit 3 unless an executed test corresponds to the identifier. A wrong -only-testing: still yields a
+    # bundle whose only leaves are the "Selected tests" / ".xctest" containers, so a leaf count alone cannot tell
+    # "ran nothing" from "ran one". The bundle records identifiers as `<Suite>/<test>()` without the target segment
+    # that -only-testing: takes, and parameterized tests append their arguments after the parentheses.
+    if expect is not None:
+        wanted = expect.split("/", 1)[1] if "/" in expect else expect
+        matched = any(
+            ident == wanted or ident.startswith(wanted + "(")
+            for _, _, ident in tests
+        )
+        if not matched:
+            print(f"NO MATCH: no executed test corresponds to '{expect}'", file=sys.stderr)
+            return 3
 
     slow_threshold = slow_test_seconds()
     if slow_threshold > 0:

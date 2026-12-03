@@ -177,11 +177,34 @@ END_TS=$(date +%s)
 ELAPSED=$(( END_TS - START_TS ))
 
 print
+# A build failure also leaves zero leaf tests; it must keep xcodebuild's exit status and show the compile error
+# instead of being reported as a wrong identifier (the diagnostics only exist in the retained log otherwise).
+if [[ "$ACTION" != "build-for-testing" && "$XCODE_EXIT" -ne 0 ]]; then
+    # Compile and signing errors sit well above the tail of a build log; surface them first so they are not buried in build noise.
+    compile_errors=$(grep -E '\.swift:[0-9]+:[0-9]+: error:|error: Signing for|error: .*requires a development team' \
+        "${PHASE_LOGS[single]}" | head -n 20 || true)
+    if [[ -n "$compile_errors" ]]; then
+        print -r -- "--- compile / signing errors ---"
+        print -r -- "$compile_errors"
+    fi
+    print -r -- "--- last 80 xcodebuild log lines (xcodebuild's own verdict line removed; this script's verdict stands) ---"
+    tail -n 80 "${PHASE_LOGS[single]}" | grep -v '^\*\* TEST \(SUCCEEDED\|FAILED\) \*\*$' || true
+    print -u2 -r -- "** TEST FAILED ** (exit $XCODE_EXIT)"
+    exit "$XCODE_EXIT"
+fi
 if [[ "$ACTION" != "build-for-testing" && -d "${PHASE_BUNDLES[single]}" ]]; then
-    summary="$(python3 "$ROOT_DIR/Scripts/testing/test_summary.py" "${PHASE_BUNDLES[single]}" || true)"
+    # --expect checks the identifier against the executed tests: a wrong one leaves only the empty `.xctest` container
+    # as a leaf, so a leaf count alone would read that as "ran one" and pass.
+    # The exit status is read right after the substitution: `|| status=$?` inside it would assign in the subshell only.
+    # errexit is off for that one call; a non-zero status here is the verdict this block acts on, not a script failure.
+    set +e
+    summary="$(python3 "$ROOT_DIR/Scripts/testing/test_summary.py" "${PHASE_BUNDLES[single]}" --expect "$TEST_ID")"
+    summary_status=$?
+    set -e
     print -r -- "$summary"
-    if [[ "$summary" == *"leaf tests: 0"* ]]; then
+    if (( summary_status == 3 )); then
         print -u2 -r -- "error: '$TEST_ID' matched no tests; a wrong identifier exits 0 and looks like a pass"
+        print -u2 -r -- "hint: the identifier is <Target>/<Suite>/<test> and carries no parentheses, e.g. SlashVibeLogicTests/SomeTests/someTest"
         exit 2
     fi
 fi
@@ -190,9 +213,10 @@ print -r -- "scheme: $SCHEME_NAME  action: $ACTION  test: ${TEST_ID:-all}  host-
 if [[ "$VERBOSE" == "1" ]]; then
     print -r -- "--- complete xcodebuild log ---"
     cat "${PHASE_LOGS[single]}"
-elif [[ "$XCODE_EXIT" -ne 0 ]]; then
-    print -r -- "--- last 80 xcodebuild log lines ---"
-    tail -n 80 "${PHASE_LOGS[single]}"
 fi
-
+if (( XCODE_EXIT == 0 )); then
+    print -r -- "** TEST PASSED ** (exit 0)"
+else
+    print -u2 -r -- "** TEST FAILED ** (exit $XCODE_EXIT)"
+fi
 exit "$XCODE_EXIT"
