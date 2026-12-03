@@ -1,0 +1,42 @@
+# Pitfalls
+
+This directory records failure modes that can still recur under the current architecture, along with diagnostic clues and avoidance rules. Criteria, required sections, and length budgets are in [Documentation rules](../governance.md#kinds-of-document).
+
+## Reading order
+
+1. Find your area below and read **Clues** first when diagnosing an issue.
+2. Before changing signing, permissions, audio capture, suspend/resume gates, or build targets, read **Rules** in the matching entry.
+3. Before writing async tests that spawn child processes, read [Process.waitUntilExit() can hang forever under Swift concurrency](swift-concurrency-wait-until-exit-hang.md).
+
+## Build, signing, and permissions
+
+| Pitfall | When to read |
+|---|---|
+| [Xcode 27 cold build fails on tool targets with undeclared import dependencies](xcode27-undeclared-import-dependency-cold-build.md) | Clean CLI build fails on a tool target with `-Swift.h not found` / `could not build module` while warm builds and tests pass |
+| [Team signing, launch method, and macOS permissions](local-signing-and-permissions.md) | Granted TCC permissions do not apply, launching the bare executable hangs on audio device binding, or `--local-signing` crashes on dyld |
+| [Hardened runtime missing audio-input entitlement silently denies microphone](hardened-runtime-mic-entitlement.md) | Microphone prompt never appears, `TCC.db` has no entry, and `tccutil reset` has no effect |
+
+## macOS runtime, audio, and concurrency
+
+| Pitfall | When to read |
+|---|---|
+| [macOS audio capture and playback: device binding, configuration changes, and upload timing](mac-audio-capture.md) | Empty dictation on 48/44.1 kHz, main-actor upload lag, `AVAudioEngine` self-stop after device rebind, or capture switching to default input on plug/unplug |
+| [Silent failure after suspend/resume gate recovery](suspend-resume-silent-death.md) | Monitoring or device links go silently dead after sign-out/sign-in (`AsyncStream` cancel or terminal `shutdown()` masked by silent guard) |
+| [Process.waitUntilExit() can hang forever under Swift concurrency](swift-concurrency-wait-until-exit-hang.md) | Full test suite stalls at 0% CPU on a child-process test while single runs pass; `await` between `run()` and `waitUntilExit()` |
+| [Foundation Data traps when emptied with removeFirst on shared storage then cleared in place](data-remove-first-empty-shared-storage-trap.md) | Process exits with `SIGTRAP` (133) inside `__DataStorage.ensureUniqueBufferReference` on macOS 26 even when macOS 27 tests pass |
+| [proc_pid_rusage CPU time fields are mach absolute ticks, undocumented in headers](proc-pid-rusage-mach-tick-units.md) | Process CPU values under-report ~41.7× on Apple Silicon with no error; convert via `mach_timebase_info` |
+
+## SwiftUI and localization
+
+| Pitfall | When to read |
+|---|---|
+| [Runtime language switching with String Catalogs: String(localized:locale:) ignores locale for lookup](string-catalog-locale-lookup.md) | In-app language switch leaves strings in system language, or `CFBundleLocalizations` fails to constrain runtime lookup |
+| [SwiftUI Canvas single-fill multi-subpath tile artifact on wide canvases](swiftui-canvas-fill-subpath-tile-artifact.md) | Waveform or multi-bar `Canvas` widens/blurs starting near `x ≈ 512 px`; offscreen `ImageRenderer` control and 64-subpath batching |
+| [Content wider than a fixed SwiftUI frame overflows symmetrically and shifts alignment](swiftui-frame-overflow-shifts-layout.md) | Popover header shifts left only in longer UI languages (English) or narrow windows expand past edges |
+
+## Diagnostics and external apps
+
+| Pitfall | When to read |
+|---|---|
+| [macOS unified logging: zsh log builtin shadowing, level persistence, and Logger.warning mapping](unified-log-cli-quirks.md) | `log` in zsh fails with `too many arguments`, `log show` misses debug/info logs, or `Logger.warning` logs as error (`E`) |
+| [Claude Desktop userData directory forks by subscription form](claude-desktop-userdata-fork.md) | Official or custom-3p Claude Desktop GUI sessions vanish silently (`Claude` vs `Claude-3p` candidate roots) |

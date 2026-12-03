@@ -128,9 +128,6 @@ public struct VisualContextSelector: Sendable {
             let expanded = Self.expandToLines(text: entry.row.text, rect: entry.row.rect)
             for line in expanded
             where hintEntries.count < recipe.historyHintCount {
-                // Not written as `guard !seenTexts.insert(...).inserted else { continue }`:
-                // that form was measured to produce wrong results under this repo's toolchain (Swift 6.3.2 / Debug)
-                // (missed entries + dedup failure), and the `if` form has the same semantics and is verified correct by fixtures.
                 if seenTexts.insert(line.text).inserted {
                     hintEntries.append(line)
                 }

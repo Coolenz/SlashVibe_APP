@@ -67,13 +67,13 @@ Leave out:
 
 ## Fakes speak the counterpart's format
 
-A fake for something we do not control answers in the counterpart's real format. The output of a third-party CLI or an OS API comes from a real capture, a trailing newline included, never from an idealized retyping: a stub without the newline once let a certain failure pass a whole test group for a week ([Codex `hooks = true` 重复键与信任条目](../pitfalls/codex-hooks-flag-and-trust.md)). Fixtures shared with another repository are versioned and checked on both sides.
+A fake for something we do not control answers in the counterpart's real format. The output of a third-party CLI or an OS API comes from a real capture, a trailing newline included, never from an idealized retyping: a stub without the newline once let a version-parsing failure pass a whole test group for a week. Fixtures shared with another repository are versioned and checked on both sides.
 
 ## Writing a test
 
 - Tests use Swift Testing (`import Testing`, `@Suite`, `@Test`). Every type containing `@Test` carries an explicit `@Suite`, and a Suite display name, when one is given, contains only `[A-Za-z0-9_]`: the identifier matching of `xcodebuild -only/-skip-testing` cannot reach anything else, so range filtering and sharding would silently skip it.
-- Wait on a condition, never on a fixed `Task.sleep`, and choose a predicate that holds only once the transition has completed ([时间敏感测试并行偶发失败](../pitfalls/time-sensitive-tests-under-parallel-execution.md)).
-- A child process a test starts is reaped with `posix_spawn` and `waitpid`, not with `Process.waitUntilExit()` ([Swift 并发下 `Process.waitUntilExit()` 可能永远不返回](../pitfalls/swift-concurrency-wait-until-exit-hang.md)).
+- Wait on a condition, never on a fixed `Task.sleep`, choose a predicate that holds only once the transition has completed, and keep setup/handshake timeouts generous enough not to trip under parallel load.
+- A child process a test starts is reaped with `posix_spawn` and `waitpid`, not with `Process.waitUntilExit()` ([Process.waitUntilExit() can hang forever under Swift concurrency](../pitfalls/swift-concurrency-wait-until-exit-hang.md)).
 - Tests are not more defensive than the product: inject the global state a test depends on (such as an ephemeral `UserDefaults` suite) instead of reading the shared one or adding guards the product does not have.
 - Test files are named after the object under test; test names describe behavior.
 
