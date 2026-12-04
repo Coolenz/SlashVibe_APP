@@ -35,8 +35,8 @@ final class HookIntegrationStore: ObservableObject {
 
     private let defaults: UserDefaults
     private let installer: HookInstaller
-    private static let enabledProvidersKey = "agentIntegration.enabledProviders"
-    private static let grokBotEnabledKey = "agentIntegration.grokBotEnabled"
+    private static let enabledProvidersKey = AppPreferenceKeys.HookIntegration.enabledProviders
+    private static let grokBotEnabledKey = AppPreferenceKeys.HookIntegration.grokBotEnabled
     /// Callback after each time the consent set is persisted (the monitoring runtime uses it to start/stop the data plane of the corresponding provider).
     /// The initial value does not go through this path — the runtime reads `enabledProviders` directly at startup.
     var onConsentChanged: (@MainActor (Set<String>) -> Void)?

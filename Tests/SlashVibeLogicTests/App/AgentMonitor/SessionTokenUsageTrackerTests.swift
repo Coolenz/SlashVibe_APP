@@ -93,11 +93,46 @@ import Testing
         let claudePool = FileTailPool()
         let codexPool = FileTailPool()
         let store = StoreSpy()
+        let claudeProvider = UsageProvider(
+            id: "claude",
+            manifests: [claudeManifest],
+            tailPool: claudePool,
+            lineSignal: { line in
+                ClaudeTranscriptTokenReader.signal(fromLine: line).map { signal in
+                    UsageSignal(
+                        usage: signal.assistantUsage.map {
+                            UsageSignal.Usage.increment(
+                                inputTokens: $0.inputTokens,
+                                outputTokens: $0.outputTokens,
+                                totalTokens: $0.totalTokens
+                            )
+                        },
+                        isHumanPrompt: signal.isHumanPrompt
+                    )
+                }
+            }
+        )
+        let codexProvider = UsageProvider(
+            id: "codex",
+            manifests: [codexManifest],
+            tailPool: codexPool,
+            lineSignal: { line in
+                CodexRolloutTokenReader.signal(fromLine: line).map { signal in
+                    UsageSignal(
+                        usage: signal.cumulativeUsage.map {
+                            UsageSignal.Usage.cumulative(
+                                inputTokens: $0.inputTokens,
+                                outputTokens: $0.outputTokens,
+                                totalTokens: $0.totalTokens
+                            )
+                        },
+                        isHumanPrompt: signal.isHumanPrompt
+                    )
+                }
+            }
+        )
         let tracker = SessionTokenUsageTracker(
-            claudeManifests: [claudeManifest],
-            codexManifests: [codexManifest],
-            claudeTailPool: claudePool,
-            codexTailPool: codexPool,
+            providers: [claudeProvider, codexProvider],
             store: store,
             clock: { Date(timeIntervalSince1970: 1_772_000_000) }
         )

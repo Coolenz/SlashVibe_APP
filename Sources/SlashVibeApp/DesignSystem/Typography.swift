@@ -4,7 +4,7 @@ import SwiftUI
 /// Packaged Night typefaces.
 ///
 /// The main window (pages, settings, dialogs) uses only the semantic sizes below; values are for the design spec's 1440 width, scaled via `Theme.Layout.night`.
-/// Exceptions: the onboarding pages use the reading scale of `onboarding(size:)`; floating layers (recording capsule, Agent Island, simulated device) use `Compact`.
+/// Exceptions: the onboarding pages use the reading scale of `onboarding(size:)`; the recording capsule and the learned-word toast use `Compact`; Agent Island and the simulated device window use the main-window roles.
 enum Typography {
     /// Semantic sizes. rawValue is the design spec font size.
     enum Role: CGFloat {

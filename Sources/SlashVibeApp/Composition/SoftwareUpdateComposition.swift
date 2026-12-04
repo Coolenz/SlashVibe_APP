@@ -93,7 +93,7 @@ enum SoftwareUpdateComposition {
 /// UserDefaults persistence of the local install record: a single-key JSON. A corrupt record is treated as no record and cleared
 /// (no record only means that end is considered in arrears and reminded once, not a fault surface).
 private struct UserDefaultsDeviceFirmwareVersionCache: DeviceFirmwareVersionCacheStore {
-    private let key = "device.firmware.versionRecord.v1"
+    private let key = AppPreferenceKeys.SoftwareUpdate.firmwareVersionRecord
 
     func load() -> DeviceFirmwareVersionRecord? {
         guard let data = UserDefaults.standard.data(forKey: key) else { return nil }

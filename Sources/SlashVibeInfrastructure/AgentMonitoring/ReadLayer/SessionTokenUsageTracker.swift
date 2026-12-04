@@ -4,7 +4,7 @@ import SlashVibeDomain
 
 /// Token usage derivation consumer (design/read-layer.md "Unified read layer").
 ///
-/// Subscribes to the three manifest streams (Claude GUI store + registry, Codex threads index) and the line-increment streams of the two tail pools,
+/// Subscribes to every registered `UsageProvider`: its manifest streams and the line-increment stream of its tail pool,
 /// with zero loops, zero directory enumeration, and zero direct file access — all physical reads belong to owners.
 ///
 /// Counting scope (**only lines observed while the app runs**, source:
@@ -13,47 +13,39 @@ import SlashVibeDomain
 ///   has zero catch-up cost; periods when SlashVibe is offline are not counted and not backfilled afterwards; while the provider monitoring
 ///   switch (consent) is off the same scope applies: following is released and manifest entries are not admitted, and after re-enabling counting continues from
 ///   the end, with lines from the off period not backfilled.
-/// - Claude = usage increments of assistant lines are added directly; Codex = `token_count` cumulative values are
-///   differenced (the first sighting counts as baseline, 0).
+/// - A provider's reader emits either additive usage (added directly) or cumulative usage (differenced per session;
+///   the first sighting is the baseline, 0). The tracker applies only that normalization and never a provider-specific rule.
 /// - Booking time is the owning month: each batch of changed lines is atomically accumulated into the store's "month × provider"
 ///   row, followed by one `updates` pulse for `HomeStatsCoordinator` to re-read the monthly snapshot.
 ///
-/// Session-level state is only subscription management and the Codex baseline: no admission window (joining at the end has zero IO cost, and the tracked
+/// Session-level state is only subscription management and the cumulative baseline: no admission window (joining at the end has zero IO cost, and the tracked
 /// set is bounded by the manifest cap), no cumulative ledger, no replay-idempotency burden. Known gaps (accepted and
-/// recorded): a few lines in the following gap and in the compaction-rename resubscription gap are not counted; when a Claude transcript
+/// recorded): a few lines in the following gap and in the compaction-rename resubscription gap are not counted; when a transcript
 /// is truncated in place the pool replays the whole file and additive counting double-counts (should not happen under append-only semantics).
 public actor SessionTokenUsageTracker {
 
-    private enum Provider: String {
-        case claude
-        case codex
-    }
-
     private struct TrackedSession {
-        let provider: Provider
+        let providerID: String
         var recordPath: URL
         /// Subscription generation: resubscribing with a changed path rebuilds the whole tracked entry, and the teardown /
         /// consume callbacks of the old subscription use it to recognize "I am already the previous generation" and must not harm the new subscription.
         let subscriptionID: UUID
-        /// Codex cumulative diff baseline (the session's most recent total_token_usage);
-        /// the first sighted event counts a zero increment and only records the baseline. Not needed for Claude.
-        var codexLastCumulative: (inputTokens: Int, outputTokens: Int, totalTokens: Int)?
+        /// Cumulative diff baseline (the session's most recent total usage); nil until the first cumulative signal.
+        var lastCumulative: (inputTokens: Int, outputTokens: Int, totalTokens: Int)?
         var tailTask: Task<Void, Never>?
     }
 
-    private let claudeManifests: [any SessionManifestSource]
-    private let codexManifests: [any SessionManifestSource]
-    private let claudeTailPool: any FileTailSource
-    private let codexTailPool: any FileTailSource
+    private let providers: [UsageProvider]
+    private let providersByID: [String: UsageProvider]
     private let store: any UsageStatsStore
     private let clock: @Sendable () -> Date
 
     private var tracked: [String: TrackedSession] = [:]
     private var consumerTasks: [Task<Void, Never>] = []
     private var isShutdown = false
-    /// Monitoring switches (consent) gate bookkeeping per provider: all on by default (matching the fresh-install default),
-    /// updated at runtime via `applyConsent` through the same funnel as the plane.
-    private var consentedProviders: Set<Provider> = [.claude, .codex]
+    /// Monitoring switches (consent) gate bookkeeping per provider id; all on by default (matching the
+    /// fresh-install default), updated at runtime via `applyConsent` through the same funnel as the plane.
+    private var consentedProviderIDs: Set<String>
 
     /// Emitted after each persist (coalesced to the latest); `HomeStatsCoordinator` uses it to trigger a re-read.
     /// A Sendable stream, nonisolated for the composition root to take directly.
@@ -61,17 +53,17 @@ public actor SessionTokenUsageTracker {
     private let updatesContinuation: AsyncStream<Void>.Continuation
 
     public init(
-        claudeManifests: [any SessionManifestSource],
-        codexManifests: [any SessionManifestSource],
-        claudeTailPool: any FileTailSource,
-        codexTailPool: any FileTailSource,
+        providers: [UsageProvider],
         store: any UsageStatsStore,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
-        self.claudeManifests = claudeManifests
-        self.codexManifests = codexManifests
-        self.claudeTailPool = claudeTailPool
-        self.codexTailPool = codexTailPool
+        precondition(
+            Set(providers.map(\.id)).count == providers.count,
+            "usage provider ids must be unique"
+        )
+        self.providers = providers
+        self.providersByID = Dictionary(uniqueKeysWithValues: providers.map { ($0.id, $0) })
+        self.consentedProviderIDs = Set(providers.map(\.id))
         self.store = store
         self.clock = clock
 
@@ -94,11 +86,10 @@ public actor SessionTokenUsageTracker {
         guard consumerTasks.isEmpty else { return }
 
         var tasks: [Task<Void, Never>] = []
-        for source in claudeManifests {
-            tasks.append(manifestTask(source: source, provider: .claude))
-        }
-        for source in codexManifests {
-            tasks.append(manifestTask(source: source, provider: .codex))
+        for provider in providers {
+            for source in provider.manifests {
+                tasks.append(manifestTask(source: source, providerID: provider.id))
+            }
         }
         consumerTasks = tasks
     }
@@ -108,10 +99,10 @@ public actor SessionTokenUsageTracker {
     /// needs no action, since after manifest owners reactivate they redeliver at cold start and `admit` rebuilds with `joinAtEnd`,
     /// and lines from the off period are not backfilled. Unknown strings are ignored (consistent with the plane's contains matching semantics).
     public func applyConsent(_ consented: Set<String>) {
-        let parsed = Set(consented.compactMap(Provider.init(rawValue:)))
-        consentedProviders = parsed
+        let parsed = Set(consented.filter { providersByID[$0] != nil })
+        consentedProviderIDs = parsed
         let removable = tracked
-            .filter { !parsed.contains($0.value.provider) }
+            .filter { !parsed.contains($0.value.providerID) }
             .map(\.key)
         for key in removable {
             release(key)
@@ -138,22 +129,22 @@ public actor SessionTokenUsageTracker {
 
     private func manifestTask(
         source: any SessionManifestSource,
-        provider: Provider
+        providerID: String
     ) -> Task<Void, Never> {
         Task { [weak self, source] in
             for await entry in await source.makeEntriesStream() {
                 guard let self else { return }
-                await self.admit(entry, provider: provider)
+                await self.admit(entry, providerID: providerID)
             }
         }
     }
 
-    private func admit(_ entry: SessionManifestEntry, provider: Provider) {
+    private func admit(_ entry: SessionManifestEntry, providerID: String) {
         let key = entry.sessionID.productSessionID
 
         // A provider with consent off is dropped wholesale (including entries already in the buffer at the instant of switching off);
         // tracked has already been released in applyConsent, so there is nothing to clean up.
-        guard consentedProviders.contains(provider) else { return }
+        guard consentedProviderIDs.contains(providerID) else { return }
 
         // Archived = the sole removal signal: stopping the subscription stops counting (no ledger to clean up).
         if entry.isArchived {
@@ -171,7 +162,7 @@ public actor SessionTokenUsageTracker {
             // and the few lines in the rename gap are not counted — a known gap within the scope).
             release(key)
         }
-        startTail(key: key, provider: provider, recordPath: recordPath)
+        startTail(key: key, providerID: providerID, recordPath: recordPath)
     }
 
     private func release(_ key: String) {
@@ -181,11 +172,12 @@ public actor SessionTokenUsageTracker {
 
     // MARK: - Line-increment consumption
 
-    private func startTail(key: String, provider: Provider, recordPath: URL) {
-        let pool: any FileTailSource = provider == .codex ? codexTailPool : claudeTailPool
+    private func startTail(key: String, providerID: String, recordPath: URL) {
+        guard let provider = providersByID[providerID] else { return }
+        let pool = provider.tailPool
         let subscriptionID = UUID()
         tracked[key] = TrackedSession(
-            provider: provider,
+            providerID: providerID,
             recordPath: recordPath,
             subscriptionID: subscriptionID
         )
@@ -212,7 +204,9 @@ public actor SessionTokenUsageTracker {
     }
 
     private func consume(lines: [String], key: String, subscriptionID: UUID) async {
-        guard let session = tracked[key], session.subscriptionID == subscriptionID else { return }
+        guard let session = tracked[key], session.subscriptionID == subscriptionID,
+              let provider = providersByID[session.providerID]
+        else { return }
 
         var inputDelta = 0
         var outputDelta = 0
@@ -220,32 +214,24 @@ public actor SessionTokenUsageTracker {
         var promptDelta = 0
 
         for line in lines {
-            switch session.provider {
-            case .claude:
-                guard let signal = ClaudeTranscriptTokenReader.signal(fromLine: line) else { continue }
-                if let usage = signal.assistantUsage {
-                    inputDelta += usage.inputTokens
-                    outputDelta += usage.outputTokens
-                    totalDelta += usage.totalTokens
-                }
-                if signal.isHumanPrompt {
-                    promptDelta += 1
-                }
-            case .codex:
-                guard let signal = CodexRolloutTokenReader.signal(fromLine: line) else { continue }
-                if let usage = signal.cumulativeUsage {
-                    if let last = tracked[key]?.codexLastCumulative {
-                        inputDelta += max(0, usage.inputTokens - last.inputTokens)
-                        outputDelta += max(0, usage.outputTokens - last.outputTokens)
-                        totalDelta += max(0, usage.totalTokens - last.totalTokens)
+            guard let signal = provider.lineSignal(line) else { continue }
+            if let usage = signal.usage {
+                switch usage {
+                case .increment(let input, let output, let total):
+                    inputDelta += input
+                    outputDelta += output
+                    totalDelta += total
+                case .cumulative(let input, let output, let total):
+                    if let last = tracked[key]?.lastCumulative {
+                        inputDelta += max(0, input - last.inputTokens)
+                        outputDelta += max(0, output - last.outputTokens)
+                        totalDelta += max(0, total - last.totalTokens)
                     }
-                    tracked[key]?.codexLastCumulative = (
-                        usage.inputTokens, usage.outputTokens, usage.totalTokens
-                    )
+                    tracked[key]?.lastCumulative = (input, output, total)
                 }
-                if signal.isHumanPrompt {
-                    promptDelta += 1
-                }
+            }
+            if signal.isHumanPrompt {
+                promptDelta += 1
             }
         }
 
@@ -255,7 +241,7 @@ public actor SessionTokenUsageTracker {
 
         do {
             try await store.addTokenUsage(
-                provider: session.provider.rawValue,
+                provider: session.providerID,
                 at: clock(),
                 inputTokens: inputDelta,
                 outputTokens: outputDelta,

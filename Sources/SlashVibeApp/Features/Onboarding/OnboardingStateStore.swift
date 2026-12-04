@@ -31,9 +31,9 @@ enum OnboardingStep: String, CaseIterable {
 /// `RuntimeActivationGate` subscribes to `objectWillChange`, and completion triggers runtime activation.
 @MainActor
 final class OnboardingStateStore: ObservableObject {
-    static let completionStorageKey = "onboarding.completed"
-    static let pendingStepStorageKey = "onboarding.pendingStep"
-    static let accessibilityPromptedStorageKey = "onboarding.accessibilityPrompted"
+    static let completionStorageKey = AppPreferenceKeys.Onboarding.completed
+    static let pendingStepStorageKey = AppPreferenceKeys.Onboarding.pendingStep
+    static let accessibilityPromptedStorageKey = AppPreferenceKeys.Onboarding.accessibilityPrompted
 
     @Published private(set) var isCompleted: Bool
     @Published private(set) var pendingStep: OnboardingStep?
@@ -75,25 +75,25 @@ final class OnboardingStateStore: ObservableObject {
     func saveTutorial(_ snapshot: DeviceTutorialCoordinator.Snapshot) {
         do {
             let data = try JSONEncoder().encode(snapshot)
-            defaults.set(data, forKey: "onboarding.tutorial")
+            defaults.set(data, forKey: AppPreferenceKeys.Onboarding.tutorial)
             defaults.set(false, forKey: Self.completionStorageKey)
         } catch {
             preconditionFailure("Unable to encode onboarding checkpoint: \(error)")
         }
     }
     var savedTutorial: DeviceTutorialCoordinator.Snapshot? {
-        defaults.data(forKey: "onboarding.tutorial").flatMap { try? JSONDecoder().decode(DeviceTutorialCoordinator.Snapshot.self, from: $0) }
+        defaults.data(forKey: AppPreferenceKeys.Onboarding.tutorial).flatMap { try? JSONDecoder().decode(DeviceTutorialCoordinator.Snapshot.self, from: $0) }
     }
     /// A completed or skipped first run remains distinct from a later tutorial rerun.
-    var isFirstRun: Bool { defaults.string(forKey: "onboarding.outcome") == nil }
+    var isFirstRun: Bool { defaults.string(forKey: AppPreferenceKeys.Onboarding.outcome) == nil }
 
     func finishTutorial(skipped: Bool) {
-        defaults.set(skipped ? "skipped" : "completed", forKey: "onboarding.outcome")
-        defaults.removeObject(forKey: "onboarding.tutorial")
+        defaults.set(skipped ? "skipped" : "completed", forKey: AppPreferenceKeys.Onboarding.outcome)
+        defaults.removeObject(forKey: AppPreferenceKeys.Onboarding.tutorial)
         complete()
     }
     func resetForRerun() {
-        defaults.removeObject(forKey: "onboarding.tutorial")
+        defaults.removeObject(forKey: AppPreferenceKeys.Onboarding.tutorial)
         defaults.set(false, forKey: Self.completionStorageKey)
         defaults.removeObject(forKey: Self.pendingStepStorageKey)
         pendingStep = nil
@@ -102,7 +102,7 @@ final class OnboardingStateStore: ObservableObject {
     }
 
     func complete() {
-        if isFirstRun { defaults.set("completed", forKey: "onboarding.outcome") }
+        if isFirstRun { defaults.set("completed", forKey: AppPreferenceKeys.Onboarding.outcome) }
         defaults.set(true, forKey: Self.completionStorageKey)
         defaults.removeObject(forKey: Self.pendingStepStorageKey)
         pendingStep = nil

@@ -2,11 +2,6 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-public enum SlashVibeAuthStorage {
-    public static let usernameKey = "slashvibe.auth.username"
-    public static let displayNameKey = "slashvibe.auth.displayName"
-}
-
 enum JWTPayloadReader {
     static func expirationDate(for token: String) -> Date? {
         let parts = token.split(separator: ".")
@@ -77,14 +72,14 @@ public actor SlashVibeAuthSession: AuthTokenSource {
     }
 
     public nonisolated var displayUsername: String? {
-        let username = defaults.string(forKey: SlashVibeAuthStorage.usernameKey)?
+        let username = defaults.string(forKey: InfrastructureStorageKeys.AuthProfile.username)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard let username, !username.isEmpty else { return nil }
         return username
     }
 
     public nonisolated var displayName: String? {
-        let name = defaults.string(forKey: SlashVibeAuthStorage.displayNameKey)?
+        let name = defaults.string(forKey: InfrastructureStorageKeys.AuthProfile.displayName)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard let name, !name.isEmpty else { return nil }
         return name
@@ -99,8 +94,8 @@ public actor SlashVibeAuthSession: AuthTokenSource {
     public func adopt(_ tokens: AuthTokenPair) async {
         accessTokenProvider.save(tokens.accessToken)
         refreshTokenProvider.save(tokens.refreshToken)
-        defaults.removeObject(forKey: SlashVibeAuthStorage.usernameKey)
-        defaults.removeObject(forKey: SlashVibeAuthStorage.displayNameKey)
+        defaults.removeObject(forKey: InfrastructureStorageKeys.AuthProfile.username)
+        defaults.removeObject(forKey: InfrastructureStorageKeys.AuthProfile.displayName)
         SlashVibeLog.log("auth browser sign-in adopted tokens", category: .auth)
         await syncProfile()
     }
@@ -129,8 +124,8 @@ public actor SlashVibeAuthSession: AuthTokenSource {
     public func clearLocalSession() {
         accessTokenProvider.delete()
         refreshTokenProvider.delete()
-        defaults.removeObject(forKey: SlashVibeAuthStorage.usernameKey)
-        defaults.removeObject(forKey: SlashVibeAuthStorage.displayNameKey)
+        defaults.removeObject(forKey: InfrastructureStorageKeys.AuthProfile.username)
+        defaults.removeObject(forKey: InfrastructureStorageKeys.AuthProfile.displayName)
     }
 
     public func currentToken() async throws -> String {
@@ -264,7 +259,7 @@ public actor SlashVibeAuthSession: AuthTokenSource {
     }
 
     private func apply(profile: SlashVibeUserProfile) {
-        defaults.set(profile.email, forKey: SlashVibeAuthStorage.usernameKey)
-        defaults.set(profile.displayName, forKey: SlashVibeAuthStorage.displayNameKey)
+        defaults.set(profile.email, forKey: InfrastructureStorageKeys.AuthProfile.username)
+        defaults.set(profile.displayName, forKey: InfrastructureStorageKeys.AuthProfile.displayName)
     }
 }

@@ -528,15 +528,50 @@ enum AgentComposition {
             slashvibeVersion: Self.appVersion()
         )
 
-        // Token usage derivation consumer (design/read-layer.md "Unified read layer"): every manifest stream +
-        // the tails of two tail pools follow-read and count only new lines; DB writes go through the injected stats store, and physical reads all belong to the owner.
+        // Token usage derivation consumer (design/read-layer.md "Unified read layer"): each provider supplies its manifest
+        // streams, tail pool and line-signal reader; the tracker counts only new lines and writes through the stats store.
         var claudeManifests: [any SessionManifestSource] = claudeGuiSessionStoreOwners
         claudeManifests.append(claudeSessionRegistrySource)
+        let claudeUsageProvider = UsageProvider(
+            id: "claude",
+            manifests: claudeManifests,
+            tailPool: fileTailPool,
+            lineSignal: { line in
+                ClaudeTranscriptTokenReader.signal(fromLine: line).map { signal in
+                    UsageSignal(
+                        usage: signal.assistantUsage.map {
+                            UsageSignal.Usage.increment(
+                                inputTokens: $0.inputTokens,
+                                outputTokens: $0.outputTokens,
+                                totalTokens: $0.totalTokens
+                            )
+                        },
+                        isHumanPrompt: signal.isHumanPrompt
+                    )
+                }
+            }
+        )
+        let codexUsageProvider = UsageProvider(
+            id: "codex",
+            manifests: [codexThreadsIndexSource],
+            tailPool: codexTailPool,
+            lineSignal: { line in
+                CodexRolloutTokenReader.signal(fromLine: line).map { signal in
+                    UsageSignal(
+                        usage: signal.cumulativeUsage.map {
+                            UsageSignal.Usage.cumulative(
+                                inputTokens: $0.inputTokens,
+                                outputTokens: $0.outputTokens,
+                                totalTokens: $0.totalTokens
+                            )
+                        },
+                        isHumanPrompt: signal.isHumanPrompt
+                    )
+                }
+            }
+        )
         let sessionTokenUsageTracker = SessionTokenUsageTracker(
-            claudeManifests: claudeManifests,
-            codexManifests: [codexThreadsIndexSource],
-            claudeTailPool: fileTailPool,
-            codexTailPool: codexTailPool,
+            providers: [claudeUsageProvider, codexUsageProvider],
             store: usageStatsStore
         )
 

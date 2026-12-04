@@ -17,7 +17,7 @@ struct BrowserSignInStorePreviewTests {
         }
         #expect(fixture.probe.snapshot.requests == ["/v1/user/me"])
         #expect(fixture.probe.snapshot.authenticatedCallbacks == 1)
-        #expect(fixture.defaults.string(forKey: SlashVibeAuthStorage.displayNameKey) == "Fixture profile")
+        #expect(fixture.defaults.string(forKey: InfrastructureStorageKeys.AuthProfile.displayName) == "Fixture profile")
         #expect(fixture.service.isLoggedIn)
         #expect(fixture.service.displayName == "Fixture profile")
         #expect(fixture.service.accountEmail == "fixture@example.invalid")
@@ -37,7 +37,7 @@ struct BrowserSignInStorePreviewTests {
         let access = LocalCredentialStore(account: "fixture-access", defaults: defaults)
         let refresh = LocalCredentialStore(account: "fixture-refresh", defaults: defaults)
         access.save("fixture-token-without-expiration")
-        defaults.set("Cached preview name", forKey: SlashVibeAuthStorage.displayNameKey)
+        defaults.set("Cached preview name", forKey: InfrastructureStorageKeys.AuthProfile.displayName)
         let authURL = try #require(URL(string: "https://\(host)/v1/auth"))
         let userURL = try #require(URL(string: "https://\(host)/v1/user"))
         let authSession = SlashVibeAuthSession(

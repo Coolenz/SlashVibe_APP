@@ -42,7 +42,7 @@ Official repo automation. Keep this directory small and documented. Pass `--help
 
 | Script | Purpose |
 |--------|---------|
-| `checks/check-layer-boundaries.sh` | Enforces module import boundaries, `SlashVibeApplication` link guard, test-side `SlashVibeDeviceRuntimeCore` isolation, and `UserDefaults` hygiene ([preferences.md](../docs/modules/App/preferences.md)). Runs in `run_tests.sh`. |
+| `checks/check-layer-boundaries.sh` | Enforces module import boundaries, `SlashVibeApplication` link guard, test-side `SlashVibeDeviceRuntimeCore` isolation, and `UserDefaults` hygiene ([AppPreferenceKeys.swift](../Sources/SlashVibeApp/Stores/AppPreferenceKeys.swift)). Runs in `run_tests.sh`. |
 | `checks/check_localization.sh` / `check_localization.py` / `check_hardcoded_strings.py` | Checks `.xcstrings` key coverage, staleness, placeholder parity, and hardcoded UI strings under `Sources/SlashVibeApp`. Runs in `run_tests.sh`. |
 | `checks/check_design_tokens.sh` | Blocks hardcoded font sizes in `Sources/SlashVibeApp/Features` (Onboarding and `PluginDeviceScreen` exempt). Runs in `run_tests.sh`. |
 | `checks/check_file_length.sh` / `check_file_length.py` | Enforces ≤400 effective lines per file under `Sources/` (`// file-length-exempt:` or shrink-only legacy inventory). Runs in `run_tests.sh`. |

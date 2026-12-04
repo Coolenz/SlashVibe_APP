@@ -296,8 +296,8 @@ struct SlashVibeAuthSessionTests {
     func clearLocalSessionRemovesCachedProfile() async throws {
         let ephemeral = makeEphemeralDefaults("SlashVibeAuthSessionTests")
         defer { ephemeral.cleanup() }
-        ephemeral.defaults.set("admin@test.dev", forKey: SlashVibeAuthStorage.usernameKey)
-        ephemeral.defaults.set("Alex", forKey: SlashVibeAuthStorage.displayNameKey)
+        ephemeral.defaults.set("admin@test.dev", forKey: InfrastructureStorageKeys.AuthProfile.username)
+        ephemeral.defaults.set("Alex", forKey: InfrastructureStorageKeys.AuthProfile.displayName)
 
         let accessProvider = LocalCredentialStore(account: "access-\(UUID().uuidString)", defaults: ephemeral.defaults)
         let refreshProvider = LocalCredentialStore(account: "refresh-\(UUID().uuidString)", defaults: ephemeral.defaults)
@@ -312,7 +312,7 @@ struct SlashVibeAuthSessionTests {
 
         await session.clearLocalSession()
 
-        #expect(ephemeral.defaults.string(forKey: SlashVibeAuthStorage.usernameKey) == nil)
-        #expect(ephemeral.defaults.string(forKey: SlashVibeAuthStorage.displayNameKey) == nil)
+        #expect(ephemeral.defaults.string(forKey: InfrastructureStorageKeys.AuthProfile.username) == nil)
+        #expect(ephemeral.defaults.string(forKey: InfrastructureStorageKeys.AuthProfile.displayName) == nil)
     }
 }

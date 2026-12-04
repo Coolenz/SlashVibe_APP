@@ -10,9 +10,8 @@ import Foundation
 /// - Creating an independent defaults suite with suiteName is a test-only technique
 ///   (see Tests/SlashVibeTests/Support/EphemeralDefaults.swift) and must not appear in Sources/.
 ///
-/// Keys owned by SlashVibeInfrastructure itself (credentials `credentials.<service>.<account>`,
-/// `slashvibe.auth.username/displayName`, `permissions.accessibility.promptRequested`)
-/// stay in their original module due to layering constraints; the full list is in docs/modules/App/preferences.md.
+/// Keys owned by `SlashVibeInfrastructure` live in its own registry, `InfrastructureStorageKeys`: they are the storage
+/// schema of its adapters, and App code uses the adapter APIs rather than these names.
 enum AppPreferenceKeys {
     /// UI language: en / zh-Hans. Compatible with the historical zh value.
     /// `app.previewLocale` is an old key with no remaining code references.
@@ -43,6 +42,11 @@ enum AppPreferenceKeys {
     /// Identity of the update reminder bubble that was dismissed (UpdateBadgeNotice.identity); the same identity no longer pops up automatically.
     enum Update {
         static let snoozedNoticeIdentity = "update.notice.snoozedIdentity"
+    }
+
+    /// Firmware version cache, written by `UserDefaultsDeviceFirmwareVersionCache` in Composition.
+    enum SoftwareUpdate {
+        static let firmwareVersionRecord = "device.firmware.versionRecord.v1"
     }
 
     /// Developer mode: controls whether the engineering-level section in the settings page is shown.
@@ -82,6 +86,15 @@ enum AppPreferenceKeys {
         static let autoLearnEnabled = "dictionary.autoLearn.enabled"
     }
 
+    /// First-launch onboarding state, owned by `OnboardingStateStore`.
+    enum Onboarding {
+        static let completed = "onboarding.completed"
+        static let pendingStep = "onboarding.pendingStep"
+        static let accessibilityPrompted = "onboarding.accessibilityPrompted"
+        static let tutorial = "onboarding.tutorial"
+        static let outcome = "onboarding.outcome"
+    }
+
     /// AgentIsland panel preferences.
     enum AgentIsland {
         /// Debug panel switch, Settings > Developer. Treated as off when never set.
@@ -89,6 +102,12 @@ enum AppPreferenceKeys {
         static let peekSizeWidth = "agentIsland.peekSize.width"
         static let peekSizeHeight = "agentIsland.peekSize.height"
         static let showTasks = "agentIsland.showTasks"
+    }
+
+    /// Agent hook consent and the Grok Bot read-only source, owned by `HookIntegrationStore`.
+    enum HookIntegration {
+        static let enabledProviders = "agentIntegration.enabledProviders"
+        static let grokBotEnabled = "agentIntegration.grokBotEnabled"
     }
 
     enum DeviceWindow {

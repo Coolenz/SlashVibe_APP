@@ -151,10 +151,11 @@ PY
 }
 
 # ── UserDefaults preference hygiene ──
-# See docs/modules/App/preferences.md for the rules and key list:
+# Registries: Sources/SlashVibeApp/Stores/AppPreferenceKeys.swift (App layer) and
+# Sources/SlashVibeInfrastructure/Storage/InfrastructureStorageKeys.swift (Infrastructure adapters).
 # 1. `.standard` (including UserDefaults.standard) is allowed only at the Composition injection point and the allowlist below;
 # 2. `UserDefaults(suiteName:)` is a test-only technique (Tests/SlashVibeTests/Support/EphemeralDefaults.swift)
-#    and is forbidden in Sources/. New exceptions must also update docs/modules/App/preferences.md.
+#    and is forbidden in Sources/.
 DEFAULTS_STANDARD_ALLOWLIST=(
   "SlashVibeApp/Composition/"
   "SlashVibeApp/Localization/AppLocale.swift"

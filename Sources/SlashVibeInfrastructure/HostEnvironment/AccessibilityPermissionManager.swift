@@ -3,7 +3,7 @@ import AppKit
 import Foundation
 
 public enum AccessibilityPermissionManager {
-    private static let promptRequestedDefaultsKey = "permissions.accessibility.promptRequested"
+    private static let promptRequestedDefaultsKey = InfrastructureStorageKeys.Accessibility.promptRequested
     private static let settingsURL = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
     )!

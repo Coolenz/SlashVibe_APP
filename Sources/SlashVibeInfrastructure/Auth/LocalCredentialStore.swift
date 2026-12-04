@@ -53,6 +53,6 @@ public final class LocalCredentialStore: @unchecked Sendable {
     }
 
     private var storageKey: String {
-        "credentials.\(service).\(account)"
+        InfrastructureStorageKeys.Credentials.key(service: service, account: account)
     }
 }
