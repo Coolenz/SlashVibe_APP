@@ -57,7 +57,7 @@ When a change involves a trade-off, these decide it.
 | change how state reaches the screen, or add a multi-step flow | [State and data flow](docs/architecture/state-and-data-flow.md) |
 | add a seam, a protocol double or an injection so a test can reach a behavior | [Testability](docs/architecture/testability.md) and [Layer guidance, section 7](docs/architecture/layer-guidance.md#7-composition-root-rules) |
 | work in `Sources/SlashVibeApplication` or `Sources/SlashVibeInfrastructure` | [Layer guidance](docs/architecture/layer-guidance.md), [State and data flow](docs/architecture/state-and-data-flow.md), and the owning capability under [docs/modules](docs/modules/README.md) |
-| work in `Sources/SlashVibeApp` | [App overview](docs/modules/App/overview.md); for the overlay panel, [Agent Island](docs/modules/App/agent-island.md) |
+| work in `Sources/SlashVibeApp` | [App overview](docs/modules/App/overview.md); for an overlay panel, [Design system rules](docs/modules/App/design-system.md#floating-panels) |
 | change the Mac ↔ firmware wire format | [Wire protocols](docs/modules/Device/wire-protocols.md) and the shared vectors in [Tests/Fixtures/DeviceProtocols](Tests/Fixtures/DeviceProtocols/README.md); the contract tests of both ends pass before merge |
 | touch the device link, settings, or firmware update | [Device overview](docs/modules/Device/overview.md); for firmware, [Device firmware update](docs/modules/Device/device-firmware-update.md) |
 | touch the plugin host or plugin protocols | [Plugins overview](docs/modules/Plugins/overview.md); for author-facing SDK changes, [sdk/README.md](sdk/README.md) → [sdk/AGENTS.md](sdk/AGENTS.md) |

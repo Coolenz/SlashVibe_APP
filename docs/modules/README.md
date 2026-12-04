@@ -55,8 +55,8 @@ There is also the Xcode CLI helper target `SlashVibeAgentBridge` (product `agent
    - [backend-auth](Auth/backend-auth.md): JWT access/refresh token source, refresh single-flight, and the 401 retry boundary.
    - [browser-sign-in](Auth/browser-sign-in.md): authorization code + PKCE, 127.0.0.1 loopback callback, token host allowlist.
 6. **[App](App/overview.md)** — macOS app shell, dependency composition, UI design system, permissions, and local persistence:
-   - Shell and UI: [application-shell](App/application-shell.md), [design-system](App/design-system.md), [agent-island](App/agent-island.md), [debug-ui-hot-reload](App/debug-ui-hot-reload.md).
-   - Platform and local state: [permissions](App/permissions.md), [preferences](App/preferences.md), [persistent-state](App/persistent-state.md), [usage-stats-system](App/usage-stats-system.md).
+   - Shell and UI: [application-shell](App/application-shell.md), [design-system](App/design-system.md), [debug-ui-hot-reload](App/debug-ui-hot-reload.md).
+   - Platform and local state: [permissions](App/permissions.md), [persistent-state](App/persistent-state.md), [usage-stats-system](App/usage-stats-system.md).
 
 ## Related
 

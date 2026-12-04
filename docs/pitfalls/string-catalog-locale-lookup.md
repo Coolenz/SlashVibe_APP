@@ -27,7 +27,6 @@
 
 ## Related
 
-- Related: [[modules/App/preferences]]
 - Implemented by: `Sources/SlashVibeApp/Localization/AppLocale.swift`
 - Implemented by: `Sources/SlashVibeApp/Localization/L10n.swift`
 - Implemented by: `Scripts/checks/check_localization.sh`

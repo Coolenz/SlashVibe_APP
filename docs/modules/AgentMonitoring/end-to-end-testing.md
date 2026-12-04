@@ -52,4 +52,3 @@ One protocol, one agent, one script: Anthropic SSE, the `claude` CLI, a single B
 
 - Related: [[architecture/testing]]
 - Related: [[modules/AgentMonitoring/overview]]
-- Related: [[modules/App/agent-island]]

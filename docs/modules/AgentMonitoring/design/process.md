@@ -99,7 +99,7 @@ Agent Monitor follows one process for every agent. This chapter is that process:
 
 ### Presentation
 
-**Shared part.** The published snapshot holds the shown sessions: present and fresh. A completion notification is news only for a session that is already shown, or that a live event just brought in; a completion found while hidden is not reported. What each surface offers is in the [support status](../support-status.md). A card shows the user's prompt through a display rule chosen per agent, and the Island orders its list by the start time of the main turn, so that time is the moment the user submits the prompt ([Card content and order](../../App/agent-island.md#card-content-and-order)). Rules: [Bookkeeping](perception.md#bookkeeping).
+**Shared part.** The published snapshot holds the shown sessions: present and fresh. A completion notification is news only for a session that is already shown, or that a live event just brought in; a completion found while hidden is not reported. What each surface offers is in the [support status](../support-status.md). A card shows the user's prompt through a display rule chosen per agent, and the Island orders its list by the start time of the main turn, so that time is the moment the user submits the prompt. Rules: [Bookkeeping](perception.md#bookkeeping).
 
 **Handed to the agent.**
 
