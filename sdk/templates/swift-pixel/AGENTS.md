@@ -69,7 +69,7 @@ the SDK's `display.md`, `page.md` and `swift.md`.
    ./build.sh
    ```
 
-2. Install. In the app: **Manage plugins › Import Plugin…**, and choose this
+2. Install. In the app: **Manage plugins › Import Plugin**, and choose this
    directory. Or, from the SlashVibe repository, mirror it and restart the app:
 
    ```sh
@@ -113,7 +113,7 @@ Report what you verified and how, and what you could not verify.
 | What you see | Look at |
 |---|---|
 | **Can't start** | Is `pixels` there? Run `./build.sh`. The host log has `plugin.launch failed`. |
-| **Running · connecting…** and it stays | `activate` never returned, or it crashed: the end of the Output tab |
+| **Running · connecting…**, then **Can’t start · not responding** | `activate` never returned (15 s timeout), or it crashed: the end of the Output tab |
 | **Restarting in N s** | The end of the Output tab; `heartbeat timed out` in the host log means the main thread was blocked |
 | Running, nothing on the screen | Another plugin holds the screen, or no device and no preview: open the plugin's page on **Manage plugins** |
 | `display frame rejected` in the host log | The reason at the end of the line: `sizeMismatch`, `malformed`, `progressive`, `tooLarge` |

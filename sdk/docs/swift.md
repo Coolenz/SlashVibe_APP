@@ -105,7 +105,7 @@ plugin with growing delays.
 
 | Member | Description |
 |---|---|
-| `start(fps: 30)` | Ask for the screen to send your own JPEG frames. `fps` is 15, 30, 45 or 60. |
+| `start(fps: Int? = nil)` | Ask for the screen to send your own JPEG frames. `fps` is 15, 30, 45 or 60 (defaults to the host's 30 fps when omitted). |
 | `render(_ tree: SlashVibeViewNode)` | Ask for the screen and describe it with a component tree. Resending is automatic. |
 | `sendFrame(jpeg: Data)` | Send one complete JPEG. Only inside a session. |
 | `sendSpeaker(pcm: Data)` | Send speaker audio: 32 kHz mono 16-bit PCM, 20 ms at a time. |
@@ -121,7 +121,7 @@ plugin with growing delays.
 | `onHidden { … }` | The session just ended: stop sending |
 | `onSelect { index in … }` | The joystick moved the selection of the first list in your tree |
 | `onDenied { reason in … }` | `busy` or `deviceUnavailable`. The library retries. |
-| `onStopped { reason in … }` | `pluginRequested`, `deviceUnavailable` or `hostStopping` |
+| `onStopped { reason in … }` | `pluginRequested`, `deviceUnavailable`, `switched` or `hostStopping` |
 | `onFrameRejected { reason in … }` | The app dropped a frame or tree. See [display.md](display.md#41-what-the-app-accepts). |
 
 Register as many handlers as you like. Keys and selection behave as in the Node
@@ -257,6 +257,8 @@ SlashVibe.Device.render(tree)
 | `pcm` is a `Buffer` | `pcm` is `Data` |
 | `page.post(data)` sends any JSON value | `post` takes `SlashVibeJSON`, or any `Encodable` |
 | `page.onMessage(fn)` only | Also `onMessage(as:)` for your own types |
+| Every `on…` returns `{ dispose() }` | `on…` returns `Void` |
+| `activate` starts immediately in `run()`, before connecting | `activate` runs after `helloAck` |
 
 Everything else has the same name and the same meaning.
 

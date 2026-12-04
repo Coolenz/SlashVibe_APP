@@ -5,7 +5,7 @@ joystick and its speaker. This page is about what you can show and send inside
 one. When you may send is specified in [protocol.md](protocol.md#42-display-session).
 
 - **Authority.** The authoritative specification is
-  `docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md` (Chinese, written
+  `docs/modules/Plugins/plugin-link-v1.md` (written
   for the host team). If the two disagree, that document wins and this page has
   a bug. How components are drawn comes from the host's renderer,
   `Sources/SlashVibeApp/Features/Plugins/PluginDeviceScreen.swift`.
@@ -57,15 +57,21 @@ bitmap.scaleBy(x: 1, y: -1)
 message carries `width`, `height`, `logicalWidth`, `logicalHeight`, `format`,
 `maxFrameBytes` and `fps`; a frame that does not match them is rejected.
 
-**Preview without a device.** The app can grant a session with no device
-attached: while the user is on your plugin's detail page, or while Developer
-Mode's simulated device is open. The parameters are the same, your picture is
-shown inside the app, no input arrives and speaker audio is dropped. This is how
-you develop without hardware.
+**Preview and simulated device.** With no real device attached, the app can
+still grant a session in two different ways:
 
-**Channel switch.** The device's KEY4 switches its screen between the app's
-built-in content and plugins. You are not told. Your frames are dropped while
-the device shows something else; the session stays and resumes on its own.
+- **Detail-page preview.** While the user is on your plugin's detail page under
+  **Manage plugins**, the app grants a preview (inspection) session: same frame
+  parameters, picture shown inside the app, no input arrives and speaker audio
+  is dropped.
+- **Simulated device (Developer Mode).** When the simulated device window is
+  open, it acts as a full device endpoint: it holds the device slot and delivers
+  KEY1–KEY3, joystick, `deviceMic`, and speaker audio.
+
+**Channel switch.** Pressing KEY4 on the device cycles between the built-in
+screen and enabled plugins. Switching away from your plugin ends your display
+session with `displayStopped` (`reason: "switched"`); switching back invites
+you again with `displayAvailable`.
 
 ## 3. Component tree
 
@@ -78,8 +84,9 @@ black background, dark rounded cards, Space Grotesk type, a green accent.
 - Limits, for the whole tree: 200 nodes, 50 items in a list or in hints, 500
   characters per string. Past a limit the app rejects the whole tree with
   `displayFrameRejected` (`invalidView`) and keeps the previous picture.
-- Unknown component types and misspelled fields: the tree is rejected. A field
-  you leave out takes its default.
+- Unknown component types reject the tree; unknown or misspelled fields are
+  ignored by the host (validate with `sdk/schemas/view.schema.json` in tests to
+  catch them). A field you leave out takes its default.
 - Resend the tree at least once per second while your session lasts. The device
   drops the picture after 2 seconds without a frame. The libraries do this for
   you.
@@ -214,7 +221,7 @@ CGImageDestinationAddImage(
 CGImageDestinationFinalize(destination)
 ```
 
-A 480×800 frame at this quality is tens of kilobytes, far below the 512 KB limit.
+A 480×800 frame at this quality is tens of kilobytes, far below the 320 KB (327,680-byte) limit.
 
 ### 4.3 Pacing
 
@@ -298,6 +305,8 @@ Send speaker audio in binary frames: op byte `0x03`, then PCM.
 | Pace | 20 ms of audio (1280 bytes) every 20 ms, in real time |
 
 The app re-chunks and paces your samples for the device. Sending faster than
-playback only makes it drop the excess. While the device shows other content or
-its own menu, your audio is dropped and resumes later. Audio is accepted only in
-a session on the device: in a preview it is dropped, never a violation.
+playback only makes it drop the excess. When KEY4 switches to another source,
+your display session ends (`switched`) and speaker playback stops; while the
+device shows its own local menu, your audio is dropped and resumes afterwards.
+Audio is accepted only in a session on the device: in a preview it is dropped,
+never a violation.

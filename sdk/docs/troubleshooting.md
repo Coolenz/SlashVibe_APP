@@ -34,15 +34,18 @@ names the rule that was broken.
 
 | What you see | Cause | Fix |
 |---|---|---|
-| **Can’t start**, and the plugin's page names a runtime, as `Node ≥22.4`, with a command such as `brew install node` | The runtime is missing, or older than `engine.version` | Install or upgrade it, then click **Restart Plugin**. The app looks along the `PATH` of your login shell and in the Homebrew directories. |
-| **Can’t start**, and the page says it could not start last time | The entry file is missing or not executable, or the process could not be spawned | The reason is in the host log: `plugin.launch failed id=… error=…`. A plugin without an `engine` needs the executable bit on its entry file: `chmod +x <entry>`. |
+| **Can’t start**, and **Manage plugins** names a runtime, as `Node.js ≥22.4` (and a floating notice offers **Copy install command**, e.g. `brew install node`) | The runtime is missing, or older than `engine.version` | Install or upgrade it, then click **Restart Plugin**. The app looks along the `PATH` of your login shell and in the Homebrew directories. |
+| **Can’t start**, and the Overview banner / **Output** tab says it could not start | The entry file is missing or not executable, or the process could not be spawned | Check the Overview banner, **Output** tab (`[SlashVibe]` note), and host log (`plugin.launch failed id=… error=…`). A plugin without an `engine` needs the executable bit on its entry file: `chmod +x <entry>`. |
+| **Can’t start · quit 5 times in a row** | The process crashed 5 consecutive times without becoming ready | Check the **Output** tab and host log for the crash, fix it, then click **Restart Plugin**. |
+| **Can’t start · not responding** | The process did not send `ready` within 15 seconds of launch | See section 3 below, fix `activate` / readiness, then click **Restart Plugin**. |
 | The plugin is not in the list | Its folder was added while the app was running, or its manifest was rejected | Restart the app. Rejected folders are listed on **Manage plugins**. Check the manifest against [manifest.md](manifest.md#22-what-the-app-rejects). |
-| It is in the list and **Disabled** | The user disabled it | Click **Enable**. |
+| It is in the list and **Disabled** | The user disabled it | Turn on its **Enabled** switch. |
 
-## 3. `Running · connecting…` and it stays there
+## 3. `Running · connecting…`, then `Can’t start · not responding`
 
-The app is waiting for `ready`, and your process has not sent it. There is no
-timeout: it waits forever.
+The app is waiting for `ready`, and your process has not sent it. After 15
+seconds without `ready`, the app stops the process and marks it **Can’t start ·
+not responding**.
 
 | Cause | Fix |
 |---|---|
@@ -78,7 +81,7 @@ status. The app does not read it; it is there for you.
 | `displayFrameRejected`, reason `progressive` or `malformed` | Not a baseline JPEG, not three components, or bytes before or after the image | See [display.md](display.md#41-what-the-app-accepts) |
 | `displayFrameRejected`, reason `tooLarge` | Larger than `maxFrameBytes` | Lower the JPEG quality |
 | `displayFrameRejected`, reason `invalidView` | The component tree broke a limit, has an unknown component, or an image path that leaves the plugin directory | See [display.md](display.md#31-rules) |
-| The keys and the joystick do nothing | A preview surface has no input. Or the device shows its built-in content: press KEY4 to switch it to plugins. | Test on the device, with the device on the plugin channel |
+| The keys and the joystick do nothing | A preview surface has no input, or another source currently holds the device screen | Test on the device (or simulated device) and press `KEY4` until your plugin is selected |
 | Speaker audio is silent | Previews drop audio. The device drops it while it shows its own menu. Audio sent faster than real time is dropped. | Test on the device; send 20 ms of audio every 20 ms |
 | The selected row of a list jumps back | Hand-written client: the tree you resend still carries the old `selected` | Remember the row the joystick moved to and resend the tree with it. The libraries do this for you. |
 | The picture stopped after a while | The session was taken away: the device disconnected, or the app moved you between the device and a preview | `onStopped` tells you why. The library asks again when it can. |

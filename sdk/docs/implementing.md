@@ -193,15 +193,16 @@ unknown fields, so a misspelled field fails in your test instead of being
 ignored by the host.
 
 **Against the real host.** Inside the SlashVibe repository, the test suite
-launches each plugin under `plugins/` against the app's real connection server
-and checks that it connects, becomes ready, answers the heartbeat and exits on
-`shutdown`:
+launches the templates (and any plugin passed via
+`TEST_RUNNER_SLASHVIBE_PLUGIN_SMOKE` or placed under `plugins/`) against the
+app's real connection server and checks that it connects, becomes ready, answers
+the heartbeat and exits on `shutdown`:
 
 ```sh
 ./Scripts/testing/run_single_test.sh SlashVibeLogicTests/PluginSDKConformanceTests
 ```
 
-**By hand.** Import your plugin on **Manage plugins › Import Plugin…** and work
+**By hand.** Import your plugin on **Manage plugins › Import Plugin** and work
 through section 6.
 
 ## 6. Conformance checklist

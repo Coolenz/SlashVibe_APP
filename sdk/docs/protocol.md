@@ -6,10 +6,10 @@ if you are maintaining one of those libraries. A coding agent can implement a
 client from this page alone.
 
 - **Authority.** The wire contract is owned by the host. The authoritative
-  specification is `docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md`
-  (Chinese, written for the host team, with host-side design and verification
-  notes). This page is the English reference for plugin authors. If the two
-  disagree, the Chinese specification wins and this page has a bug.
+  specification is `docs/modules/Plugins/plugin-link-v1.md`
+  (written for the host team, with host-side design and verification
+  notes). This page is the reference for plugin authors. If the two
+  disagree, that specification wins and this page has a bug.
 - **Examples are tested.** Every JSON example on this page is decoded by the
   host's real codec and validated against `sdk/schemas/protocol.schema.json` on
   every test run. Copy them freely.
@@ -101,7 +101,9 @@ plugin as **Running** only after it arrives; until then the status reads
 - Send it only after your initialization has completed.
 - Send no business message before it. A business message that arrives first is a
   protocol violation and the connection is closed.
-- There is no timeout on becoming ready.
+- In the shipping app, readiness must arrive within 15 seconds of launch
+  (`readyTimeoutSeconds: 15`); otherwise the app stops the process and marks it
+  **Can’t start · not responding**.
 - After a reconnect, send `ready` again on the new connection.
 
 ### 2.3 Heartbeat
@@ -154,6 +156,7 @@ processes you started are yours to clean up.
 | What | Value | If exceeded |
 |---|---|---|
 | `hello` after connecting | 5 s | Connection closed |
+| `ready` after process launch | 15 s (shipping app) | Process stopped and marked **Can’t start · not responding** |
 | `pong` after `ping` | 5 s | Process killed and restarted |
 | Exit after `shutdown` | 2 s, then `SIGTERM`; 5 s in total, then `SIGKILL` | Forced exit |
 | Frames without a valid display frame | 2 s | Device shows its waiting screen; the session stays |
@@ -371,7 +374,7 @@ fresh `displayStarted` (parameters may have changed) or with
 | `logicalWidth` | integer | yes | Width of the logical canvas your content is designed for (currently `800`) |
 | `logicalHeight` | integer | yes | Height of the logical canvas (currently `480`) |
 | `format` | string | yes | Frame encoding (currently `jpeg`) |
-| `maxFrameBytes` | integer | yes | Maximum size of one frame in bytes (currently `524288`) |
+| `maxFrameBytes` | integer | yes | Maximum size of one frame in bytes (currently `327680`) |
 | `fps` | integer | yes | Frame rate tier the session was granted: your request or the default `30` |
 
 Take these values from the message; do not hard-code the current ones.
@@ -393,7 +396,7 @@ whose `y` points up, the same rule reads: logical `(x, y)` maps to frame
   "logicalWidth": 800,
   "logicalHeight": 480,
   "format": "jpeg",
-  "maxFrameBytes": 524288,
+  "maxFrameBytes": 327680,
   "fps": 30
 }
 ```
@@ -833,8 +836,9 @@ frames and is never sent audio from before it subscribed.
 
 Send 20 ms of audio (1280 bytes) every 20 ms. The host re-chunks, numbers and
 paces your samples for the device, so send in real time: sending faster than
-playback only makes the host drop the excess. While the device shows another
-source or its local menu, the host drops your audio and resumes later.
+playback only makes the host drop the excess. When KEY4 switches to another
+source, your display session ends (`switched`) and speaker playback stops; while
+the device shows its local menu, the host drops your audio and resumes later.
 
 The host plays your samples as sent, scaled only by one global volume that the
 user sets in the app, the same for every plugin. To make your audio louder or
@@ -867,18 +871,23 @@ sending.
 - A session belongs to the plugin, not to the connection. If a new connection
   replaces the old one, send `displayStart` again to resume.
 
-**Preview surface.** The app can grant a session without a device: when the
-user is looking at your plugin's detail page, or when Developer Mode's
-simulated device is open. `displayStarted` carries the same parameters. Your
-frames are previewed inside the app only, no input events arrive and speaker
-audio is dropped. When the device becomes free, the app ends the preview session
-with `displayStopped` (`deviceUnavailable`), sends `displayAvailable`, and your
-next `displayStart` lands on the device.
+**Preview surface and simulated device.** With no real device attached, the app
+can grant a session in two ways:
 
-**Channel switch.** The device's KEY4 switches its screen between the app's
-built-in content and the plugin channel. You are not told. While the device
-shows built-in content your frames are dropped and input is not delivered; the
-session stays and resumes on its own.
+- **Detail-page preview.** When the user is looking at your plugin's detail page
+  on **Manage plugins**, `displayStarted` carries the same parameters, your
+  frames are previewed inside the app only, no input events arrive and speaker
+  audio is dropped. When the device becomes free, the app ends the preview
+  session with `displayStopped` (`deviceUnavailable`), sends `displayAvailable`,
+  and your next `displayStart` lands on the device.
+- **Simulated device (Developer Mode).** When the simulated device window is
+  open, it acts as a full device endpoint (holding the device slot with keys,
+  joystick, `deviceMic`, and speaker audio).
+
+**Channel switch.** Pressing KEY4 on the device cycles between the app's
+built-in content and enabled plugins. Switching away from your plugin ends your
+display session with `displayStopped` (`reason: "switched"`); switching back
+sends `displayAvailable` so your plugin can request the display again (see §4.2).
 
 ### 6.2 Microphone subscription
 
@@ -906,7 +915,7 @@ commentary. Tokens and identifiers are examples.
 <- { "op": "helloAck", "protocolVersion": 1, "capabilities": ["display", "input", "mic", "speaker", "page", "view"] }
 -> { "op": "ready" }
 -> { "op": "displayStart", "fps": 30 }
-<- { "op": "displayStarted", "width": 480, "height": 800, "logicalWidth": 800, "logicalHeight": 480, "format": "jpeg", "maxFrameBytes": 524288, "fps": 30 }
+<- { "op": "displayStarted", "width": 480, "height": 800, "logicalWidth": 800, "logicalHeight": 480, "format": "jpeg", "maxFrameBytes": 327680, "fps": 30 }
 -> { "op": "displayView", "tree": { "type": "text", "text": "Hello", "style": "title" } }
 # ... resend the tree once per second while visible ...
 <- { "op": "keyState", "key": 1, "pressed": true, "sequence": 7, "eventTimeMs": 120034, "generation": 2 }
@@ -926,18 +935,18 @@ commentary. Tokens and identifiers are examples.
 # later the user opens this plugin's detail page, which grants a preview surface
 <- { "op": "displayAvailable" }
 -> { "op": "displayStart" }
-<- { "op": "displayStarted", "width": 480, "height": 800, "logicalWidth": 800, "logicalHeight": 480, "format": "jpeg", "maxFrameBytes": 524288, "fps": 30 }
+<- { "op": "displayStarted", "width": 480, "height": 800, "logicalWidth": 800, "logicalHeight": 480, "format": "jpeg", "maxFrameBytes": 327680, "fps": 30 }
 ```
 
 ### 7.3 Preview surface promoted to the device
 
 ```text plugin-link-flow
-<- { "op": "displayStarted", "width": 480, "height": 800, "logicalWidth": 800, "logicalHeight": 480, "format": "jpeg", "maxFrameBytes": 524288, "fps": 30 }
+<- { "op": "displayStarted", "width": 480, "height": 800, "logicalWidth": 800, "logicalHeight": 480, "format": "jpeg", "maxFrameBytes": 327680, "fps": 30 }
 # this session is a preview inside the app; frames are shown but no input arrives
 <- { "op": "displayStopped", "reason": "deviceUnavailable" }
 <- { "op": "displayAvailable" }
 -> { "op": "displayStart", "fps": 30 }
-<- { "op": "displayStarted", "width": 480, "height": 800, "logicalWidth": 800, "logicalHeight": 480, "format": "jpeg", "maxFrameBytes": 524288, "fps": 30 }
+<- { "op": "displayStarted", "width": 480, "height": 800, "logicalWidth": 800, "logicalHeight": 480, "format": "jpeg", "maxFrameBytes": 327680, "fps": 30 }
 # now on the device
 ```
 

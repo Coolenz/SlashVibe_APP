@@ -5,8 +5,8 @@ file the app reads by itself: it says what the plugin is called, how to start
 it, which settings it has and whether it ships a page.
 
 - **Authority.** The package format is specified in
-  `docs/modules/EmbeddedSystemIntegration/plugin-package-v1.md` and the process
-  contract in `plugin-process-lifecycle.md` in the same directory (both Chinese,
+  `docs/modules/Plugins/plugin-package-v1.md` and the process
+  contract in `plugin-process-lifecycle.md` in the same directory (both
   written for the host team). If they disagree with this page, they win and this
   page has a bug. The reader the app uses is
   `Sources/SlashVibeInfrastructure/DevicePlugins/DevicePluginManifestReader.swift`.
@@ -150,7 +150,7 @@ and so does everyone who installs your plugin.
 | `type` | Commands tried | Started as |
 |---|---|---|
 | `node` | `node` | `node <entry>` |
-| `python` | `python3`, then `python` | `python3 <entry>` |
+| `python` | `python3`, then `python` | `python3 <entry>` (or `python <entry>`) |
 
 With an `engine`, the app runs the runtime itself and reads `entry` as a script:
 `entry` needs to exist, but does not need the executable bit.
@@ -161,13 +161,15 @@ How the runtime is found, and what follows from it:
   `/opt/homebrew/bin` and `/usr/local/bin`. A runtime installed with Homebrew or
   a version manager is found; one that is only on the `PATH` inside an editor is
   not.
-- The runtime must be on the machine **before the app starts it**. The app
-  prints nothing on the plugin's Output tab when the runtime is missing: the
-  plugin shows **Can't start** with a fix command on its page.
+- The runtime must be on the machine **before the app starts it**. When it is
+  missing or too old, the plugin shows **Can’t start** with the requirement on
+  **Manage plugins**, writes a `[SlashVibe] engine not ready` note to its
+  **Output** tab, and posts a notice with a copyable install command.
 - The plugin process gets that `PATH` too, so tools your code calls with a bare
   name are found the same way.
-- `--version` is run once per app run to check the minimum. A runtime that hangs
-  on `--version` counts as missing.
+- The login shell `PATH` is harvested once per app run; when `engine.version` is
+  set, `<engine> --version` is run at launch (with a 3 s timeout) to check the
+  minimum. A runtime that hangs on `--version` counts as missing.
 
 Four constraints follow from "you bring your own runtime". They are what keeps
 a plugin installable by copying a directory:
@@ -222,7 +224,8 @@ Each entry becomes one field of a form on the plugin's page in the app.
 | `choice` | pop-up menu | string, one of `options`; the first option when absent | string |
 
 - **No save button.** Switches and menus are written as soon as they change.
-  Text fields are written when the user presses Enter or leaves the field.
+  Text fields autosave shortly after typing stops (and immediately on Enter,
+  focus loss, or leaving the page).
 - **Prefix your keys.** Keys are flat strings. A prefix such as `notes.` keeps
   them apart when you copy code between plugins.
 - Titles are shown as you write them; the app does not translate them. Pick the

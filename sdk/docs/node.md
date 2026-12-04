@@ -72,7 +72,7 @@ Numbers you may need to know:
 
 | Behavior | Value |
 |---|---|
-| Retry after `displayStartDenied`, `displayStopped` or a mic denial | 2 s, then 4 s, 8 s, … up to 30 s. `displayStopped` with `switched` does not retry: the user selected another display source, and `displayAvailable` asks again when they select yours |
+| Retry after `displayStartDenied`, `displayStopped`, `micSubscribeDenied` or `micStopped` | 2 s, then 4 s, 8 s, … up to 30 s. `displayStopped` with `pluginRequested`, `hostStopping`, or `switched` does not retry (`switched` waits for `displayAvailable` when the user selects your plugin again) |
 | Reconnect after an unexpected disconnect | 1 s, then 2 s, 4 s, … up to 30 s; reset once `ready` succeeds |
 | Component tree keep-alive | every 1 s |
 | Time `deactivate` gets before the process exits without it | 4 s (the app kills at 5 s) |
@@ -135,7 +135,7 @@ handlers and render a first screen there. Anything you send is queued until
 | `onHidden(fn)` | The session just ended: stop sending |
 | `onSelect(fn)` | `(index)`: the joystick moved the selection of the first list in your tree |
 | `onDenied(fn)` | `(reason)` for `busy` or `deviceUnavailable`. The library retries. |
-| `onStopped(fn)` | `(reason)`: `pluginRequested`, `deviceUnavailable` or `hostStopping` |
+| `onStopped(fn)` | `(reason)`: `pluginRequested`, `deviceUnavailable`, `switched` or `hostStopping` |
 | `onFrameRejected(fn)` | `(reason)`: the app dropped a frame or tree. See [display.md](display.md#41-what-the-app-accepts). |
 
 Every `on…` returns `{ dispose() }`.

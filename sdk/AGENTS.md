@@ -82,7 +82,7 @@ rows you could not verify; do not skip a row silently.
 
 The wire contract belongs to the app. Change things in this order:
 
-1. The Chinese specification under `docs/modules/EmbeddedSystemIntegration/`.
+1. The host specification under `docs/modules/Plugins/`.
 2. The app's codec and its tests under `Sources/` and `Tests/`.
 3. The SDK: both libraries (`node/src`, `swift/`), the schemas, the docs in
    `docs/`, and the rules in the templates' `AGENTS.md`.
@@ -115,7 +115,7 @@ docs that describe something the app no longer does.
   `json plugin-manifest-invalid`). A doc whose example no longer decodes fails
   a test: that is the signal to fix the doc, not the example.
 - **Authority stays in `docs/`.** `sdk/docs` is the English reference for
-  authors. When it disagrees with the Chinese specification, the
+  authors. When it disagrees with the host specification, the
   specification wins and `sdk/docs` has a bug.
 - **Nothing without a plugin that needs it.** A capability, an option or a
   convenience joins the SDK when a real plugin cannot do without it.
@@ -133,10 +133,10 @@ cd ../..
 ./Scripts/testing/run_tests.sh --filter DevicePlugins
 ```
 
-`PluginSDKConformanceTests` runs both libraries, every plugin under
-`plugins/`, and both templates against the app's real connection server and
-process host. It starts real processes and compiles Swift on the fly: give it
-a minute.
+`PluginSDKConformanceTests` runs both libraries, both templates (and any
+plugins placed under `plugins/` or passed via `TEST_RUNNER_SLASHVIBE_PLUGIN_SMOKE`)
+against the app's real connection server and process host. It starts real
+processes and compiles Swift on the fly: give it a minute.
 
 It also checks a plugin from anywhere on disk, through the same real chain:
 

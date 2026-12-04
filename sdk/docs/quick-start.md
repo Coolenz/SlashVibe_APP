@@ -46,7 +46,7 @@ Run the `vendor` command again whenever the library changes.
 
 Either way:
 
-- **Import.** In the app: **Manage plugins › Import Plugin…**, then choose
+- **Import.** In the app: **Manage plugins › Import Plugin**, then choose
   `my-plugin`. It is installed and started at once. Import again after every
   change.
 - **Mirror.** Run `./Scripts/dev/plugin_sdk.sh sync ~/src/my-plugin`, then
@@ -55,8 +55,8 @@ Either way:
 
 ## 5. Look at it
 
-- **In the app.** The plugin is in the sidebar. Open it: the template's page is
-  there.
+- **In the app.** If your plugin declares a `page` (like `node-widget`), it
+  appears in the sidebar. Otherwise open it from **Manage plugins**.
 - **On the device.** Turn the device 90° clockwise to see a plugin's picture
   upright.
 - **Without a device.** On **Manage plugins**, select your plugin: its detail
@@ -93,7 +93,7 @@ cd ~/src
 ditto -c -k --keepParent my-plugin my-plugin.zip
 ```
 
-Users install it with **Manage plugins › Import Plugin…**. Remember that the
+Users install it with **Manage plugins › Import Plugin**. Remember that the
 app installs nothing for them: everything the plugin needs must be inside the
 folder.
 

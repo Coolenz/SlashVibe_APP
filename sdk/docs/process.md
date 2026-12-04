@@ -5,8 +5,8 @@ stops. Half of the contract lives in your process. This page describes the
 other half: what the app does, what it gives you, and what it expects back.
 
 - **Authority.** The authoritative specification is
-  `docs/modules/EmbeddedSystemIntegration/plugin-process-lifecycle.md` (Chinese,
-  written for the host team). If the two disagree, that document wins and this
+  `docs/modules/Plugins/plugin-process-lifecycle.md` (written
+  for the host team). If the two disagree, that document wins and this
   page has a bug.
 - **Related pages.** [protocol.md](protocol.md) covers the messages exchanged on
   the socket. [manifest.md](manifest.md) covers the package and its `manifest.json`.
@@ -122,8 +122,9 @@ All four live under `~/.slashvibe/` in the user's home directory.
    ([protocol.md](protocol.md#2-connection-lifecycle)).
 3. From then on you answer `ping` with `pong` and handle messages.
 
-Becoming ready has no timeout. A plugin that never sends `ready` shows
-**Running · connecting…** until the user restarts it.
+If your process does not send `ready` within 15 seconds of launch, the app
+stops it, marks it **Can’t start · not responding**, and waits for the user to
+click **Restart Plugin**.
 
 ### 4.2 Stop
 
@@ -165,26 +166,30 @@ what you will read in the **Output** tab.
 ### <a id="restart-behaviour"></a>4.4 Restart behaviour
 
 When an enabled plugin dies on its own, the app restarts it after a delay that
-grows with each consecutive failure: 0.5 s, 1 s, 2 s, 4 s, 8 s, then 10 s, and
-10 s for every later attempt. The counter resets when the plugin becomes ready
-and when the user restarts it manually.
+grows with each consecutive failure: 0.5 s, 1 s, 2 s, 4 s, 8 s, then 10 s.
+After 5 consecutive crashes without becoming ready, automatic restart stops and
+the plugin lands in **Can’t start · quit 5 times in a row**. The counter resets
+when the plugin becomes ready and when the user restarts it manually.
 
 A heartbeat timeout counts as a crash: the app sends `SIGKILL` and restarts
-with backoff.
+with backoff (up to the 5-crash cap).
 
-Two failures stop the retries for the current app run:
+Persistent failures stop automatic retries for the current app run:
 
-| Failure | Shown as | Reason shown |
+| Failure | Shown as | Where the reason appears |
 |---|---|---|
-| Entry missing or not executable, or the process could not be spawned | **Can’t start** | Host log only (section 6) |
-| Engine not found, or older than `engine.version` | **Can’t start** | On the plugin page, with a fix command |
+| Entry missing or not executable, or the process could not be spawned (`spawnFailed`) | **Can’t start** | Manage plugins Overview banner, **Output** tab (`[SlashVibe]` note), and host log (section 6) |
+| Engine not found, or older than `engine.version` (`engineNotReady`) | **Can’t start** | Manage plugins Overview banner, **Output** tab (`[SlashVibe]` note), floating notice with **Copy install command**, and host log |
+| 5 consecutive crashes without becoming ready (`crashLoop`) | **Can’t start · quit 5 times in a row** | Manage plugins Overview banner, **Output** tab, and host log |
+| No `ready` within 15 seconds of launch (`notReady`) | **Can’t start · not responding** | Manage plugins Overview banner, **Output** tab, and host log |
+| Local connection server unavailable (`serviceUnavailable`) | **Can’t start** | Manage plugins Overview banner, **Output** tab, and host log |
 
-In both cases the user can fix the environment and click **Restart Plugin**.
+In all cases the user can fix the issue and click **Restart Plugin**.
 
 ### 4.5 Install, upgrade, uninstall
 
 - **Install** happens in one of two ways. The user imports a folder or a `.zip`
-  on **Manage plugins › Import Plugin…**, which copies it in and starts it at
+  on **Manage plugins › Import Plugin**, which copies it in and starts it at
   once. Or the folder is placed in `~/.slashvibe/plugins/` by hand, in which
   case the app notices it the next time it starts.
 - **Scan happens at app start only.** A folder dropped into
@@ -235,6 +240,7 @@ Useful lines:
 | `pluginLink.session rejected code=… detail=…` | Protocol violation; `detail` names the rule |
 | `pluginLink.session heartbeat timed out plugin=…` | A `pong` was late |
 | `plugin.exited id=… status=… restartAttempt=…` | Your process exited |
-| `plugin.display frame rejected id=… code=…` | A frame or component tree was rejected |
+| `plugin.display frame rejected id=… code=…` | A JPEG pixel frame was rejected |
+| `pluginLink.view rejected plugin=… detail=…` | A component tree (`displayView`) was rejected |
 
 Config values and frame contents never appear in this log.

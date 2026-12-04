@@ -37,7 +37,7 @@ process.
    ```
 
 3. Install it, either way:
-   - **Import.** In the app: **Manage plugins › Import Plugin…**, then choose
+   - **Import.** In the app: **Manage plugins › Import Plugin**, then choose
      your directory. It starts at once.
    - **Mirror.** Run `./Scripts/dev/plugin_sdk.sh sync <your plugin directory>`,
      then restart the app.

@@ -16,23 +16,32 @@ rules. Your plugin is `activate` and `deactivate`.
 
 ## Build and run
 
-1. Give the plugin an identity: set `id` and `displayName` in `manifest.json`.
-   The `id` must differ from every other plugin you have installed.
-2. Build:
+1. Copy this directory out of the repository and give it an identity: set `id`
+   and `displayName` in `manifest.json`. The `id` must differ from every other
+   plugin you have installed.
+2. Copy the library in:
 
    ```sh
+   cd <this repository>
+   ./Scripts/dev/plugin_sdk.sh vendor-swift <your plugin directory>
+   ```
+
+3. Build:
+
+   ```sh
+   cd <your plugin directory>
    ./build.sh
    ```
 
    This compiles `PluginLinkClient.swift` and `main.swift` into `pixels`, the
    file that `entry` in `manifest.json` names.
-3. Install it, either way:
-   - **Import.** In the app: **Manage plugins › Import Plugin…**, then choose
-     this directory. It starts at once.
+4. Install it, either way:
+   - **Import.** In the app: **Manage plugins › Import Plugin**, then choose
+     your directory. It starts at once.
    - **Mirror.** From the repository, run
-     `./Scripts/dev/plugin_sdk.sh sync <this directory>`, then restart the app.
+     `./Scripts/dev/plugin_sdk.sh sync <your plugin directory>`, then restart the app.
 
-4. Look at the device, or open the plugin's page for a preview: the pattern is
+5. Look at the device, or open the plugin's page for a preview: the pattern is
    moving.
 
 ## What it shows
@@ -58,8 +67,8 @@ rules. Your plugin is `activate` and `deactivate`.
 After a change, build, import or `sync` again, then click **Restart Plugin** on
 the plugin's page. A changed `manifest.json` needs an app restart.
 
-`PluginLinkClient.swift` is the library, copied in by the SDK. Do not edit it;
-to update it, run `Scripts/dev/plugin_sdk.sh vendor-swift <this directory>`.
+`PluginLinkClient.swift` is copied into your plugin directory by `vendor-swift`. Do not edit it;
+to update it, run `Scripts/dev/plugin_sdk.sh vendor-swift <your plugin directory>`.
 
 Read `AGENTS.md` before you hand this directory to a coding agent; it holds the
 rules that keep a plugin connected.

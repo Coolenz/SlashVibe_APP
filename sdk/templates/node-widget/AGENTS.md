@@ -85,7 +85,7 @@ The library: `node.md`.
 
 ## Verify before you report
 
-- [ ] `node --check plugin.js main.js page/app.js` passes.
+- [ ] `node --check plugin.js && node --check main.js && node --check page/app.js` passes.
 - [ ] `manifest.json` is valid JSON and `id` is unique among installed plugins.
 - [ ] With the SlashVibe repository and Xcode on this machine, the plugin runs
   under the app's real code:
@@ -110,7 +110,7 @@ Report what you verified and how, and what you could not verify.
 
 | What you see | Look at |
 |---|---|
-| **Running · connecting…** and it stays | `activate` never returned, or it crashed: the end of the Output tab |
+| **Running · connecting…**, then **Can’t start · not responding** | `activate` never returned (15 s timeout), or it crashed: the end of the Output tab |
 | **Restarting in N s** | The end of the Output tab; `heartbeat timed out` in the host log means the event loop was blocked |
 | **Can't start** | The plugin's page: the Node version it needs |
 | Running, nothing on the screen | Another plugin holds the screen, or no device and no preview: open the plugin's page on **Manage plugins** |

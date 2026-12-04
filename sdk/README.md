@@ -95,8 +95,8 @@ process host, the manifest reader and the frame validator.
 ./Scripts/testing/run_single_test.sh SlashVibeLogicTests/PluginSDKDocsTests
 ```
 
-The first runs both libraries, every plugin under `plugins/`, and both
-templates as real processes. It also checks a plugin of your own:
+The first runs both libraries, both templates (and any plugins under `plugins/`
+if present) as real processes. It also checks a plugin of your own:
 
 ```sh
 TEST_RUNNER_SLASHVIBE_PLUGIN_SMOKE=/path/to/your/plugin \
@@ -109,8 +109,8 @@ Separate several directories with `:`. The `TEST_RUNNER_` prefix is what makes
 ## Rules of this directory
 
 - **English.** Everything under `sdk/` is written in English, for authors
-  anywhere. The authoritative specifications live in
-  `docs/modules/EmbeddedSystemIntegration/` and are in Chinese. Where the two
+  anywhere. The authoritative host specifications live in
+  `docs/modules/Plugins/`. Where the two
   disagree, `docs/` is right: fix this directory.
 - **Docs are tested.** Examples in the docs carry a tag, and tests decode them
   with the app's real code. A doc that drifts from the app fails a test.

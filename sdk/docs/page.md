@@ -6,8 +6,8 @@ itself. The page is plain HTML, CSS and JavaScript. It talks to your plugin
 process through a small bridge.
 
 - **Authority.** The page channel is specified in
-  `docs/modules/EmbeddedSystemIntegration/plugin-link-v1.md`, section "App
-  Page" (Chinese, written for the host team). What the app injects and allows
+  `docs/modules/Plugins/plugin-link-v1.md`, section "In-App
+  page" (written for the host team). What the app injects and allows
   comes from its implementation,
   `Sources/SlashVibeApp/Features/Plugins/PluginPageHost.swift`. If this page
   disagrees with either, they win and this page has a bug.
@@ -36,7 +36,7 @@ In `manifest.json`:
 | The plugin is running | Your page |
 | The plugin is starting | A placeholder, then your page |
 | The plugin is disabled or not running | A panel with a **Start** button, instead of your page |
-| The plugin cannot start | The same panel with the reason and a fix command |
+| The plugin cannot start | The same panel with a **Manage plugins** button directing the user to check what it needs |
 | The page failed to load | A **Retry** button |
 | The plugin restarts | The page is loaded again from scratch |
 
