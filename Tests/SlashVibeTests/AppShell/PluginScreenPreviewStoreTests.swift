@@ -59,8 +59,28 @@ struct PluginScreenPreviewStoreTests {
         store.offer(try Self.solidFrame(red: true))
         #expect(!Self.isRed(Self.color(try #require(store.image(for: "p.alpha")), x: 400, yFromBottom: 240)))
 
-        try await Task.sleep(for: .milliseconds(300))
+        // The coalescing interval passes on the wall clock: wait for the store's outcome
+        // instead of sleeping a guessed duration.
+        try await Self.eventually { Self.showsRedFrame(store) }
         #expect(Self.isRed(Self.color(try #require(store.image(for: "p.alpha")), x: 400, yFromBottom: 240)))
+    }
+
+    /// Whether the preview shows the red frame, the newest frame of the burst.
+    private static func showsRedFrame(_ store: PluginScreenPreviewStore) -> Bool {
+        guard let image = store.image(for: "p.alpha") else { return false }
+        return isRed(color(image, x: 400, yFromBottom: 240))
+    }
+
+    /// Polls until the condition holds. The store decodes on the main actor, so each poll yields the main actor and lets the decode run.
+    private static func eventually(_ condition: @MainActor () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition() {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("condition not met within 5s")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     private static func solidFrame(red: Bool) throws -> DevicePluginPreviewFrame {
