@@ -11,13 +11,13 @@ struct StatusBarTranscriptObservationTests {
     @Test
     @MainActor
     func nonStateEventsDoNotPublishStateSnapshotUntilDelivery() async throws {
-        let hardware = MockHardwareEventSource()
+        let physicalControls = MockPhysicalControlEventSource()
         let audio = MockAudioInputSource()
         let starter = MockSpeechSessionStarter()
         let publisher = MockTranscriptPublisher()
 
         let coordinator = makeTestVoiceCoordinator(
-            hardwareSource: hardware,
+            physicalControlSource: physicalControls,
             audioInputSource: audio,
             starter: starter,
             publisher: publisher,
@@ -25,7 +25,7 @@ struct StatusBarTranscriptObservationTests {
         )
 
         coordinator.start()
-        hardware.send(HardwareEvent(source: .onScreenButton, kind: .pushToTalkPressed))
+        physicalControls.send(PhysicalControlEvent(source: .onScreenButton, kind: .pushToTalkPressed))
 
         try await eventually {
             coordinator.snapshot.state == .recording
@@ -61,7 +61,7 @@ struct StatusBarTranscriptObservationTests {
         #expect(statePublishCount == 0)
 
         // closed delivery after stop -> back to idle + result copy (a closed during recording only marks recognition interrupted)
-        hardware.send(HardwareEvent(source: .onScreenButton, kind: .pushToTalkReleased))
+        physicalControls.send(PhysicalControlEvent(source: .onScreenButton, kind: .pushToTalkReleased))
         try await eventually {
             coordinator.snapshot.state == .finalizing
         }

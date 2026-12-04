@@ -45,7 +45,7 @@ struct DeviceTutorialCoordinatorTests {
         #expect(delivered == nil)
     }
 
-    @Test func manualNextTraversesTheTourWithoutClaimingHardwarePractice() {
+    @Test func manualNextTraversesTheTourWithoutClaimingPhysicalControlPractice() {
         let subject = subject(.collection)
         defer { subject.stop() }
         subject.setReady(false)
@@ -109,7 +109,7 @@ struct DeviceTutorialCoordinatorTests {
         #expect(subject.snapshot.scrollCount == 1)
     }
 
-    private func event(_ kind: HardwareEventKind, at date: Date = Date(), source: HardwareSourceKind = .screen) -> HardwareEvent {
+    private func event(_ kind: PhysicalControlEventKind, at date: Date = Date(), source: PhysicalControlSourceKind = .screen) -> PhysicalControlEvent {
         .init(source: source, kind: kind, occurredAt: date)
     }
     private func subject(_ step: DeviceTutorialCoordinator.Step) -> DeviceTutorialCoordinator {
@@ -162,7 +162,7 @@ struct DeviceTutorialCoordinatorTests {
         _ = subject.consume(event(.pressSecondary))
         #expect(subject.snapshot.step == .collection)
         subject.markIntroVisible()
-        for kind in [HardwareEventKind.pressPrimary, .pushToTalkPressed, .switchBoardNext, .dismissSelected] {
+        for kind in [PhysicalControlEventKind.pressPrimary, .pushToTalkPressed, .switchBoardNext, .dismissSelected] {
             _ = subject.consume(event(kind))
             #expect(subject.snapshot.step == .collection)
         }
@@ -177,7 +177,7 @@ struct DeviceTutorialCoordinatorTests {
         #expect(subject.snapshot.step == .statuses)
     }
     private func moveVertically(_ subject: DeviceTutorialCoordinator, count: Int = 3,
-                                source: HardwareSourceKind = .screen, at: Date = Date()) {
+                                source: PhysicalControlSourceKind = .screen, at: Date = Date()) {
         for index in 0..<count {
             _ = subject.consume(event(index % 2 == 0 ? .switchBoardPrevious : .switchBoardNext,
                 at: at.addingTimeInterval(Double(index) * 0.2), source: source))

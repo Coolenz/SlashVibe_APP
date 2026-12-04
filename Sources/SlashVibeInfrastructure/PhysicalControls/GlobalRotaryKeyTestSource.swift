@@ -3,25 +3,24 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-public final class GlobalRightCommandPushToTalkSource: HardwareEventSource, @unchecked Sendable {
-    public let events: AsyncStream<HardwareEvent>
+public final class GlobalRotaryKeyTestSource: PhysicalControlEventSource, @unchecked Sendable {
+    public let events: AsyncStream<PhysicalControlEvent>
 
-    private let continuation: AsyncStream<HardwareEvent>.Continuation
-    private let stateQueue = DispatchQueue(label: "com.startup.speechbar.right-command")
-
+    private let continuation: AsyncStream<PhysicalControlEvent>.Continuation
+    private let stateQueue = DispatchQueue(label: "com.startup.speechbar.rotary-test")
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private let installRetry = CGEventTapInstallRetry()
-    private var isRightCommandDown = false
-    private var isLeftCommandDown = false
-    private var isRecordingToggledOn = false
+    private var lastEmissionAt: Date?
 
-    private static let rightCommandKeyCode: CGKeyCode = 54
-    private static let leftCommandKeyCode: CGKeyCode = 55
-    private static let syntheticMarker: Int64 = 0x53504253
+    private static let leftArrowKeyCode: CGKeyCode = 123
+    private static let rightArrowKeyCode: CGKeyCode = 124
+    private static let jKeyCode: CGKeyCode = 38
+    private static let kKeyCode: CGKeyCode = 40
+    private static let minimumEventSpacing: TimeInterval = 0.22
 
     public init() {
-        var capturedContinuation: AsyncStream<HardwareEvent>.Continuation?
+        var capturedContinuation: AsyncStream<PhysicalControlEvent>.Continuation?
         self.events = AsyncStream { continuation in
             capturedContinuation = continuation
         }
@@ -31,6 +30,7 @@ public final class GlobalRightCommandPushToTalkSource: HardwareEventSource, @unc
     /// Install the event tap. init stays side-effect free, and this is called only when startup gate activation occurs; when Accessibility permission has not been obtained it retries every 2s.
     public func activate() {
         installEventTapIfPossible()
+        rotaryDebugLog("installed keyboard rotary test source: Ctrl+Option+J/K (preferred), Ctrl+Option+Left/Right (compat)")
     }
 
     /// Remove the event tap and stop retrying (sign-out / gate deactivation).
@@ -49,9 +49,7 @@ public final class GlobalRightCommandPushToTalkSource: HardwareEventSource, @unc
         }
 
         stateQueue.sync {
-            isRightCommandDown = false
-            isLeftCommandDown = false
-            isRecordingToggledOn = false
+            lastEmissionAt = nil
         }
     }
 
@@ -78,7 +76,7 @@ public final class GlobalRightCommandPushToTalkSource: HardwareEventSource, @unc
             return
         }
 
-        let mask = 1 << CGEventType.flagsChanged.rawValue
+        let mask = 1 << CGEventType.keyDown.rawValue
 
         guard let eventTap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -88,7 +86,7 @@ public final class GlobalRightCommandPushToTalkSource: HardwareEventSource, @unc
             callback: Self.eventTapCallback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
-            SlashVibeLog.log("failed to create right-command event tap", category: .hardware, level: .error)
+            SlashVibeLog.log("failed to create rotary-test event tap", category: .hardware, level: .error)
             scheduleInstallRetry()
             return
         }
@@ -115,7 +113,7 @@ public final class GlobalRightCommandPushToTalkSource: HardwareEventSource, @unc
             return Unmanaged.passUnretained(event)
         }
 
-        let source = Unmanaged<GlobalRightCommandPushToTalkSource>
+        let source = Unmanaged<GlobalRotaryKeyTestSource>
             .fromOpaque(userInfo)
             .takeUnretainedValue()
 
@@ -130,59 +128,73 @@ public final class GlobalRightCommandPushToTalkSource: HardwareEventSource, @unc
             return Unmanaged.passUnretained(event)
         }
 
-        guard type == .flagsChanged else {
+        guard type == .keyDown else {
             return Unmanaged.passUnretained(event)
         }
 
-        if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticMarker {
+        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+            rotaryDebugLog("ignored keyboard autorepeat")
+            return Unmanaged.passUnretained(event)
+        }
+
+        let flags = event.flags.intersection([
+            .maskControl,
+            .maskAlternate,
+            .maskCommand,
+            .maskShift,
+            .maskSecondaryFn
+        ])
+
+        guard flags.contains(.maskControl), flags.contains(.maskAlternate) else {
+            return Unmanaged.passUnretained(event)
+        }
+
+        let disallowedFlags = flags.intersection([
+            .maskCommand,
+            .maskShift,
+            .maskSecondaryFn
+        ])
+        guard disallowedFlags.isEmpty else {
             return Unmanaged.passUnretained(event)
         }
 
         let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
+        let kind: PhysicalControlEventKind
 
-        if keyCode == Self.leftCommandKeyCode {
-            let isCommandDown = event.flags.contains(.maskCommand)
-            stateQueue.sync(execute: {
-                isLeftCommandDown = isCommandDown
-            })
+        switch keyCode {
+        case Self.leftArrowKeyCode, Self.jKeyCode:
+            kind = .rotaryCounterClockwise
+        case Self.rightArrowKeyCode, Self.kKeyCode:
+            kind = .rotaryClockwise
+        default:
             return Unmanaged.passUnretained(event)
         }
 
-        guard keyCode == Self.rightCommandKeyCode else {
-            return Unmanaged.passUnretained(event)
-        }
+        rotaryDebugLog(
+            "keyboard rotary event captured: keyCode=\(keyCode), flags=\(event.flags.rawValue), direction=\(kind == .rotaryClockwise ? "next" : "previous")"
+        )
 
-        let disallowedFlags = event.flags.intersection([
-            .maskControl,
-            .maskAlternate,
-            .maskShift,
-            .maskSecondaryFn
-        ])
-        if !disallowedFlags.isEmpty {
-            return Unmanaged.passUnretained(event)
-        }
-
-        let rightCommandIsDown = event.flags.contains(.maskCommand)
-
-        stateQueue.sync(execute: {
-            if rightCommandIsDown {
-                guard !isLeftCommandDown else { return }
-                guard !isRightCommandDown else { return }
-
-                isRightCommandDown = true
-                isRecordingToggledOn.toggle()
-                let eventKind: HardwareEventKind = isRecordingToggledOn
-                    ? .pushToTalkPressed
-                    : .pushToTalkReleased
-                SlashVibeLog.log(
-                    "right command toggle -> \(isRecordingToggledOn ? "start" : "stop"), flags=\(event.flags.rawValue)",
-                    category: .hardware
-                )
-                continuation.yield(HardwareEvent(source: .globalRightCommandKey, kind: eventKind))
-            } else {
-                isRightCommandDown = false
+        let shouldEmit = stateQueue.sync { () -> Bool in
+            let now = Date()
+            if let lastEmissionAt,
+               now.timeIntervalSince(lastEmissionAt) < Self.minimumEventSpacing {
+                return false
             }
-        })
+            self.lastEmissionAt = now
+            return true
+        }
+
+        guard shouldEmit else {
+            rotaryDebugLog("ignored rotary event because it arrived within debounce window")
+            return Unmanaged.passUnretained(event)
+        }
+
+        continuation.yield(
+            PhysicalControlEvent(
+                source: .keyboardRotaryTest,
+                kind: kind
+            )
+        )
 
         return Unmanaged.passUnretained(event)
     }

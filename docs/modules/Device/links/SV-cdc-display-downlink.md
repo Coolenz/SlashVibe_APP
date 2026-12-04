@@ -1,6 +1,6 @@
 # CDC Display Downlink
 
-Mac communicates with the ESP32-P4 Screen over a single USB CDC link: display snapshots travel downlink, while input, acknowledgements, and debug text travel uplink. The host builds the projection snapshot, and `CDCTransport` inside the device subprocess `slashvibe-device-runtime` owns the Screen serial port, read loop, and serialized writer ([Hardware bridge](../overview.md#hardware-bridge)).
+Mac communicates with the ESP32-P4 Screen over a single USB CDC link: display snapshots travel downlink, while input, acknowledgements, and debug text travel uplink. The host builds the projection snapshot, and `CDCTransport` inside the device subprocess `slashvibe-device-runtime` owns the Screen serial port, read loop, and serialized writer ([Device bridge](../overview.md#device-bridge)).
 
 The wire format is `usb-pw-hdlc-v1`, implemented in `Sources/SlashVibeDeviceProtocols/USBHDLC/`; this page documents Mac-side link behavior and constraints.
 
@@ -132,7 +132,7 @@ Mac reports whether all its displays are asleep via address-1 `0x33` plus a 4-by
 
 ## Related
 
-- Related: [[modules/Device/overview#Hardware bridge]]
+- Related: [[modules/Device/overview#Device bridge]]
 - Related: [[modules/Device/overview#CDC runtime state ownership]]
 - Related: [[modules/Device/device-settings]]
 - Related: [[modules/Device/device-firmware-update]]

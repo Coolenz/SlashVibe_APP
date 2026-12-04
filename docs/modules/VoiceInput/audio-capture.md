@@ -39,5 +39,5 @@ The failures around device rebinding, the engine stopping itself and the default
 - Related: [[modules/Device/overview]]
 - Related: [[adr/0008-source-switching-and-audio-session]]
 - Related: [[modules/Plugins/plugin-link-v1]]
-- Implemented by: `Sources/SlashVibeInfrastructure/Voice/Audio/` (`SwitchableAudioInputSource`, `SystemMicCaptureSource`, `UACAudioInputSource`, `AudioPCMProcessor`, `CaptureDeviceBinding`), wired in `Sources/SlashVibeApp/Composition/HardwareComposition.swift`
+- Implemented by: `Sources/SlashVibeInfrastructure/Voice/Audio/` (`SwitchableAudioInputSource`, `SystemMicCaptureSource`, `UACAudioInputSource`, `AudioPCMProcessor`, `CaptureDeviceBinding`), wired in `Sources/SlashVibeApp/Composition/PhysicalControlComposition.swift`
 - Tests: `Tests/SlashVibeLogicTests/App/Voice/AudioCaptureArchitectureTests.swift`, `FileBackedAudioInputSourceTests.swift`

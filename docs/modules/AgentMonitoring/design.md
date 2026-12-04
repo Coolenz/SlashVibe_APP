@@ -97,6 +97,6 @@ The liveness evidence protocol met the three points and landed: `SessionLiveness
 - Related: [design/process.md](design/process.md)
 - Related: [agent-matrix.md](agent-matrix.md)
 - Related: [support-status.md](support-status.md)
-- Implemented by: `Sources/SlashVibeDomain/AgentMonitoring/`
+- Implemented by: `Sources/SlashVibeDomain/Host/AgentMonitoring/`
 - Implemented by: `Sources/SlashVibeApplication/AgentMonitoring/`
 - Implemented by: `Sources/SlashVibeInfrastructure/AgentMonitoring/`

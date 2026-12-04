@@ -8,14 +8,14 @@ import SlashVibeInfrastructure
 
 @Suite(.serialized) @MainActor
 struct ScreenVoiceInputCoordinatorTests {
-    @Test(arguments: [HardwareSourceKind.globalShortcut, .globalRightCommandKey, .onScreenButton])
-    func ordinaryInputsKeepMainDelivery(_ source: HardwareSourceKind) async throws {
+    @Test(arguments: [PhysicalControlSourceKind.globalShortcut, .globalRightCommandKey, .onScreenButton])
+    func ordinaryInputsKeepMainDelivery(_ source: PhysicalControlSourceKind) async throws {
         let f = Fixture()
         _ = f.device
         f.host.start()
-        f.host.routeHardwareEvent(.init(source: source, kind: .pushToTalkPressed))
+        f.host.routePhysicalControlEvent(.init(source: source, kind: .pushToTalkPressed))
         try await wait { f.host.snapshot.state == .recording }
-        f.host.routeHardwareEvent(.init(source: source, kind: .pushToTalkReleased))
+        f.host.routePhysicalControlEvent(.init(source: source, kind: .pushToTalkReleased))
         try await f.complete("ordinary")
         #expect(await f.foreground.snapshot() == ["ordinary"])
         #expect(f.capturer.captureCallCount == 1)
@@ -46,12 +46,12 @@ struct ScreenVoiceInputCoordinatorTests {
         #expect(f.device.activeCaptureID == nil)
         #expect(f.device.voiceActivity == .idle)
         guard case .delivered(_, .pasted) = completion?.kind else {
-            Issue.record("Hardware dictation must finish with main's delivered state")
+            Issue.record("Physical-control dictation must finish with main's delivered state")
             return
         }
     }
 
-    @Test func contextPrivacySwitchesStillApplyToHardware() async throws {
+    @Test func contextPrivacySwitchesStillApplyToPhysicalControls() async throws {
         let f = Fixture(contextEnabled: false)
         f.host.start()
         f.device.handle(.pushToTalkPressed, target: .codexConversation(id: "A"))
@@ -80,7 +80,7 @@ struct ScreenVoiceInputCoordinatorTests {
         try await wait { f.host.snapshot.state == .idle }
         #expect(f.device.activeCaptureID == nil)
         #expect(await f.foreground.snapshot().isEmpty)
-        f.host.routeHardwareEvent(.init(source: .globalShortcut, kind: .pushToTalkPressed))
+        f.host.routePhysicalControlEvent(.init(source: .globalShortcut, kind: .pushToTalkPressed))
         try await wait { f.host.snapshot.state == .recording }
         f.device.reset()
         #expect(f.host.snapshot.state == .recording)
@@ -131,7 +131,7 @@ struct ScreenVoiceInputCoordinatorTests {
     @Test func pendingMainCaptureRejectsDeviceAndItsReleaseCannotStopMain() async throws {
         let f = Fixture()
         f.host.start()
-        f.host.routeHardwareEvent(.init(source: .globalShortcut, kind: .pushToTalkPressed))
+        f.host.routePhysicalControlEvent(.init(source: .globalShortcut, kind: .pushToTalkPressed))
         f.device.handle(.pushToTalkPressed, target: .focusedInput)
         #expect(f.device.activeCaptureID == nil)
         f.device.handle(.pushToTalkReleased, target: .focusedInput)
@@ -148,15 +148,15 @@ struct ScreenVoiceInputCoordinatorTests {
         #expect(throws: VoiceCaptureStartError.busy) {
             try f.host.beginCapture(source: .screen, delivery: .focusedInput) { _ in }
         }
-        f.host.routeHardwareEvent(.init(source: .globalShortcut, kind: .pushToTalkPressed))
-        f.host.routeHardwareEvent(.init(source: .globalShortcut, kind: .pushToTalkReleased))
+        f.host.routePhysicalControlEvent(.init(source: .globalShortcut, kind: .pushToTalkPressed))
+        f.host.routePhysicalControlEvent(.init(source: .globalShortcut, kind: .pushToTalkReleased))
         f.host.endCapture(id: UUID())
         try await wait { f.host.snapshot.state == .recording }
         #expect(f.starter.startRequests.count == 1)
         f.host.endCapture(id: id)
         try await f.complete("owned paste")
         #expect(await f.foreground.snapshot() == ["owned paste"])
-        f.host.routeHardwareEvent(.init(source: .globalShortcut, kind: .pushToTalkPressed))
+        f.host.routePhysicalControlEvent(.init(source: .globalShortcut, kind: .pushToTalkPressed))
         try await wait { f.host.snapshot.state == .recording }
         f.host.cancelCapture(id: id)
         #expect(f.host.snapshot.state == .recording)
@@ -244,7 +244,7 @@ struct ScreenVoiceInputCoordinatorTests {
         init(contextEnabled: Bool = true) { self.contextEnabled = contextEnabled }
 
         lazy var host = VoiceSessionCoordinator(
-            hardwareSource: MockHardwareEventSource(), audioInputSource: audio,
+            physicalControlSource: MockPhysicalControlEventSource(), audioInputSource: audio,
             speechSessionStarter: starter,
             capabilitiesProvider: MockCapabilitiesProvider(capabilities: TestFixtures.speechCapabilities()),
             transcriptPublisher: foreground, transcriptTargetCapturer: capturer,
@@ -260,7 +260,7 @@ struct ScreenVoiceInputCoordinatorTests {
         lazy var device = ScreenVoiceInputCoordinator(
             capture: host, voiceState: host,
             focusedInputHandler: { [unowned self] kind in
-                host.routeHardwareEvent(.init(source: .screen, kind: kind))
+                host.routePhysicalControlEvent(.init(source: .screen, kind: kind))
             }
         )
         func complete(_ text: String) async throws {

@@ -3,7 +3,7 @@ import SlashVibeDeviceProtocols
 
 @MainActor
 final class ScreenInputRouter {
-    private let handler: @MainActor (HardwareEventKind, ScreenInputEvent?) -> Void
+    private let handler: @MainActor (PhysicalControlEventKind, ScreenInputEvent?) -> Void
     private let newConversationChordHandler: (@MainActor (Bool) -> Void)?
     private var key2Held: ScreenInputEvent?
     private var key1Held = false
@@ -31,14 +31,14 @@ final class ScreenInputRouter {
 
     init(key3DoubleClickHandler: @escaping @MainActor () -> Void = {},
          key3SleepClock: any SleepClock = ContinuousSleepClock(),
-         handler: @escaping @MainActor (HardwareEventKind) -> Void) {
+         handler: @escaping @MainActor (PhysicalControlEventKind) -> Void) {
         self.handler = { kind, _ in handler(kind) }
         self.newConversationChordHandler = nil
         self.key3DoubleClickHandler = key3DoubleClickHandler
         self.key3SleepClock = key3SleepClock
     }
 
-    init(contextualHandler: @escaping @MainActor (HardwareEventKind, ScreenInputEvent?) -> Void,
+    init(contextualHandler: @escaping @MainActor (PhysicalControlEventKind, ScreenInputEvent?) -> Void,
          newConversationChordHandler: (@MainActor (Bool) -> Void)? = nil,
          key3DoubleClickHandler: @escaping @MainActor () -> Void = {},
          key3SleepClock: any SleepClock = ContinuousSleepClock()) {
@@ -153,7 +153,7 @@ final class ScreenInputRouter {
     }
 
     /// The action already decided by the key mapping is handled in its original context (see `KeymapInputGate`).
-    func dispatch(_ kind: HardwareEventKind, input: ScreenInputEvent?) {
+    func dispatch(_ kind: PhysicalControlEventKind, input: ScreenInputEvent?) {
         switch kind {
         case .pushToTalkPressed:
             pushToTalkActive = true

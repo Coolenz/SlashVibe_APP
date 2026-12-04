@@ -4,10 +4,10 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-public final class GlobalShortcutToggleSource: HardwareEventSource, @unchecked Sendable {
-    public let events: AsyncStream<HardwareEvent>
+public final class GlobalShortcutToggleSource: PhysicalControlEventSource, @unchecked Sendable {
+    public let events: AsyncStream<PhysicalControlEvent>
 
-    private let continuation: AsyncStream<HardwareEvent>.Continuation
+    private let continuation: AsyncStream<PhysicalControlEvent>.Continuation
     private let stateQueue = DispatchQueue(label: "com.startup.speechbar.global-shortcut")
 
     private var hotKeyRef: EventHotKeyRef?
@@ -18,7 +18,7 @@ public final class GlobalShortcutToggleSource: HardwareEventSource, @unchecked S
     private static let hotKeyIdentifier: UInt32 = 1
 
     public init() {
-        var capturedContinuation: AsyncStream<HardwareEvent>.Continuation?
+        var capturedContinuation: AsyncStream<PhysicalControlEvent>.Continuation?
         self.events = AsyncStream { continuation in
             capturedContinuation = continuation
         }
@@ -144,7 +144,7 @@ public final class GlobalShortcutToggleSource: HardwareEventSource, @unchecked S
             isRecordingActive.toggle()
             SlashVibeLog.log("global shortcut triggered \(isRecordingActive ? "start" : "stop")", category: .hardware)
             continuation.yield(
-                HardwareEvent(
+                PhysicalControlEvent(
                     source: .globalShortcut,
                     kind: isRecordingActive ? .pushToTalkPressed : .pushToTalkReleased
                 )

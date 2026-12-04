@@ -12,14 +12,14 @@ struct VoiceSessionCoordinatorTests {
 
     @Test
     func pushToTalkPressReleaseDeliversTranscript() async throws {
-        let hardware = MockHardwareEventSource()
+        let physicalControls = MockPhysicalControlEventSource()
         let audio = MockAudioInputSource()
         let starter = MockSpeechSessionStarter()
         let publisher = MockTranscriptPublisher()
         let usageStats = TestUsageStatsStore()
 
         let coordinator = makeTestVoiceCoordinator(
-            hardwareSource: hardware,
+            physicalControlSource: physicalControls,
             audioInputSource: audio,
             starter: starter,
             publisher: publisher,
@@ -28,10 +28,10 @@ struct VoiceSessionCoordinatorTests {
         )
         coordinator.start()
 
-        hardware.send(HardwareEvent(source: .onScreenButton, kind: .pushToTalkPressed))
+        physicalControls.send(PhysicalControlEvent(source: .onScreenButton, kind: .pushToTalkPressed))
         try await eventually { coordinator.snapshot.state == .recording }
 
-        hardware.send(HardwareEvent(source: .onScreenButton, kind: .pushToTalkReleased))
+        physicalControls.send(PhysicalControlEvent(source: .onScreenButton, kind: .pushToTalkReleased))
         try await eventually { coordinator.snapshot.state == .finalizing }
 
         starter.client.emit(.final(text: "hello world", secondPass: nil))
@@ -48,20 +48,20 @@ struct VoiceSessionCoordinatorTests {
 
     @Test
     func repeatedPressWhileRecordingDoesNotStartSecondSession() async throws {
-        let hardware = MockHardwareEventSource()
+        let physicalControls = MockPhysicalControlEventSource()
         let starter = MockSpeechSessionStarter()
         let coordinator = makeTestVoiceCoordinator(
-            hardwareSource: hardware,
+            physicalControlSource: physicalControls,
             audioInputSource: MockAudioInputSource(),
             starter: starter
         )
         coordinator.start()
 
-        hardware.send(HardwareEvent(source: .onScreenButton, kind: .pushToTalkPressed))
+        physicalControls.send(PhysicalControlEvent(source: .onScreenButton, kind: .pushToTalkPressed))
         try await eventually { coordinator.snapshot.state == .recording }
 
         // macOS source repeated press: debounce, do not open a new session
-        hardware.send(HardwareEvent(source: .onScreenButton, kind: .pushToTalkPressed))
+        physicalControls.send(PhysicalControlEvent(source: .onScreenButton, kind: .pushToTalkPressed))
         try await Task.sleep(for: .milliseconds(50))
 
         #expect(starter.startRequests.count == 1)
@@ -72,21 +72,21 @@ struct VoiceSessionCoordinatorTests {
 
     @Test
     func dismissSelectedCancelsActiveSession() async throws {
-        let hardware = MockHardwareEventSource()
+        let physicalControls = MockPhysicalControlEventSource()
         let starter = MockSpeechSessionStarter()
         let publisher = MockTranscriptPublisher()
         let coordinator = makeTestVoiceCoordinator(
-            hardwareSource: hardware,
+            physicalControlSource: physicalControls,
             audioInputSource: MockAudioInputSource(),
             starter: starter,
             publisher: publisher
         )
         coordinator.start()
 
-        hardware.send(HardwareEvent(source: .screen, kind: .pushToTalkPressed))
+        physicalControls.send(PhysicalControlEvent(source: .screen, kind: .pushToTalkPressed))
         try await eventually { coordinator.snapshot.state == .recording }
 
-        hardware.send(HardwareEvent(source: .screen, kind: .dismissSelected))
+        physicalControls.send(PhysicalControlEvent(source: .screen, kind: .dismissSelected))
         try await eventually { coordinator.snapshot.state == .idle }
 
         let published = await publisher.snapshot()
@@ -97,16 +97,16 @@ struct VoiceSessionCoordinatorTests {
 
     @Test
     func switchBoardEventsTriggerWindowSwitching() async throws {
-        let hardware = MockHardwareEventSource()
+        let physicalControls = MockPhysicalControlEventSource()
         let windowSwitcher = MockWindowSwitcher()
         let coordinator = makeTestVoiceCoordinator(
-            hardwareSource: hardware,
+            physicalControlSource: physicalControls,
             windowSwitcher: windowSwitcher
         )
         coordinator.start()
 
-        hardware.send(HardwareEvent(source: .keyboardRotaryTest, kind: .rotaryClockwise))
-        hardware.send(HardwareEvent(source: .keyboardRotaryTest, kind: .rotaryCounterClockwise))
+        physicalControls.send(PhysicalControlEvent(source: .keyboardRotaryTest, kind: .rotaryClockwise))
+        physicalControls.send(PhysicalControlEvent(source: .keyboardRotaryTest, kind: .rotaryCounterClockwise))
         try await Task.sleep(for: .milliseconds(50))
 
         let directions = await windowSwitcher.snapshot()
@@ -115,15 +115,15 @@ struct VoiceSessionCoordinatorTests {
 
     @Test
     func pressPrimaryTriggersReturnKeyHandler() async throws {
-        let hardware = MockHardwareEventSource()
+        let physicalControls = MockPhysicalControlEventSource()
         let returnCounter = MockReturnKeyPressCounter()
         let coordinator = makeTestVoiceCoordinator(
-            hardwareSource: hardware,
+            physicalControlSource: physicalControls,
             returnKeyHandler: { returnCounter.press() }
         )
         coordinator.start()
 
-        hardware.send(HardwareEvent(source: .keyboardRotaryTest, kind: .pressPrimary))
+        physicalControls.send(PhysicalControlEvent(source: .keyboardRotaryTest, kind: .pressPrimary))
         try await Task.sleep(for: .milliseconds(30))
 
         #expect(returnCounter.snapshot() == 1)
@@ -131,19 +131,19 @@ struct VoiceSessionCoordinatorTests {
 
     @Test
     func pressSecondaryFinalizesActiveScreenSession() async throws {
-        let hardware = MockHardwareEventSource()
+        let physicalControls = MockPhysicalControlEventSource()
         let starter = MockSpeechSessionStarter()
         let coordinator = makeTestVoiceCoordinator(
-            hardwareSource: hardware,
+            physicalControlSource: physicalControls,
             starter: starter,
             minimumRecordingDuration: .zero
         )
         coordinator.start()
 
-        hardware.send(HardwareEvent(source: .screen, kind: .pushToTalkPressed))
+        physicalControls.send(PhysicalControlEvent(source: .screen, kind: .pushToTalkPressed))
         try await eventually { coordinator.snapshot.state == .recording }
 
-        hardware.send(HardwareEvent(source: .screen, kind: .pressSecondary))
+        physicalControls.send(PhysicalControlEvent(source: .screen, kind: .pressSecondary))
 
         try await eventually { coordinator.snapshot.state == .finalizing }
         #expect(starter.client.finalizeCallCount == 1)
@@ -156,28 +156,28 @@ struct VoiceSessionCoordinatorTests {
     // MARK: - Gate start/stop
 
     /// Regression: stop() cancelling the consumer task makes the underlying AsyncStream terminate permanently (guided trial dictation endVoicePreview →
-    /// after formal activation the hotkey stops working, and after logout/login all hardware events stop working). Start/stop may only touch the routing gate.
+    /// after formal activation the hotkey stops working, and after logout/login all physical-control events stop working). Start/stop may only touch the routing gate.
     @Test
-    func restartAfterStopStillRoutesHardwareEvents() async throws {
-        let hardware = MockHardwareEventSource()
+    func restartAfterStopStillRoutesPhysicalControlEvents() async throws {
+        let physicalControls = MockPhysicalControlEventSource()
         let returnCounter = MockReturnKeyPressCounter()
         let coordinator = makeTestVoiceCoordinator(
-            hardwareSource: hardware,
+            physicalControlSource: physicalControls,
             returnKeyHandler: { returnCounter.press() }
         )
         coordinator.start()
-        hardware.send(HardwareEvent(source: .onScreenButton, kind: .pressPrimary))
+        physicalControls.send(PhysicalControlEvent(source: .onScreenButton, kind: .pressPrimary))
         try await eventually { returnCounter.snapshot() == 1 }
 
         // Gate disabled: events are no longer routed
         coordinator.stop()
-        hardware.send(HardwareEvent(source: .onScreenButton, kind: .pressPrimary))
+        physicalControls.send(PhysicalControlEvent(source: .onScreenButton, kind: .pressPrimary))
         try await Task.sleep(for: .milliseconds(50))
         #expect(returnCounter.snapshot() == 1)
 
         // Re-activated: events resume routing (when routing is not restored, all later events are lost)
         coordinator.start()
-        hardware.send(HardwareEvent(source: .onScreenButton, kind: .pressPrimary))
+        physicalControls.send(PhysicalControlEvent(source: .onScreenButton, kind: .pressPrimary))
         try await eventually { returnCounter.snapshot() == 2 }
     }
 

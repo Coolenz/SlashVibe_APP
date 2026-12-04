@@ -8,7 +8,7 @@ import Testing
 struct ScreenInputRouterTests {
     @Test(arguments: [false, true])
     func physicalKeysRecordSendAndCancel(_ chordsEnabled: Bool) async throws {
-        var events: [HardwareEventKind] = []
+        var events: [PhysicalControlEventKind] = []
         var physicalInputs: [ScreenPhysicalInputKind] = []
         var chords: [Bool] = []
         var stops = 0
@@ -42,7 +42,7 @@ struct ScreenInputRouterTests {
 
     @Test(arguments: [false, true], [false, true])
     func recordingAndSendChordConsumesSingleKeyActions(_ recordingFirst: Bool, _ recordingReleasedFirst: Bool) {
-        var events: [HardwareEventKind] = []
+        var events: [PhysicalControlEventKind] = []
         var chords: [Bool] = []
         let router = ScreenInputRouter(contextualHandler: { kind, _ in
             events.append(kind)
@@ -65,7 +65,7 @@ struct ScreenInputRouterTests {
 
     @Test
     func cancelKeySuppressesPendingRecordingAndSend() async throws {
-        var events: [HardwareEventKind] = []
+        var events: [PhysicalControlEventKind] = []
         var chords: [Bool] = []
         let router = ScreenInputRouter(contextualHandler: { kind, _ in
             events.append(kind)
@@ -90,7 +90,7 @@ struct ScreenInputRouterTests {
 
     @Test
     func deduplicatesButtonsAndBalancesPushToTalkOnReset() {
-        var events: [HardwareEventKind] = []
+        var events: [PhysicalControlEventKind] = []
         let router = ScreenInputRouter { events.append($0) }
 
         let key1Down = input(.key1Down, timestamp: 1)
@@ -105,7 +105,7 @@ struct ScreenInputRouterTests {
 
     @Test
     func connectionResetDropsHeldSendUntilAFreshPress() async throws {
-        var events: [HardwareEventKind] = []
+        var events: [PhysicalControlEventKind] = []
         let router = ScreenInputRouter(
             contextualHandler: { kind, _ in events.append(kind) },
             newConversationChordHandler: { _ in }

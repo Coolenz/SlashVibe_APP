@@ -40,7 +40,7 @@ struct OnboardingPracticeEvidenceTests {
             target: direction == .none ? nil : USBInputReport.Target(taskID: practiceA, snapshotNumber: 7))
     }
 
-    private func hardwareEvent(_ kind: HardwareEventKind, _ offset: TimeInterval) -> HardwareEvent {
+    private func physicalControlEvent(_ kind: PhysicalControlEventKind, _ offset: TimeInterval) -> PhysicalControlEvent {
         .init(source: .screen, kind: kind, occurredAt: Date(timeIntervalSince1970: 1_000 + offset))
     }
 
@@ -121,14 +121,14 @@ struct OnboardingPracticeEvidenceTests {
         #expect(subject.snapshot.scrollCount == 1)
     }
 
-    @Test(arguments: ["hardware", "joystick", "diagnostics", "hostScroll"])
+    @Test(arguments: ["physicalControl", "joystick", "diagnostics", "hostScroll"])
     func eachRealInputPathFinishesTheScrollExercise(_ path: String) {
         let subject = make(.scroll)
         defer { subject.stop() }
         subject.navigation(detail(practiceA))
         switch path {
-        case "hardware":
-            for index in 0..<3 { _ = subject.consume(hardwareEvent(.switchBoardNext, Double(index) * 0.2)) }
+        case "physicalControl":
+            for index in 0..<3 { _ = subject.consume(physicalControlEvent(.switchBoardNext, Double(index) * 0.2)) }
         case "joystick":
             for index in 0..<3 {
                 subject.joystickDirection(index % 2 == 0 ? .switchBoardNext : .switchBoardPrevious,
@@ -160,7 +160,7 @@ struct OnboardingPracticeEvidenceTests {
         }
         subject.inputDiagnostics(diagnosticReport(10), now: 100)
         for index: UInt32 in 1...3 {
-            _ = subject.consume(hardwareEvent(.switchBoardNext, Double(index) * 0.2))
+            _ = subject.consume(physicalControlEvent(.switchBoardNext, Double(index) * 0.2))
             subject.joystickDirection(.switchBoardNext, now: 100 + Double(index) * 0.2)
             subject.inputDiagnostics(diagnosticReport(10 + index), now: 100 + Double(index) * 0.2)
             subject.hostScroll(scroll(.down), now: 100 + Double(index) * 0.2)

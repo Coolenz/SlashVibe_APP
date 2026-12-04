@@ -2,14 +2,14 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-public final class MergedHardwareEventSource: HardwareEventSource, @unchecked Sendable {
-    public let events: AsyncStream<HardwareEvent>
+public final class MergedPhysicalControlEventSource: PhysicalControlEventSource, @unchecked Sendable {
+    public let events: AsyncStream<PhysicalControlEvent>
 
-    private let continuation: AsyncStream<HardwareEvent>.Continuation
+    private let continuation: AsyncStream<PhysicalControlEvent>.Continuation
     private var relayTasks: [Task<Void, Never>] = []
 
-    public init(sources: [any HardwareEventSource]) {
-        var capturedContinuation: AsyncStream<HardwareEvent>.Continuation?
+    public init(sources: [any PhysicalControlEventSource]) {
+        var capturedContinuation: AsyncStream<PhysicalControlEvent>.Continuation?
         self.events = AsyncStream { continuation in
             capturedContinuation = continuation
         }

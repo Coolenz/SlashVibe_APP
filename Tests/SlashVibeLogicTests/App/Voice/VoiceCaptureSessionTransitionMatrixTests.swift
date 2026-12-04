@@ -339,7 +339,7 @@ private func makeHarness(
 
 @MainActor
 private func makePreparingHarness(
-    source: HardwareSourceKind,
+    source: PhysicalControlSourceKind,
     starter: MockSpeechSessionStarter = MockSpeechSessionStarter(),
     audio: MockAudioInputSource = MockAudioInputSource(),
     clock: ManualSleepClock = ManualSleepClock(),
@@ -376,7 +376,7 @@ private func makePreparingHarness(
 
 @MainActor
 private func makeConnectingHarness(
-    source: HardwareSourceKind,
+    source: PhysicalControlSourceKind,
     blockingStarter: BlockingSpeechSessionStarter = BlockingSpeechSessionStarter(),
     audio: MockAudioInputSource = MockAudioInputSource(),
     clock: ManualSleepClock = ManualSleepClock(),
@@ -412,7 +412,7 @@ private func makeConnectingHarness(
 
 @MainActor
 private func makeRecordingHarness(
-    source: HardwareSourceKind = .onScreenButton,
+    source: PhysicalControlSourceKind = .onScreenButton,
     audio: MockAudioInputSource = MockAudioInputSource(),
     starter: MockSpeechSessionStarter = MockSpeechSessionStarter(),
     clock: ManualSleepClock = ManualSleepClock(),
@@ -449,7 +449,7 @@ private func makeRecordingHarness(
 
 @MainActor
 private func makeFinalizingHarness(
-    source: HardwareSourceKind = .onScreenButton,
+    source: PhysicalControlSourceKind = .onScreenButton,
     caps: SpeechCapabilities = noMaxSessionCaps(),
     audio: MockAudioInputSource = MockAudioInputSource(),
     starter: MockSpeechSessionStarter = MockSpeechSessionStarter(),

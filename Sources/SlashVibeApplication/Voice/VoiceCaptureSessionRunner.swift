@@ -24,7 +24,7 @@ extension VoiceCaptureSessionRunnerDelegate {
 /// and `transition(from:)` uniformly handles state checks, side-effect orchestration, snapshot commit,
 /// completion emission, timer cancel/start and generation advance.
 enum VoiceCaptureSessionEvent {
-    case keyDown(source: HardwareSourceKind)
+    case keyDown(source: PhysicalControlSourceKind)
     case keyUp
     case overlayStop
     case overlayCancel
@@ -223,8 +223,8 @@ final class VoiceCaptureSessionRunner {
 
     // MARK: - PTT trigger
 
-    /// PTT key down. The screen voice key enters the tap/hold latch; a same-source press from hardware while recording = end signal.
-    func handleKeyDown(source: HardwareSourceKind, delivery: VoiceCaptureDelivery = .focusedInput) async {
+    /// PTT key down. The screen voice key enters the tap/hold latch; a same-source press from a physical control while recording = end signal.
+    func handleKeyDown(source: PhysicalControlSourceKind, delivery: VoiceCaptureDelivery = .focusedInput) async {
         self.delivery = delivery
         await transition(from: .keyDown(source: source))
     }
@@ -313,7 +313,7 @@ final class VoiceCaptureSessionRunner {
         }
     }
 
-    private func transitionKeyDown(source: HardwareSourceKind) async {
+    private func transitionKeyDown(source: PhysicalControlSourceKind) async {
         // Same-source press again of the screen voice key in an active session (preparing/connecting/recording):
         // the end signal in tap mode, and "press again to end" after the key is lost in hold mode.
         if let session,
@@ -453,7 +453,7 @@ final class VoiceCaptureSessionRunner {
 
     // MARK: - Session orchestration
 
-    private func begin(source: HardwareSourceKind) async {
+    private func begin(source: PhysicalControlSourceKind) async {
         generation += 1
         let gen = generation
         let startedAt = Date()
@@ -1666,7 +1666,7 @@ final class VoiceCaptureSessionRunner {
 
     // MARK: - Copy mapping
 
-    private static func usesTapHoldSemantics(_ source: HardwareSourceKind) -> Bool {
+    private static func usesTapHoldSemantics(_ source: PhysicalControlSourceKind) -> Bool {
         source == .screen
     }
 

@@ -263,6 +263,6 @@ The `transport` (connection exception) and `internal` (server frame cannot be de
 - Related: [[modules/VoiceInput/scene-routing]]
 - Implemented by: `Sources/SlashVibeInfrastructure/Voice/CloudSpeechSessionStarter.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Voice/CloudSpeechSessionClient.swift`
-- Implemented by: `Sources/SlashVibeDomain/Voice/SpeechSessionClient.swift`
-- Implemented by: `Sources/SlashVibeDomain/Voice/SpeechEvent.swift`
+- Implemented by: `Sources/SlashVibeDomain/Host/Voice/SpeechSessionClient.swift`
+- Implemented by: `Sources/SlashVibeDomain/Host/Voice/SpeechEvent.swift`
 - Implemented by: `slashvibe_server/apps/speech-api/internal/ws/`

@@ -10,13 +10,13 @@ public enum VoiceCaptureDelivery: Sendable, Equatable {
     case screenOther
 }
 
-/// Reserves recording ownership for hardware debugging; the recording still uses ordinary dictation's context, paste and completion status.
+/// Reserves recording ownership for device debugging; the recording still uses ordinary dictation's context, paste and completion status.
 /// The session ID only authorizes the corresponding caller to control its own recording; an expired ID does not affect later recordings.
 @MainActor
 public protocol VoiceCapturePort: AnyObject {
     var completionPublisher: AnyPublisher<VoiceSessionCompletion, Never> { get }
     func beginCapture(
-        source: HardwareSourceKind,
+        source: PhysicalControlSourceKind,
         delivery: VoiceCaptureDelivery,
         completion: @escaping @MainActor (VoiceSessionCompletion) -> Void
     ) throws(VoiceCaptureStartError) -> UUID

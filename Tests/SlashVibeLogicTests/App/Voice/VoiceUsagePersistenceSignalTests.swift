@@ -44,7 +44,7 @@ struct VoiceUsagePersistenceSignalTests {
 
     private func makeCoordinator(store: any UsageStatsStore) -> VoiceSessionCoordinator {
         VoiceSessionCoordinator(
-            hardwareSource: MockHardwareEventSource(), audioInputSource: MockAudioInputSource(),
+            physicalControlSource: MockPhysicalControlEventSource(), audioInputSource: MockAudioInputSource(),
             speechSessionStarter: MockSpeechSessionStarter(),
             capabilitiesProvider: MockCapabilitiesProvider(capabilities: TestFixtures.speechCapabilities()),
             transcriptPublisher: MockTranscriptPublisher(),

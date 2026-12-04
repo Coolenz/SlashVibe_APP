@@ -4,7 +4,7 @@ The asset package format and install/uninstall contract for third-party plugins:
 machine (BYOR — bring your own runtime). For hosting and boundaries see [ADR 0007](../../adr/0007-third-party-integration-sdk.md);
 for the runtime-surface wire contract see [plugin-link-v1](plugin-link-v1.md); this file covers only the disk and install/uninstall surface.
 A host-internal contract, with authority in this repository (this file). The implementation lives in
-`Sources/SlashVibeDomain/DevicePlugins/` (ports and error catalog) and
+`Sources/SlashVibeDomain/Device/Plugins/` (ports and error catalog) and
 `Sources/SlashVibeInfrastructure/DevicePlugins/DevicePluginPackageInstaller.swift` (install/uninstall adapter);
 runtime registration and deregistration belong to plugin management ([SDK architecture plan](third-party-sdk-architecture.md) "Module breakdown").
 

@@ -4,19 +4,19 @@ import Foundation
 import SlashVibeDomain
 import SlashVibeDeviceProtocols
 
-final class MockHardwareEventSource: HardwareEventSource, @unchecked Sendable {
-    let events: AsyncStream<HardwareEvent>
-    private let continuation: AsyncStream<HardwareEvent>.Continuation
+final class MockPhysicalControlEventSource: PhysicalControlEventSource, @unchecked Sendable {
+    let events: AsyncStream<PhysicalControlEvent>
+    private let continuation: AsyncStream<PhysicalControlEvent>.Continuation
 
     init() {
-        var capturedContinuation: AsyncStream<HardwareEvent>.Continuation?
+        var capturedContinuation: AsyncStream<PhysicalControlEvent>.Continuation?
         self.events = AsyncStream { continuation in
             capturedContinuation = continuation
         }
         self.continuation = capturedContinuation!
     }
 
-    func send(_ event: HardwareEvent) {
+    func send(_ event: PhysicalControlEvent) {
         continuation.yield(event)
     }
 }
@@ -76,18 +76,18 @@ class MockAudioInputSource: AudioInputSource, @unchecked Sendable {
     }
 }
 
-final class MockRoutableAudioInputSource: MockAudioInputSource, HardwareRoutableAudioInputSource, @unchecked Sendable {
-    private let onPrepare: (@Sendable (HardwareSourceKind) -> Void)?
-    private(set) var preparedSources: [HardwareSourceKind] = []
+final class MockRoutableAudioInputSource: MockAudioInputSource, RoutableAudioInputSource, @unchecked Sendable {
+    private let onPrepare: (@Sendable (PhysicalControlSourceKind) -> Void)?
+    private(set) var preparedSources: [PhysicalControlSourceKind] = []
     /// Whether capture is reported as open on the device microphone.
     var capturesFromDeviceMicrophone = false
 
-    init(onPrepare: (@Sendable (HardwareSourceKind) -> Void)? = nil) {
+    init(onPrepare: (@Sendable (PhysicalControlSourceKind) -> Void)? = nil) {
         self.onPrepare = onPrepare
         super.init()
     }
 
-    func prepareForHardwareSource(_ source: HardwareSourceKind) async {
+    func prepare(for source: PhysicalControlSourceKind) async {
         preparedSources.append(source)
         onPrepare?(source)
     }
@@ -644,7 +644,7 @@ func makeTestVoiceRunner(
 
 @MainActor
 func makeTestVoiceCoordinator(
-    hardwareSource: any HardwareEventSource = MockHardwareEventSource(),
+    physicalControlSource: any PhysicalControlEventSource = MockPhysicalControlEventSource(),
     audioInputSource: any AudioInputSource = MockAudioInputSource(),
     starter: MockSpeechSessionStarter = MockSpeechSessionStarter(),
     capabilities: SpeechCapabilities = TestFixtures.speechCapabilities(),
@@ -661,7 +661,7 @@ func makeTestVoiceCoordinator(
     minimumRecordingDuration: Duration = .milliseconds(500)
 ) -> VoiceSessionCoordinator {
     VoiceSessionCoordinator(
-        hardwareSource: hardwareSource,
+        physicalControlSource: physicalControlSource,
         audioInputSource: audioInputSource,
         speechSessionStarter: starter,
         capabilitiesProvider: MockCapabilitiesProvider(capabilities: capabilities, error: capabilitiesError),

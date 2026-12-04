@@ -21,7 +21,7 @@ Code lives in the matching capability folders of `SlashVibe{Domain,Application,I
 | --- | --- |
 | Wire format (`usb-pw-hdlc-v1`) | [wire-protocols.md](wire-protocols.md) |
 | CDC display downlink, snapshot transactions, host state | [SV-cdc-display-downlink.md](links/SV-cdc-display-downlink.md) |
-| Keys, joystick, host chat scrolling, UAC2 audio, hardware dictation | [controller-input-interface.md](links/controller-input-interface.md) |
+| Keys, joystick, host chat scrolling, UAC2 audio, Screen dictation | [controller-input-interface.md](links/controller-input-interface.md) |
 | Subprocess runtime latency and recovery SLOs, and the local IPC v1 contract | [device-runtime-performance.md](runtime/device-runtime-performance.md), [device-runtime-ipc-v1.md](runtime/device-runtime-ipc-v1.md) |
 | Device settings, custom cue sounds, TX battery and connection check | [device-settings.md](device-settings.md) |
 | Wired pairing and wireless Hall calibration | [device-initialization.md](device-initialization.md) |
@@ -39,7 +39,7 @@ Third-party device plugins (process lifecycle, PluginLink, package format, and K
 - Even when a new binding reports READY immediately, the Screen snapshot is rebuilt and sent fresh rather than inheriting old content. A READY refresh within the same binding preserves the original completion-time boundary.
 - Application consumes semantic receipts; Screen CDC ACK timeouts and transport retries stay inside the device subprocess.
 
-### Hardware bridge
+### Device bridge
 
 The device subprocess `slashvibe-device-runtime` constructs one `CDCTransport` at startup and shares it across all six IPC service ports (runtime, projection, settings, debug, maintenance, and pluginDisplay) — one Screen serial connection, one read loop, and one serialized writer, with the underlying file descriptor owned by `POSIXCDCConnection` ([subprocess wiring](../../../Sources/SlashVibeDeviceRuntime/main.swift), [CDC transport](../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCTransport.swift)).
 
@@ -53,7 +53,7 @@ In the host app, `AppDependencies` creates `DeviceRuntimeIPCClient` (providing t
 | Plugin speaker PCM downlink | Device slot holder → PluginLink (`0x03`) → `UACSpeakerOutput` → CoreAudio | V6 UAC2 speaker `SV Speaker` |
 | P4 / TX / RX firmware OTA | Device settings page or `slashvibe-device-bridge` CLI → update coordinator → maintenance port → Screen CDC | P4 receives and applies updates; settings page or CLI reads status |
 
-`AgentComposition` wires projection, Screen input, and firmware update coordinators; `HardwareComposition` wires hardware event sources and audio sources. A maintenance session holds the Screen connection exclusively and voids all runtime writes; external serial tools must wait until the app quits and releases the serial port.
+`AgentComposition` wires projection, Screen input, and firmware update coordinators; `PhysicalControlComposition` wires physical-control event sources and audio sources. A maintenance session holds the Screen connection exclusively and voids all runtime writes; external serial tools must wait until the app quits and releases the serial port.
 
 > [!NOTE]
 > **Audio troubleshooting (device counters)**: send `SVDBG:HOSTLINK AUDIO_DIAGNOSTICS` on address 4 for microphone supply counters (`i2s_frames`, `underflows`, `mic_data_packets`), or `SVDBG:STATUS AUDIO` for three lines (`SVDBG:MIC`, `SVDBG:MIC_PCM`, `SVDBG:MIC_SPEAKER`). Quit the app first to release the serial port.

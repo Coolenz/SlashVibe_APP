@@ -11,20 +11,20 @@ struct VoiceSessionOverlaySnapshotTests {
     @Test
     @MainActor
     func cancelCapturePublishesSingleStateSnapshot() async throws {
-        let hardware = MockHardwareEventSource()
+        let physicalControls = MockPhysicalControlEventSource()
         let audio = MockAudioInputSource()
         let starter = MockSpeechSessionStarter()
         let publisher = MockTranscriptPublisher()
 
         let coordinator = makeTestVoiceCoordinator(
-            hardwareSource: hardware,
+            physicalControlSource: physicalControls,
             audioInputSource: audio,
             starter: starter,
             publisher: publisher
         )
 
         coordinator.start()
-        hardware.send(HardwareEvent(source: .onScreenButton, kind: .pushToTalkPressed))
+        physicalControls.send(PhysicalControlEvent(source: .onScreenButton, kind: .pushToTalkPressed))
 
         try await eventually {
             coordinator.snapshot.state == .recording
@@ -58,7 +58,7 @@ struct RecordingStoreSignInIndependenceTests {
     @Test(arguments: [true, false])
     func recordingActionAvailabilityFollowsOnboarding(isOnboardingCompleted: Bool) {
         let coordinator = makeTestVoiceCoordinator(
-            hardwareSource: MockHardwareEventSource(),
+            physicalControlSource: MockPhysicalControlEventSource(),
             audioInputSource: MockAudioInputSource(),
             starter: MockSpeechSessionStarter(),
             publisher: MockTranscriptPublisher()

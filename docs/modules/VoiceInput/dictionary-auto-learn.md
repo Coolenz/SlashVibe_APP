@@ -68,5 +68,5 @@ The approach follows two open-source dictation tools, OpenWhispr and VoiceInk's 
 
 - Related: [[modules/VoiceInput/dictionary]]
 - Related: [[modules/VoiceInput/text-delivery]]
-- Implemented by: `Sources/SlashVibeApp/Composition/AutoLearningTranscriptPublisher.swift`, `Sources/SlashVibeInfrastructure/Dictionary/AXDictationEditObserver.swift`, `Sources/SlashVibeDomain/Dictionary/DictationCorrectionLearner.swift`, `Sources/SlashVibeApp/Overlays/LearnedWord/LearnedWordToastController.swift`; wired in `Sources/SlashVibeApp/Composition/SpeechComposition.swift` and `Sources/SlashVibeApp/Composition/AppDependencies.swift`
+- Implemented by: `Sources/SlashVibeApp/Composition/AutoLearningTranscriptPublisher.swift`, `Sources/SlashVibeInfrastructure/Dictionary/AXDictationEditObserver.swift`, `Sources/SlashVibeDomain/Host/Dictionary/DictationCorrectionLearner.swift`, `Sources/SlashVibeApp/Overlays/LearnedWord/LearnedWordToastController.swift`; wired in `Sources/SlashVibeApp/Composition/SpeechComposition.swift` and `Sources/SlashVibeApp/Composition/AppDependencies.swift`
 - Tests: `Tests/SlashVibeLogicTests/App/Dictionary/DictationCorrectionLearnerTests.swift`, `Tests/SlashVibeLogicTests/App/Dictionary/AXDictationEditObserverTests.swift`, `Tests/SlashVibeLogicTests/App/Dictionary/UserDictionaryAutoLearnTests.swift`

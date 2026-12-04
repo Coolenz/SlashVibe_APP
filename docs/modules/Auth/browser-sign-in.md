@@ -194,7 +194,7 @@ Known boundaries: if sign-in is completed in the browser after cancelling, the l
 ## Related
 
 - Depends on: [[modules/Auth/backend-auth]]
-- Implemented by: `Sources/SlashVibeDomain/Auth/BrowserSignIn.swift`
+- Implemented by: `Sources/SlashVibeDomain/Host/Auth/BrowserSignIn.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Auth/BrowserSignInFlow.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Auth/LoopbackRedirectListener.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Auth/PKCEPair.swift`

@@ -47,7 +47,7 @@ TX battery readings travel over address-2 control messages: `TX/status.battery.r
 
 ## Related
 
-- Related: [[modules/Device/overview#Hardware bridge]]
+- Related: [[modules/Device/overview#Device bridge]]
 - Related: [[modules/Device/links/SV-cdc-display-downlink]]
 - Related: [[modules/Device/links/controller-input-interface]]
 - Implemented by: `Sources/SlashVibeApp/Features/Settings/Device/`

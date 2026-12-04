@@ -11,7 +11,7 @@ This table is the single copy of the dependency matrix; `Scripts/checks/check-la
 | `SlashVibeDomain` | Foundation | Domain types, protocols, events, snapshots, config models (including device business schemas) | Any business target, UI/OS frameworks |
 | `SlashVibeDeviceProtocols` | Foundation, `SlashVibeDomain` | Wire codecs (`USBHDLC/`) and cross-process contracts (`DeviceRuntimeIPC/`); contract scope is decided in [ADR 0010](../adr/0010-host-device-contract-separation.md) | Transport, business truth |
 | `SlashVibeDeviceClient` | Foundation, `SlashVibeDomain`, `SlashVibeDeviceProtocols`, CryptoKit, Darwin, OSLog | Host-side device companion: IPC client, session driving, firmware artifact parsing, projection encoding, host-state feeding ([ADR 0010](../adr/0010-host-device-contract-separation.md)) | Host UI/OS frameworks, `SlashVibeDeviceRuntimeCore` |
-| `SlashVibeDeviceBridge` | Foundation, Darwin | Hardware CLI tool ([ADR 0010](../adr/0010-host-device-contract-separation.md)) | Any business or device target, UI frameworks |
+| `SlashVibeDeviceBridge` | Foundation, Darwin | Device CLI tool ([ADR 0010](../adr/0010-host-device-contract-separation.md)) | Any business or device target, UI frameworks |
 | `SlashVibeDeviceRuntime` | Foundation, `SlashVibeDeviceRuntimeCore`, `SlashVibeDomain`, `SlashVibeDeviceProtocols` | Entry point of the `slashvibe-device-runtime` subprocess ([ADR 0010](../adr/0010-host-device-contract-separation.md)) | — |
 | `SlashVibeDeviceRuntimeCore` | Foundation, `SlashVibeDomain`, `SlashVibeDeviceProtocols`, OSLog, CryptoKit, Darwin, AppKit, CoreGraphics (`IOKit` allowlisted in [section 10](#10-import-allowlist)) | Device runtime core; host-side device code lives in the matching business-domain subdirectories of the host layers | Import by any target other than `SlashVibeDeviceBridge` and `SlashVibeDeviceRuntime` |
 | `SlashVibeAgentBridge` | Foundation, Darwin | Standalone CLI target (`agent-hook-bridge`): stdin ↔ Unix socket relay for agent hooks | Any business or device target, UI frameworks |
@@ -26,7 +26,7 @@ This table is the single copy of the dependency matrix; `Scripts/checks/check-la
 
 Import checks enforce framework imports mechanically; review enforces the semantic boundary between Domain vocabulary and host-environment facts.
 
-- OS-side behavior stays in Infrastructure, even when an Application coordinator triggers it through an injected closure. Keep default OS implementations (such as `CGEvent` synthesis) out of Application protocols and coordinators; inject the Infrastructure adapter from Composition (precedent: `CGEventInputAdapter` in `Sources/SlashVibeInfrastructure/Hardware/`).
+- OS-side behavior stays in Infrastructure, even when an Application coordinator triggers it through an injected closure. Keep default OS implementations (such as `CGEvent` synthesis) out of Application protocols and coordinators; inject the Infrastructure adapter from Composition (precedent: `CGEventInputAdapter` in `Sources/SlashVibeInfrastructure/PhysicalControls/`).
 - Domain holds cross-platform business vocabulary; Infrastructure holds host-environment facts such as disk path layout (`AgentMonitorPaths`), build-time bundle endpoints (`BackendEndpointConfiguration`), and process start-time queries (`ProcessStartTime`).
 
 ## 3. Domain error rules
@@ -88,7 +88,13 @@ Every async boundary validates that its session or generation is still current b
 
 ## 8. Domain directory conventions
 
-`Sources/SlashVibeDomain/` is organized by business capability (`Auth/`, `Hardware/`, `WindowSwitch/`, `Voice/`, `AgentMonitoring/`, etc.), never by technical layer (`Application/`, `Infrastructure/`, `App/`). Split large capabilities into subdirectories within their capability folder rather than flattening models across businesses by technical type.
+`Sources/SlashVibeDomain/` is organized by facing side first, business capability second:
+
+- `Host/` — vocabulary the Mac side owns; it remains meaningful without a device connected.
+- `Device/` — vocabulary for the device side and the link to it; it has no meaning without the device.
+- `Shared/` — foundational vocabulary both sides use (e.g. `LogLevel`).
+
+`Host` and `Device` name the side a type faces, not the machine its code runs on: `SlashVibeDeviceRuntimeCore` runs in a host subprocess but faces `Device`, and a host-owned type embedded in a device payload (e.g. `AgentProvider` in the display snapshot) stays in `Host/`. Never add a side-less capability folder at the top level; split large capabilities into subdirectories within their capability folder rather than flattening models across businesses by technical type. The naming rules for the side words are in [Naming principles](naming.md#domain-directory-words).
 
 ## 9. Boundary check script
 

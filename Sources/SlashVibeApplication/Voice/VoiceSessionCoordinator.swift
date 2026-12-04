@@ -3,7 +3,7 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-/// Master controller of the recording input pipeline: hardware events → session runner, single snapshot publication + an independent audio level stream.
+/// Master controller of the recording input pipeline: physical-control events → session runner, single snapshot publication + an independent audio level stream.
 @MainActor
 public final class VoiceSessionCoordinator: ObservableObject {
     private static let audioLevelWindowSize = 24
@@ -14,7 +14,7 @@ public final class VoiceSessionCoordinator: ObservableObject {
     /// Audio level is a high-frequency continuous signal, independent of the state snapshot (consumed by overlay animation, not part of the snapshot).
     @Published public private(set) var audioLevelWindow: [AudioLevelSample] = []
 
-    private let hardwareSource: any HardwareEventSource
+    private let physicalControlSource: any PhysicalControlEventSource
     private let audioInputSource: any AudioInputSource
     private let speechSessionStarter: any SpeechSessionStarter
     private let capabilitiesProvider: any SpeechCapabilitiesSource
@@ -71,11 +71,11 @@ public final class VoiceSessionCoordinator: ObservableObject {
         )
     }()
 
-    private var hardwareEventTask: Task<Void, Never>?
+    private var physicalControlEventTask: Task<Void, Never>?
     private var audioLevelTask: Task<Void, Never>?
-    private var hardwareEventInterceptor: (@MainActor @Sendable (HardwareEvent) -> Bool)?
+    private var physicalControlEventInterceptor: (@MainActor @Sendable (PhysicalControlEvent) -> Bool)?
     private var lastAudioLevelPublishAt: Date = .distantPast
-    /// Gate switch: when false, hardware events are not routed and levels do not enter the window.
+    /// Gate switch: when false, physical-control events are not routed and levels do not enter the window.
     /// The event source is an `AsyncStream` (cancelling terminates it permanently), so the consumer task is resident and start/stop only toggles this switch.
     private var isEventRoutingEnabled = false
     private let completionSubject = PassthroughSubject<VoiceSessionCompletion, Never>()
@@ -96,14 +96,14 @@ public final class VoiceSessionCoordinator: ObservableObject {
 
     private final class OwnedCapture {
         let id = UUID()
-        let source: HardwareSourceKind
+        let source: PhysicalControlSourceKind
         let delivery: VoiceCaptureDelivery
         let completion: @MainActor (VoiceSessionCompletion) -> Void
         var started = false
         var pending: [CaptureCommand] = []
 
         init(
-            source: HardwareSourceKind,
+            source: PhysicalControlSourceKind,
             delivery: VoiceCaptureDelivery,
             completion: @escaping @MainActor (VoiceSessionCompletion) -> Void
         ) {
@@ -116,7 +116,7 @@ public final class VoiceSessionCoordinator: ObservableObject {
     private enum CaptureCommand: Equatable { case press, release, end, cancel, interrupt }
 
     public init(
-        hardwareSource: any HardwareEventSource,
+        physicalControlSource: any PhysicalControlEventSource,
         audioInputSource: any AudioInputSource,
         speechSessionStarter: any SpeechSessionStarter,
         capabilitiesProvider: any SpeechCapabilitiesSource,
@@ -141,7 +141,7 @@ public final class VoiceSessionCoordinator: ObservableObject {
         sleepClock: any SleepClock = ContinuousSleepClock(),
         minimumRecordingDuration: Duration = .milliseconds(500)
     ) {
-        self.hardwareSource = hardwareSource
+        self.physicalControlSource = physicalControlSource
         self.audioInputSource = audioInputSource
         self.speechSessionStarter = speechSessionStarter
         self.capabilitiesProvider = capabilitiesProvider
@@ -167,7 +167,7 @@ public final class VoiceSessionCoordinator: ObservableObject {
         self.recordingCue = recordingCue
     }
 
-    /// Subscribes to hardware events + audio levels (called when the gate activates / on lazy activation for trial speaking).
+    /// Subscribes to physical-control events + audio levels (called when the gate activates / on lazy activation for trial speaking).
     ///
     /// The consumer task stays resident in-process: the underlying event source is an `AsyncStream`; once the consumer task is cancelled,
     /// the stream terminates permanently, and the task rebuilt by a later `start()` only ever reads an empty stream (the root cause of
@@ -175,13 +175,13 @@ public final class VoiceSessionCoordinator: ObservableObject {
     public func start() {
         guard !isEventRoutingEnabled else { return }
         isEventRoutingEnabled = true
-        if hardwareEventTask == nil {
-            hardwareEventTask = Task { [weak self] in
+        if physicalControlEventTask == nil {
+            physicalControlEventTask = Task { [weak self] in
                 guard let self else { return }
-                for await event in self.hardwareSource.events {
+                for await event in self.physicalControlSource.events {
                     // The gate is decided on the consumer side: the event stream is consumed continuously, and events during deactivation are simply dropped.
                     guard self.isEventRoutingEnabled else { continue }
-                    self.routeHardwareEvent(event)
+                    self.routePhysicalControlEvent(event)
                 }
             }
         }
@@ -195,7 +195,7 @@ public final class VoiceSessionCoordinator: ObservableObject {
         }
     }
 
-    /// Gate deactivation (sign-out / onboarding incomplete / trial speaking wrap-up): stop routing hardware events and audio levels.
+    /// Gate deactivation (sign-out / onboarding incomplete / trial speaking wrap-up): stop routing physical-control events and audio levels.
     /// An in-progress session is wrapped up by the caller first via `cancelCaptureFromOverlay()`.
     public func stop() {
         guard isEventRoutingEnabled else { return }
@@ -203,44 +203,45 @@ public final class VoiceSessionCoordinator: ObservableObject {
         audioLevelWindow = []
     }
 
-    /// Hardware event routing (the embedded display interceptor goes first; tests may call it directly).
+    /// Physical-control event routing (the embedded display interceptor goes first; tests may call it directly).
     /// Events that went through the consumer loop during gate deactivation were already dropped on the loop side; direct callers (tests) are not bound by the gate.
-    public func routeHardwareEvent(_ event: HardwareEvent) {
-        if let hardwareEventInterceptor, hardwareEventInterceptor(event) {
+    public func routePhysicalControlEvent(_ event: PhysicalControlEvent) {
+        if let physicalControlEventInterceptor, physicalControlEventInterceptor(event) {
             return
         }
 
         guard ownedCapture == nil else { return }
 
-        guard let intent = mapHardwareIntent(from: event) else { return }
-        switch intent {
-        case .startVoiceCapture(let source):
+        switch event.kind {
+        case .pushToTalkPressed:
             foregroundSessionInFlight = true
             // A new session starts from an empty level window: with no real audio yet the waveform stays empty, to avoid leftover waveform from the previous session
             audioLevelWindow = []
-            enqueueForeground { await $0.handleKeyDown(source: source) }
-        case .stopVoiceCapture:
+            enqueueForeground { await $0.handleKeyDown(source: event.source) }
+        case .pushToTalkReleased:
             enqueueForeground { await $0.handleKeyUp() }
-        case .confirmVoiceInput:
+        case .pressSecondary:
             if runner.hasActiveSession {
                 enqueueForeground { await $0.requestEnd() }
             } else {
                 returnKeyHandler()
             }
-        case .cancelVoiceInput:
+        case .dismissSelected:
             if runner.hasActiveSession {
                 enqueueForeground { await $0.cancel() }
             } else {
                 stopSessionHandler()
             }
-        case .switchWindow(let direction, _):
+        case .rotaryClockwise, .switchBoardNext:
             if let windowSwitcher {
-                Task { _ = await windowSwitcher.switchWindow(direction: direction) }
+                Task { _ = await windowSwitcher.switchWindow(direction: .next) }
             }
-        case .pressReturnKey:
+        case .rotaryCounterClockwise, .switchBoardPrevious:
+            if let windowSwitcher {
+                Task { _ = await windowSwitcher.switchWindow(direction: .previous) }
+            }
+        case .pressPrimary:
             returnKeyHandler()
-        case .none:
-            break
         }
     }
 
@@ -275,11 +276,11 @@ public final class VoiceSessionCoordinator: ObservableObject {
         Task { await runner.cancel() }
     }
 
-    /// The embedded display consumes hardware events first (returns true if consumed).
-    public func setHardwareEventInterceptor(
-        _ interceptor: (@MainActor @Sendable (HardwareEvent) -> Bool)?
+    /// The embedded display consumes physical-control events first (returns true if consumed).
+    public func setPhysicalControlEventInterceptor(
+        _ interceptor: (@MainActor @Sendable (PhysicalControlEvent) -> Bool)?
     ) {
-        hardwareEventInterceptor = interceptor
+        physicalControlEventInterceptor = interceptor
     }
 
     public func setUndoInputInterceptor(_ interceptor: @escaping @MainActor () -> Bool) {
@@ -289,31 +290,6 @@ public final class VoiceSessionCoordinator: ObservableObject {
     public func undoCurrentInput() {
         if undoInputInterceptor?() == true { return }
         undoTextInputHandler()
-    }
-
-    // MARK: - Hardware event → intent
-
-    private func mapHardwareIntent(from event: HardwareEvent) -> HardwareIntent? {
-        switch event.kind {
-        case .pushToTalkPressed:
-            return .startVoiceCapture(source: event.source)
-        case .pushToTalkReleased:
-            return .stopVoiceCapture(source: event.source)
-        case .pressPrimary:
-            return .pressReturnKey(source: event.source)
-        case .pressSecondary:
-            return .confirmVoiceInput(source: event.source)
-        case .dismissSelected:
-            return .cancelVoiceInput(source: event.source)
-        case .rotaryClockwise:
-            return .switchWindow(direction: .next, source: event.source)
-        case .rotaryCounterClockwise:
-            return .switchWindow(direction: .previous, source: event.source)
-        case .switchBoardNext:
-            return .switchWindow(direction: .next, source: event.source)
-        case .switchBoardPrevious:
-            return .switchWindow(direction: .previous, source: event.source)
-        }
     }
 
     // MARK: - Audio level
@@ -403,7 +379,7 @@ extension VoiceSessionCoordinator: VoiceCapturePort {
     }
 
     public func beginCapture(
-        source: HardwareSourceKind,
+        source: PhysicalControlSourceKind,
         delivery: VoiceCaptureDelivery,
         completion: @escaping @MainActor (VoiceSessionCompletion) -> Void
     ) throws(VoiceCaptureStartError) -> UUID {

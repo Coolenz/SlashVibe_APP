@@ -53,6 +53,6 @@ tccutil reset ListenEvent com.slashvibe.desktop
 - Related: [[pitfalls/hardened-runtime-mic-entitlement]]
 - Related: [[modules/App/permissions]]
 - Related: [[modules/App/persistent-state]]
-- Related: [[modules/Device/overview#Hardware bridge]]
+- Related: [[modules/Device/overview#Device bridge]]
 - Implemented by: `Scripts/build/build_app.sh`
 - Implemented by: `Scripts/dev/reset_first_launch.sh`

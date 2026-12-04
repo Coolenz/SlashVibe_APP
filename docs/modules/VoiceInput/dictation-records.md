@@ -30,7 +30,7 @@ The state is not stored in its own column; it is derived from the content: text 
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| Domain | `Sources/SlashVibeDomain/Records/` | `DictationRecord` and its status derivation, the `DictationRecordStore` protocol, the recording and playback protocols, the record cap |
+| Domain | `Sources/SlashVibeDomain/Host/Records/` | `DictationRecord` and its status derivation, the `DictationRecordStore` protocol, the recording and playback protocols, the record cap |
 | Infrastructure | `Sources/SlashVibeInfrastructure/Records/` | `SQLiteDictationRecordStore` (table, paired audio cleanup, `updateRecord`, WAV parsing), `WAVDictationAudioRecorder`, `AVDictationAudioPlayer` |
 | Application | `Sources/SlashVibeApplication/Records/` | `DictationHistoryCoordinator` (terminal-state-to-record mapping, manual retry), `DictationTranscriptionRetryEngine` |
 | App | `Sources/SlashVibeApp/Features/Records/` | The Records page |
@@ -88,5 +88,5 @@ The Records page in the main window is a single-column, paginated timeline with 
 - Related: [[modules/VoiceInput/capture-settlement]]
 - Related: [[modules/VoiceInput/voice-session-state]]
 - Related: [[modules/VoiceInput/dictation-source-context]]
-- Implemented by: `Sources/SlashVibeApplication/Records/`, `Sources/SlashVibeInfrastructure/Records/`, `Sources/SlashVibeDomain/Records/`
+- Implemented by: `Sources/SlashVibeApplication/Records/`, `Sources/SlashVibeInfrastructure/Records/`, `Sources/SlashVibeDomain/Host/Records/`
 - Tests: `Tests/SlashVibeLogicTests/App/Records/`, `Tests/SlashVibeLogicTests/App/Storage/AppDatabaseMigratorTests.swift`, `Tests/SlashVibeTests/Records/`

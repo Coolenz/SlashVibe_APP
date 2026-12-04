@@ -130,7 +130,7 @@ Only `WS_NO_SPEECH` shows "No speech detected"; an empty capture does not rewrit
 - After every `await`, revalidate: `isCurrent(gen)`, `session != nil`, and that the current state allows the event.
 - finalizing is bounded. The settle watchdog starts on entry and covers draining, the finalize send and the wait for wrap-up, without depending on any single `await` returning; the finalize send has its own 5 s client budget; the dead-link probe can settle early, and the budget fallback is unchanged.
 - finalize is ordered after all audio.
-- The tap/hold latch is produced by Screen KEY1 (`HardwareSourceKind.screen`) only; a keyUp from a Mac trigger ends the recording directly.
+- The tap/hold latch is produced by Screen KEY1 (`PhysicalControlSourceKind.screen`) only; a keyUp from a Mac trigger ends the recording directly.
 - `teardown` closes capture and the client, cancels `sessionTask`, `audioTask`, `latchTimerTask`, `maxSessionTask`, `settleTask`, `linkProbeTask` and `screenLineTask`, and clears the captured focus target. `recoveryTask` is started by fail and ended by a keyDown retry or a cancel in the failed state. Entering finalizing also cancels `latchTimerTask` and `maxSessionTask`.
 - Every terminal state emits completion exactly once. Success and cancel go through `captureRunnerDidComplete(_:)`; failure goes through `captureRunnerDidCompleteFailure(_:)` and passes the save result back. A cancel after failed does not emit again.
 

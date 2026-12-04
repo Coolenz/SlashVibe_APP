@@ -156,4 +156,4 @@ For an agent with both a hook and a persisted source, either source must close a
 - Related: [[modules/AgentMonitoring/design/perception]]
 - Related: [[modules/AgentMonitoring/design/process]]
 - Implemented by: `Sources/SlashVibeApplication/AgentMonitoring/Observation/`
-- Implemented by: `Sources/SlashVibeDomain/AgentMonitoring/Observation/`
+- Implemented by: `Sources/SlashVibeDomain/Host/AgentMonitoring/Observation/`

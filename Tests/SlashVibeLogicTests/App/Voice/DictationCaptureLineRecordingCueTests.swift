@@ -96,13 +96,13 @@ private final class RecordingCueRecorder: DictationRecordingCuePort, @unchecked 
 }
 
 /// An audio source that suspends at capture start, used to express the stop intent before the capture opens.
-private final class GatedRoutableAudioInputSource: MockAudioInputSource, HardwareRoutableAudioInputSource,
+private final class GatedRoutableAudioInputSource: MockAudioInputSource, RoutableAudioInputSource,
     @unchecked Sendable
 {
     private let entered = AsyncStream<Void>.makeStream()
     private var release: CheckedContinuation<Void, Never>?
 
-    func prepareForHardwareSource(_ source: HardwareSourceKind) async {}
+    func prepare(for source: PhysicalControlSourceKind) async {}
     func isCapturingFromDeviceMicrophone() async -> Bool { true }
 
     override func startCapture() async throws -> AsyncThrowingStream<AudioChunk, Error> {

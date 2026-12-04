@@ -5,7 +5,7 @@ import SlashVibeDomain
 /// observer, and this only forwards by the ruling: capture goes to the current endpoint's microphone, and the plugin's speaker PCM goes to the current endpoint's
 /// speaker. There is no fallback — if the endpoint's microphone cannot start and another microphone is swapped in, what the user says to the device would not be received.
 /// When no endpoint is in charge, or the current endpoint has no microphone or speaker configured, capture reports unavailable and PCM is discarded.
-public final class ActiveDeviceAudio: HardwareRoutableAudioInputSource, DevicePluginSpeakerSinkPort,
+public final class ActiveDeviceAudio: RoutableAudioInputSource, DevicePluginSpeakerSinkPort,
     @unchecked Sendable
 {
     public typealias Endpoint = DeviceServiceAvailabilityObserver.Endpoint
@@ -80,7 +80,7 @@ public final class ActiveDeviceAudio: HardwareRoutableAudioInputSource, DevicePl
     }
 
     /// The endpoint's microphone is the device microphone, with no other route to choose.
-    public func prepareForHardwareSource(_ source: HardwareSourceKind) async {}
+    public func prepare(for source: PhysicalControlSourceKind) async {}
 
     public func isCapturingFromDeviceMicrophone() async -> Bool {
         await route.isCapturing()

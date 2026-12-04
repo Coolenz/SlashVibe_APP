@@ -87,7 +87,7 @@ public final class DeviceTutorialCoordinator: ObservableObject {
     public var voiceIsRecording: () -> Bool = { false }
     public var boardIsAcknowledged: () -> Bool = { false }
     private var physicalPressAt: Date?
-    private var captureSource: HardwareSourceKind?
+    private var captureSource: PhysicalControlSourceKind?
     private var captureMode: VoiceExercise?
     private var pendingDraftMode: VoiceExercise?
     private var cancelRequested = false
@@ -97,7 +97,7 @@ public final class DeviceTutorialCoordinator: ObservableObject {
     private var introVisible = false
     private var splitVisible = false
     private static let requiredVerticalInputs = 3
-    private var lastVerticalHardwareInput: HardwareEvent?
+    private var lastVerticalPhysicalControl: PhysicalControlEvent?
     private struct ScrollGesture {
         let direction: USBInputReport.HostScroll
         let beganAt: TimeInterval
@@ -107,17 +107,17 @@ public final class DeviceTutorialCoordinator: ObservableObject {
     private var rawInputHold: (direction: UInt32, beganAt: TimeInterval, lastAlive: TimeInterval)?
     private var lastDiagnosticDirection: UInt32?
     private var lastDiagnosticSampleAt: TimeInterval?
-    private var joystickHold: (direction: HardwareEventKind, beganAt: TimeInterval, lastAlive: TimeInterval)?
+    private var joystickHold: (direction: PhysicalControlEventKind, beganAt: TimeInterval, lastAlive: TimeInterval)?
     // Leaving the practice page does not mean the joystick has re-centered; direction evidence must be kept separate from the long-press timing.
-    private var lastJoystickDirection: HardwareEventKind?
+    private var lastJoystickDirection: PhysicalControlEventKind?
     private var lastJoystickSampleAt: TimeInterval?
-    private enum VerticalInputPath { case hardware, hostScroll, diagnostics, joystick }
+    private enum VerticalInputPath { case physicalControl, hostScroll, diagnostics, joystick }
     private var verticalInputPath: VerticalInputPath?
     private var scenarioInputHold: (direction: UInt32, lastAlive: TimeInterval)?
 
 
 
-    private static func isPhysical(_ source: HardwareSourceKind) -> Bool {
+    private static func isPhysical(_ source: PhysicalControlSourceKind) -> Bool {
         source == .screen
     }
     public func markIntroVisible() { introVisible = true }
@@ -179,7 +179,7 @@ public final class DeviceTutorialCoordinator: ObservableObject {
         captureStartedAt = nil; physicalPressAt = nil; captureMode = nil; captureSource = nil
         pendingDraftMode = nil; cancelRequested = false; returnArmedAt = nil; questionReturnReceivedAt = nil
         openRequested = false
-        lastVerticalHardwareInput = nil
+        lastVerticalPhysicalControl = nil
         scrollGesture = nil
         previousInputDiagnostics = nil
         rawInputHold = nil
@@ -229,8 +229,8 @@ public final class DeviceTutorialCoordinator: ObservableObject {
     private var lastGuidanceStep: Step?
     private var active = false
     private var captureStartedAt: Date?
-    private var ignoreHardwareUntil: Date?
-    private var ignoredStartKind: HardwareEventKind?
+    private var ignorePhysicalControlUntil: Date?
+    private var ignoredStartKind: PhysicalControlEventKind?
     @Published public private(set) var practiceContent = OnboardingPracticeContent.english
     public func setPracticeContent(_ content: OnboardingPracticeContent) {
         guard content != practiceContent else { return }
@@ -350,7 +350,7 @@ public final class DeviceTutorialCoordinator: ObservableObject {
         observedNavigation = nil
         navigationNeedsSynchronization = false
         lastListFocus = -1
-        lastVerticalHardwareInput = nil
+        lastVerticalPhysicalControl = nil
         scrollGesture = nil
         previousInputDiagnostics = nil
         rawInputHold = nil
@@ -527,11 +527,11 @@ public final class DeviceTutorialCoordinator: ObservableObject {
 
     /// Returns true for all non-voice inputs while the tutorial owns the runtime.
     /// Navigation still goes to the device; vertical practice counts actual input.
-    public func consume(_ event: HardwareEvent) -> Bool {
+    public func consume(_ event: PhysicalControlEvent) -> Bool {
         guard active else { return false }
         guard snapshot.ready else { return true }
         if event.kind != .dismissSelected && event.kind != .pushToTalkReleased && !boardIsAcknowledged() { return true }
-        if let ignoreHardwareUntil, Date() < ignoreHardwareUntil,
+        if let ignorePhysicalControlUntil, Date() < ignorePhysicalControlUntil,
            event.kind == ignoredStartKind || event.kind == .pushToTalkReleased {
             return true
         }
@@ -593,13 +593,13 @@ public final class DeviceTutorialCoordinator: ObservableObject {
             // still requires the resulting navigation or semantic report.
             return ![Step.select, .detail, .scroll, .openConversation, .request, .result].contains(snapshot.step)
         case .switchBoardNext, .switchBoardPrevious:
-            // The Screen's joystick left/right is handled locally on the device and produces no hardware events; evidence for opening a session and switching examples comes from `inputDiagnostics`.
+            // The Screen's joystick left/right is handled locally on the device and produces no physical-control events; evidence for opening a session and switching examples comes from `inputDiagnostics`.
             if snapshot.step == .openConversation { return false }
             if snapshot.step == .scroll {
-                if let previous = lastVerticalHardwareInput,
+                if let previous = lastVerticalPhysicalControl,
                    event.occurredAt.timeIntervalSince(previous.occurredAt) < 0.08 { return false }
-                lastVerticalHardwareInput = event
-                recordVerticalInput(path: .hardware)
+                lastVerticalPhysicalControl = event
+                recordVerticalInput(path: .physicalControl)
                 return false
             }
             if snapshot.step == .request, clarificationPhase == .answer {
@@ -671,7 +671,7 @@ public final class DeviceTutorialCoordinator: ObservableObject {
     /// The raw direction is used only as practice evidence and does not execute device navigation or computer scrolling again.
     @discardableResult
     public func joystickDirection(
-        _ direction: HardwareEventKind?,
+        _ direction: PhysicalControlEventKind?,
         navigation: DisplayNavigationState? = nil,
         sourceChanged: Bool = false,
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
@@ -783,7 +783,7 @@ public final class DeviceTutorialCoordinator: ObservableObject {
             joystickHold = nil
             scrollGesture = nil
             rawInputHold = nil
-            lastVerticalHardwareInput = nil
+            lastVerticalPhysicalControl = nil
         }
         noteDevice(state)
         guard snapshot.ready, boardIsAcknowledged() else {

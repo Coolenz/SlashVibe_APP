@@ -172,6 +172,6 @@ Reduction rules:
 ## Related
 
 - Related: [[modules/AgentMonitoring/design]]
-- Implemented by: `Sources/SlashVibeDomain/AgentMonitoring/Lifecycle/`
+- Implemented by: `Sources/SlashVibeDomain/Host/AgentMonitoring/Lifecycle/`
 - Implemented by: `Sources/SlashVibeApplication/AgentMonitoring/Presence/`
 - Implemented by: `Sources/SlashVibeApplication/AgentMonitoring/Registry/`

@@ -4,13 +4,13 @@ import SlashVibeDeviceProtocols
 import SlashVibeInfrastructure
 
 @MainActor
-enum HardwareComposition {
+enum PhysicalControlComposition {
     struct Result {
         let pushToTalkSource: OnScreenPushToTalkSource
         let globalShortcutSource: GlobalShortcutToggleSource
         let rightCommandSource: GlobalRightCommandPushToTalkSource
         let rotaryTestSource: GlobalRotaryKeyTestSource
-        let hardwareSource: MergedHardwareEventSource
+        let physicalControlSource: MergedPhysicalControlEventSource
         let audioInputSettingsStore: AudioInputSettingsStore
         let audioInputRoutingDiagnosticsStore: AudioInputRoutingDiagnosticsStore
         let audioInputSource: SwitchableAudioInputSource
@@ -29,7 +29,7 @@ enum HardwareComposition {
         let globalShortcutSource = GlobalShortcutToggleSource()
         let rightCommandSource = GlobalRightCommandPushToTalkSource()
         let rotaryTestSource = GlobalRotaryKeyTestSource()
-        let hardwareSource = MergedHardwareEventSource(sources: [
+        let physicalControlSource = MergedPhysicalControlEventSource(sources: [
             pushToTalkSource,
             globalShortcutSource,
             rightCommandSource,
@@ -122,7 +122,7 @@ enum HardwareComposition {
             globalShortcutSource: globalShortcutSource,
             rightCommandSource: rightCommandSource,
             rotaryTestSource: rotaryTestSource,
-            hardwareSource: hardwareSource,
+            physicalControlSource: physicalControlSource,
             audioInputSettingsStore: audioInputSettingsStore,
             audioInputRoutingDiagnosticsStore: audioInputRoutingDiagnosticsStore,
             audioInputSource: audioInputSource,

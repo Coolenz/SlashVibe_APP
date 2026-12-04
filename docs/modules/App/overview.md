@@ -26,7 +26,7 @@ Composition is split by business capability into primary builders (plus domain-s
 
 | Builder | Responsibility |
 |---------|---------|
-| `HardwareComposition` | Host-side input sources and their merging, the switchable audio input, the plugin microphone capture source, and the simulated device's level |
+| `PhysicalControlComposition` | Host-side physical-control sources and their merging, the switchable audio input, the plugin microphone capture source, and the simulated device's level |
 | `SpeechComposition` | Auth session, speech engine router (cloud / plugin), `VoiceSessionCoordinator`, the transcript publish chain |
 | `AgentComposition` | `AgentMonitorCoordinator`, `DisplayCoordinator` (wired over `DeviceRuntimeIPCProjectionPublisher` / `ActiveDeviceEndpoint`), and the device-side coordinators |
 | `AppDependencies` | Chains the builders above, Combine subscriptions, starts coordinators, creates UI controllers |
@@ -45,12 +45,12 @@ App-layer models project coordinator snapshots into view state without blocking 
 - Related: [[modules/App/design-system]]
 - Related: [[adr/0003-retain-four-target-layout]]
 - Related: [[modules/VoiceInput/overview]]
-- Related: [[modules/Device/overview#Hardware bridge]]
+- Related: [[modules/Device/overview#Device bridge]]
 - Implemented by: `Sources/SlashVibeApp/AppShell/AppCompositionRoot.swift`
 - Implemented by: `Sources/SlashVibeApp/AppShell/ApplicationShell.swift`
 - Implemented by: `Sources/SlashVibeApp/AppShell/SlashVibeApp.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/AppDependencies.swift`
-- Implemented by: `Sources/SlashVibeApp/Composition/HardwareComposition.swift`
+- Implemented by: `Sources/SlashVibeApp/Composition/PhysicalControlComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/SpeechComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/AgentComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/StatusBar/StatusBarExtraContent.swift`

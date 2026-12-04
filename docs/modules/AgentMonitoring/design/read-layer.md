@@ -114,5 +114,5 @@ Two agents met the same drift. One changed the event envelope of its session fil
 
 - Related: [[modules/AgentMonitoring/design]]
 - Related: [[modules/AgentMonitoring/agent-matrix]]
-- Implemented by: `Sources/SlashVibeDomain/AgentMonitoring/ReadLayer/`
+- Implemented by: `Sources/SlashVibeDomain/Host/AgentMonitoring/ReadLayer/`
 - Implemented by: `Sources/SlashVibeInfrastructure/AgentMonitoring/ReadLayer/`

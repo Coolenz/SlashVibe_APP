@@ -100,8 +100,8 @@ public final class DisplayCoordinator: ObservableObject {
         transport: any ScreenRuntimeTransport,
         projectionPublisher: any DisplayProjectionPort,
         endpointStore: DeviceEndpointStore,
-        hardwareEventHandler: @escaping @MainActor (HardwareEventKind) -> Void = { _ in },
-        voiceInputHandler: (@MainActor (HardwareEventKind, VoiceTarget, USBInputReport.OtherCandidate?) -> Void)? = nil,
+        physicalControlEventHandler: @escaping @MainActor (PhysicalControlEventKind) -> Void = { _ in },
+        voiceInputHandler: (@MainActor (PhysicalControlEventKind, VoiceTarget, USBInputReport.OtherCandidate?) -> Void)? = nil,
         screenOtherDictation: (any DisplayOtherDictationPort)? = nil,
         voiceRoutingPolicy: VoiceRoutingPolicy = .presentedDetail,
         newConversationChordHandler: (@MainActor (Bool) -> Void)? = nil,
@@ -193,7 +193,7 @@ public final class DisplayCoordinator: ObservableObject {
                     voiceTargetResolver.resolve(input, handoff: hostSessionHandoff),
                     input?.otherCandidate)
             } else {
-                hardwareEventHandler(kind)
+                physicalControlEventHandler(kind)
             }
         }, newConversationChordHandler: newConversationChordHandler,
            key3DoubleClickHandler: undoCurrentInputHandler)
@@ -389,7 +389,7 @@ public final class DisplayCoordinator: ObservableObject {
 
     @discardableResult
     public func applyTutorialJoystickDirection(
-        _ direction: HardwareEventKind?,
+        _ direction: PhysicalControlEventKind?,
         transportBindingGeneration generation: EndpointBindingGeneration,
         sourceChanged: Bool = false,
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
@@ -463,9 +463,9 @@ public final class DisplayCoordinator: ObservableObject {
         return action
     }
 
-    /// Mac-side hardware events are first handed to the tutorial: the tutorial decides whether to consume; consumed events and the one that just triggered the tutorial display
+    /// Mac-side physical-control events are first handed to the tutorial: the tutorial decides whether to consume; consumed events and the one that just triggered the tutorial display
     /// go no further, and the rest enter voice routing as usual.
-    public func routeHardwareEventForTutorial(_ event: HardwareEvent) -> Bool {
+    public func routePhysicalControlEventForTutorial(_ event: PhysicalControlEvent) -> Bool {
         guard let tutorial else { return false }
         let wasStartPage = tutorial.snapshot.step == .collection
         let consumed = tutorial.consume(event)
@@ -874,7 +874,7 @@ public final class DisplayCoordinator: ObservableObject {
             }
         case .joystickDirection(let change):
             noteDeviceInput()
-            let input: HardwareEventKind? = switch change.direction {
+            let input: PhysicalControlEventKind? = switch change.direction {
             case .up: .switchBoardPrevious
             case .down: .switchBoardNext
             case .center, .left, .right: nil

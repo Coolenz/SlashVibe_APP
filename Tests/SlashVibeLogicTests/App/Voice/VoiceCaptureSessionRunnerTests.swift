@@ -510,7 +510,7 @@ struct VoiceCaptureSessionRunnerTests {
     }
 
     @Test
-    func preparesHardwareAudioRouteBeforePermissionGate() async throws {
+    func preparesDeviceAudioRouteBeforePermissionGate() async throws {
         let audio = MockRoutableAudioInputSource()
         audio.permissionStatus = .denied
         let delegate = MockVoiceSessionRunnerDelegate()

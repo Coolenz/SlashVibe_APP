@@ -5,7 +5,7 @@ import SlashVibeDeviceProtocols
 import SlashVibeDomain
 @testable import SlashVibeApp
 
-/// Exercises AppKit responder callbacks in an isolated, hidden window. Hardware
+/// Exercises AppKit responder callbacks in an isolated, hidden window. Physical-control
 /// events below are fixtures, not evidence of a physical device or CGEvent route.
 @Suite(.serialized)
 @MainActor

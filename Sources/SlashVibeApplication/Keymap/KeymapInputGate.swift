@@ -12,7 +12,7 @@ final class KeymapInputGate {
         /// Handed to the router as is.
         case forward(ScreenInputEvent)
         /// Executed as the router's semantic events (speak, confirm, cancel).
-        case dispatch(HardwareEventKind, ScreenInputEvent?)
+        case dispatch(PhysicalControlEventKind, ScreenInputEvent?)
         case undo
         /// Actions that do not go through the router: switch window, open SlashVibe, step string.
         case perform(KeymapAction)

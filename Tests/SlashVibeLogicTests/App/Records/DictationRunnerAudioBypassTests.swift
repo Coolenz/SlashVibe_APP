@@ -32,9 +32,9 @@ struct DictationRunnerAudioBypassTests {
         await runner.cancel()
     }
 
-    @Test(arguments: [HardwareSourceKind.onScreenButton, .globalShortcut, .globalSpaceKey, .globalRightCommandKey,
+    @Test(arguments: [PhysicalControlSourceKind.onScreenButton, .globalShortcut, .globalSpaceKey, .globalRightCommandKey,
                       .keyboardRotaryTest, .screen], [false, true])
-    func unauthenticatedSourcesNeverStartCapture(source: HardwareSourceKind, tutorial: Bool) async throws {
+    func unauthenticatedSourcesNeverStartCapture(source: PhysicalControlSourceKind, tutorial: Bool) async throws {
         let audio = MockAudioInputSource()
         let starter = MockSpeechSessionStarter()
         let delegate = MockVoiceSessionRunnerDelegate()

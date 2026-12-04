@@ -24,9 +24,9 @@ enum KeymapComposition {
         { action in
             switch action {
             case .builtin(.windowNext):
-                voiceCoordinator.routeHardwareEvent(HardwareEvent(source: .screen, kind: .switchBoardNext))
+                voiceCoordinator.routePhysicalControlEvent(PhysicalControlEvent(source: .screen, kind: .switchBoardNext))
             case .builtin(.windowPrevious):
-                voiceCoordinator.routeHardwareEvent(HardwareEvent(source: .screen, kind: .switchBoardPrevious))
+                voiceCoordinator.routePhysicalControlEvent(PhysicalControlEvent(source: .screen, kind: .switchBoardPrevious))
             case .builtin(.openSlashVibe):
                 HomeWindowOpener.requestOpen()
             case .builtin:

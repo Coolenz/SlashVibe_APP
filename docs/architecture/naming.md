@@ -57,7 +57,9 @@ The words in the table below have fixed meanings in this repository; use a new n
 | `Provider` | An AI vendor | `AgentProvider` |
 | `Snapshot` | The consolidated state of one publish to the outside | `AgentMonitorSnapshot` |
 | `Error` / `Failure` | `Error` is a thrown error; `Failure` is a failure reason placed in a snapshot for the UI to read | `BrowserSignInError` / `BrowserSignInFailure` |
-| `Device` | The whole product; the firmware targets include p4, tx and rx | `DeviceFirmwareWorkflowPort` |
+| `Device` | The device side: the embedded product and the link to it; the Mac side is `Host` | `DeviceFirmwareWorkflowPort` |
+| `Host` | The Mac side: host business and vocabulary that remains meaningful without a device | `PhysicalControlEvent` |
+| `PhysicalControl` | One press or turn on a physical control: a device key, joystick or rotary, a Mac shortcut, or its on-screen stand-in | `PhysicalControlEvent` |
 | `Screen` | The P4 unit as a whole: firmware, settings, LED, input events, and the CDC link to it | `ScreenFirmwareUpdateCoordinator` |
 | `Display` | The display function of Screen: snapshots, projection, display state | `DisplaySnapshot` |
 | `CDC` | The USB link between the Mac and Screen | `CDCTransport` |
@@ -79,6 +81,18 @@ The words in the table below have fixed meanings in this repository; use a new n
 | `UsageStatsStore` | `SQLiteUsageStatsStore` | Mechanism |
 | `DisplayProjector` | `DefaultDisplayProjector` | Target |
 
+## Domain Directory Words
+
+`Sources/SlashVibeDomain/` is split by facing side before business capability:
+
+| Directory | Meaning | Example |
+|---|---|---|
+| `Host/` | The Mac side; the capability remains meaningful without a device | `Host/PhysicalControls/`, `Host/Voice/` |
+| `Device/` | The device side and the link to it; the capability has no meaning without the device | `Device/FirmwareUpdate/`, `Device/Display/` |
+| `Shared/` | Foundational vocabulary both sides use | `Shared/Logging/` |
+
+`Host` and `Device` describe which side a type faces, not which machine its code runs on. A host-owned type embedded in a device payload keeps its `Host/` home (for example `AgentProvider` in the display snapshot); a device-facing contract lives under `Device/` even when its process runs on the Mac (for example `Device/Plugins/`). Never add a side-less capability folder at the top level.
+
 ## What a Rename Does Not Touch
 
 Contracts the compiler cannot see stay as they are; a rename changes only Swift identifiers: Codable property names (with synthesized `CodingKeys` the property name is the JSON key), UserDefaults keys, socket paths, wire op names. For example the LED type is `CDCLEDPort`, while the wire op name is `debug.requestBoardLED`, because both ends of the link dispatch on that string.
@@ -98,5 +112,5 @@ When two copies stay, three things go together:
 ## Related
 
 - Related: [[architecture/layer-guidance]] (the section "Port ownership and naming": cross-layer ports are declared in Domain)
-- Related: [[modules/Device/overview]] (the section "Hardware bridging": the responsibilities of the Screen device and the CDC link)
+- Related: [[modules/Device/overview]] (the section "Device bridge": the responsibilities of the Screen device and the CDC link)
 - Related: [[modules/AgentMonitoring/design/read-layer]] (the section "Owner vocabulary (naming)": the division of labor between Owner and Source in star-shaped reading)

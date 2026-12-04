@@ -4,7 +4,7 @@ import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
 @MainActor
-public final class FrontmostApplicationTracker: NSObject, ExternalApplicationFocusPort {
+public final class FrontmostApplicationTracker: NSObject {
     private var lastExternalApplication: NSRunningApplication?
     private var recentExternalProcessIDs: [pid_t] = []
     /// pids for which Electron AX has already been pre-activated (activation is kept and not restored; dedup avoids setting it repeatedly on switches).

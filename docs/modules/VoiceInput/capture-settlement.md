@@ -89,4 +89,4 @@ The tutorial keeps the delayed mic-stop path when a stop arrives before the hand
 - Related: [[modules/VoiceInput/audio-capture]]
 - Related: [[modules/VoiceInput/speech-websocket-protocol]]
 - Related: [[modules/VoiceInput/dictation-records]]
-- Implemented by: `Sources/SlashVibeApplication/Voice/DictationCaptureLine.swift`, `VoiceCaptureSessionRunner.swift`, `Sources/SlashVibeDomain/Voice/NetworkInterfaceStatusSource.swift`, `Sources/SlashVibeInfrastructure/Voice/NetworkPathMonitorStatusSource.swift`, `DictationRecord.interrupted`
+- Implemented by: `Sources/SlashVibeApplication/Voice/DictationCaptureLine.swift`, `VoiceCaptureSessionRunner.swift`, `Sources/SlashVibeDomain/Host/Voice/NetworkInterfaceStatusSource.swift`, `Sources/SlashVibeInfrastructure/Voice/NetworkPathMonitorStatusSource.swift`, `DictationRecord.interrupted`

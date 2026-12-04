@@ -56,13 +56,13 @@ public protocol AudioInputSource: Sendable {
     func stopCapture() async
 }
 
-public protocol HardwareRoutableAudioInputSource: AudioInputSource {
-    func prepareForHardwareSource(_ source: HardwareSourceKind) async
+public protocol RoutableAudioInputSource: AudioInputSource {
+    func prepare(for source: PhysicalControlSourceKind) async
     func consumeAudioRouteFallbackNotice() -> Bool
     /// Whether this capture actually opened the device's own microphone; false when it fell back to another microphone or no capture is running.
     func isCapturingFromDeviceMicrophone() async -> Bool
 }
 
-public extension HardwareRoutableAudioInputSource {
+public extension RoutableAudioInputSource {
     func consumeAudioRouteFallbackNotice() -> Bool { false }
 }

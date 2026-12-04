@@ -45,5 +45,5 @@ The source is stored locally in the `dictation_records` table, in four nullable 
 - Related: [[modules/VoiceInput/dictation-records]]
 - Related: [[modules/VoiceInput/scene-routing]]
 - Related: [[modules/VoiceInput/text-delivery]]
-- Implemented by: `Sources/SlashVibeDomain/Records/DictationSourceContext.swift`, `Sources/SlashVibeApplication/Voice/DictationSourceResolver.swift`, `Sources/SlashVibeInfrastructure/Voice/SceneRouting/SceneEnvironmentCaptureAdapter.swift`, `Sources/SlashVibeApp/Features/Records/SourceApplicationLabel.swift`
+- Implemented by: `Sources/SlashVibeDomain/Host/Records/DictationSourceContext.swift`, `Sources/SlashVibeApplication/Voice/DictationSourceResolver.swift`, `Sources/SlashVibeInfrastructure/Voice/SceneRouting/SceneEnvironmentCaptureAdapter.swift`, `Sources/SlashVibeApp/Features/Records/SourceApplicationLabel.swift`
 - Tests: `Tests/SlashVibeLogicTests/App/Voice/DictationSourceCaptureTests.swift`

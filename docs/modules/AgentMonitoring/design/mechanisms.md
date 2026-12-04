@@ -90,6 +90,6 @@ A restart is the manifest source re-delivering and each ingress replaying the la
 
 - Related: [[modules/AgentMonitoring/design]]
 - Related: [[modules/AgentMonitoring/design/process]]
-- Implemented by: `Sources/SlashVibeDomain/AgentMonitoring/Liveness/`
+- Implemented by: `Sources/SlashVibeDomain/Host/AgentMonitoring/Liveness/`
 - Implemented by: `Sources/SlashVibeApplication/AgentMonitoring/Liveness/`
 - Implemented by: `Sources/SlashVibeInfrastructure/AgentMonitoring/ReadLayer/`

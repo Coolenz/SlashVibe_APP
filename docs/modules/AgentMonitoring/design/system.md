@@ -9,7 +9,7 @@ Paths are relative to `Sources/`; a row that starts with `AgentMonitoring/` is u
 | Module | Responsibility |
 |---|---|
 | `SlashVibeAgentBridge` | The hook relay (product `agent-hook-bridge`, deployed as `hook-relay`): stdin JSON → Unix socket; a frame that needs a decision blocks until the reply |
-| `SlashVibeDomain/AgentMonitoring` | The observation and presence model and the ports; the cross-frame pairing (`HookToolPermissionBinder`, `HookElicitationPairer`); the async-question envelope parser (`CodexAsyncQuestionParser`) |
+| `SlashVibeDomain/Host/AgentMonitoring` | The observation and presence model and the ports; the cross-frame pairing (`HookToolPermissionBinder`, `HookElicitationPairer`); the async-question envelope parser (`CodexAsyncQuestionParser`) |
 | `AgentMonitoring/Transport` | `HookTransport` and the hook frame types |
 | `AgentMonitoring/Providers/{Claude,Codex,OpenCode}` | Payload parsing, validation and identity normalization → `AgentObservation`. Text is trimmed and cut to 1,200 characters (`HookText.sanitized`); nothing is redacted |
 | `AgentMonitoring/Hooks` | Hook installation, health checks, relay deployment |
@@ -65,7 +65,7 @@ success → the coordinator records the resolution on the request → one snapsh
 
 ## Quota and usage observation (side channel)
 
-Quota and token usage stay out of `AgentMonitorSnapshot`. The types are in `SlashVibeDomain/Stats/` and `SlashVibeApplication/Display/`, the sources in `SlashVibeInfrastructure/Stats/`, the token-usage counter in `AgentMonitoring/ReadLayer/SessionTokenUsageTracker.swift`, and the hardware projection types in `SlashVibeDeviceProtocols/Display/`.
+Quota and token usage stay out of `AgentMonitorSnapshot`. The types are in `SlashVibeDomain/Host/Stats/` and `SlashVibeApplication/Display/`, the sources in `SlashVibeInfrastructure/Stats/`, the token-usage counter in `AgentMonitoring/ReadLayer/SessionTokenUsageTracker.swift`, and the hardware projection types in `SlashVibeDeviceProtocols/Display/`.
 
 - **Shared reduction.** `AgentQuotaCoordinator` (an actor) keeps the latest `observedAt` per agent id; an older value does not overwrite, and one ingest publishes once. `AgentQuotaWindow` carries `usedPercent`, `windowMinutes` and `resetsAt`, so the UI hardcodes no 5-hour or weekly copy.
 - **Sources.** Codex reads the app-server `account/rateLimits/read`; Claude uses the statusLine push plus the Desktop cache. A failed read does not end the stream. Codex yields a windowless snapshot, which reads as unavailable; Claude keeps its unexpired windows and writes its cache to `claude-quota-cache.json`. The two chains are in [codex.md](agents/codex.md) and [claude.md](agents/claude.md).

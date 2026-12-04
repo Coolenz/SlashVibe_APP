@@ -24,7 +24,7 @@ public enum PushToTalkMode: Sendable, Equatable {
 /// generation counter + Task cancellation (internal to the Application layer, not in the domain model).
 
 public struct VoiceCaptureSession: Sendable {
-    public let source: HardwareSourceKind
+    public let source: PhysicalControlSourceKind
     public var state: VoiceSessionState
     /// nil = key is down (≤400ms, not yet decided).
     public var pushToTalkMode: PushToTalkMode?
@@ -33,7 +33,7 @@ public struct VoiceCaptureSession: Sendable {
     public var result: VoiceTranscriptResult?
 
     public init(
-        source: HardwareSourceKind,
+        source: PhysicalControlSourceKind,
         state: VoiceSessionState,
         pushToTalkMode: PushToTalkMode?,
         startedAt: Date,

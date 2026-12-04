@@ -16,7 +16,7 @@
 | `DeviceEndpoint/` | Device endpoint and projection port shapes | [Device overview](overview.md) |
 
 Boundaries:
-- [`CDCTransport`](../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCTransport.swift) in the device subprocess owns Screen USB CDC I/O exclusively; this module holds only codecs and DTOs and never opens a serial port ([Hardware bridge](overview.md#hardware-bridge)).
+- [`CDCTransport`](../../../Sources/SlashVibeDeviceRuntimeCore/Transport/CDCTransport.swift) in the device subprocess owns Screen USB CDC I/O exclusively; this module holds only codecs and DTOs and never opens a serial port ([Device bridge](overview.md#device-bridge)).
 - Snapshot encoding lives here, while the in-flight snapshot, latest pending content, and confirmed baseline live in the host's [`DeviceRuntimeIPCProjectionPublisher`](../../../Sources/SlashVibeDeviceClient/Display/DeviceRuntimeIPCProjectionPublisher.swift); the subprocess only writes fragments and forwards device results.
 - Cross-target types are `public`, and internal helpers default to `internal`; reusable byte checksums (such as CRC) may be public with scope limited to checksum computation.
 - Fields that may contain local paths, command lines, or credentials never enter regular Screen payloads.

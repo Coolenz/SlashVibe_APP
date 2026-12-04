@@ -18,14 +18,14 @@ public enum ScreenOtherStart: Sendable, Equatable {
     case stoppedPrevious
 }
 
-/// The hardware holds only recording ownership; context capture, paste and completion status are all handled by the shared dictation flow.
+/// The Screen holds only recording ownership; context capture, paste and completion status are all handled by the shared dictation flow.
 @MainActor
 public final class ScreenVoiceInputCoordinator: DisplayVoiceStateSource, DisplayOtherDictationPort {
     public private(set) var activeCaptureID: UUID?
 
     private let capture: any VoiceCapturePort
     private let voiceState: any DisplayVoiceStateSource
-    private let focusedInputHandler: @MainActor (HardwareEventKind) -> Void
+    private let focusedInputHandler: @MainActor (PhysicalControlEventKind) -> Void
     private let log: @Sendable (String, LogLevel) -> Void
     private var hasUnconfirmedPaste = false
     private var completions: AnyCancellable?
@@ -39,7 +39,7 @@ public final class ScreenVoiceInputCoordinator: DisplayVoiceStateSource, Display
     public init(
         capture: any VoiceCapturePort,
         voiceState: any DisplayVoiceStateSource,
-        focusedInputHandler: @escaping @MainActor (HardwareEventKind) -> Void,
+        focusedInputHandler: @escaping @MainActor (PhysicalControlEventKind) -> Void,
         log: @escaping @Sendable (String, LogLevel) -> Void = { _, _ in }
     ) {
         self.capture = capture
@@ -51,7 +51,7 @@ public final class ScreenVoiceInputCoordinator: DisplayVoiceStateSource, Display
         }
     }
 
-    public func handle(_ kind: HardwareEventKind, target: VoiceTarget) {
+    public func handle(_ kind: PhysicalControlEventKind, target: VoiceTarget) {
         if let id = activeCaptureID {
             switch kind {
             case .pushToTalkPressed: capture.repeatCapturePress(id: id)
@@ -76,7 +76,7 @@ public final class ScreenVoiceInputCoordinator: DisplayVoiceStateSource, Display
                 log("Device voice capture rejected: \(error)", .warning)
             }
         case .pushToTalkReleased:
-            break // A rejected or already ended hardware recording must not release another source's microphone.
+            break // A rejected or already ended physical-control recording must not release another source's microphone.
         case .dismissSelected:
             // Cancellation is handled above. An idle click may stop a focused host session,
             // even when no text has just been pasted.

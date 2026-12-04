@@ -222,7 +222,7 @@ enum AgentComposition {
             capture: voiceCoordinator,
             voiceState: voiceCoordinator,
             focusedInputHandler: { kind in
-                voiceCoordinator.routeHardwareEvent(HardwareEvent(source: .screen, kind: kind))
+                voiceCoordinator.routePhysicalControlEvent(PhysicalControlEvent(source: .screen, kind: kind))
             },
             log: { SlashVibeLog.log($0, category: .voice, level: $1) }
         )
@@ -251,10 +251,10 @@ enum AgentComposition {
                     screenDisplay?.beginScreenOtherDictation(otherCandidate)
                     return
                 }
-                // Tutorial owns its capture target. The hardware branch's contextual
+                // Tutorial owns its capture target. The physical-control branch's contextual
                 // voice path must not bypass its interceptor into a real host session.
                 if tutorialDisplay?.tutorial != nil {
-                    voiceCoordinator.routeHardwareEvent(HardwareEvent(source: .screen, kind: kind))
+                    voiceCoordinator.routePhysicalControlEvent(PhysicalControlEvent(source: .screen, kind: kind))
                     return
                 }
                 deviceVoice.handle(kind, target: target)

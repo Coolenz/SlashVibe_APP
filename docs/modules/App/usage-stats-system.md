@@ -4,7 +4,7 @@ The home page statistics and Settings → Voice monthly usage read a lightweight
 
 ## Current implementation
 
-- Domain: `MonthlyUsageStats`, `UsageStatsStore`, `ProviderTokenUsageSource`, `UsageStatsWordCounter` (`Sources/SlashVibeDomain/Stats/UsageStats.swift`).
+- Domain: `MonthlyUsageStats`, `UsageStatsStore`, `ProviderTokenUsageSource`, `UsageStatsWordCounter` (`Sources/SlashVibeDomain/Host/Stats/UsageStats.swift`).
 - Infrastructure: `SQLiteUsageStatsStore` (`Sources/SlashVibeInfrastructure/Stats/`). The sole writer of token rows is `SessionTokenUsageTracker`, an AgentMonitoring read-layer consumer assembled in `AgentComposition` from the `UsageProvider` descriptors; `UsageStatsComposition` provides the store.
 - Storage: `~/Library/Application Support/SlashVibe/slashvibe.sqlite` (the single `AppSQLiteDatabase`, shared with dictionary and records).
 
@@ -87,7 +87,7 @@ with a **PRAGMA user_version + migrations-only** strategy:
 
 - Related: [[modules/AgentMonitoring/design/read-layer]]
 - Related: [[modules/VoiceInput/overview]]
-- Implemented by: `Sources/SlashVibeDomain/Stats/UsageStats.swift`
+- Implemented by: `Sources/SlashVibeDomain/Host/Stats/UsageStats.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Stats/SQLiteUsageStatsStore.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/UsageStatsComposition.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Storage/AppDatabaseMigrator.swift`

@@ -41,7 +41,7 @@ struct SwitchableAudioInputSourceTests {
             systemAudioInputSource: system,
             uacAudioInputSource: uac
         )
-        await source.prepareForHardwareSource(.screen)
+        await source.prepare(for: .screen)
 
         do {
             _ = try await source.startCapture()
@@ -87,14 +87,14 @@ struct SwitchableAudioInputSourceTests {
     }
 
     @Test
-    func screenHardwareSourceUsesUACRoute() async throws {
+    func screenPhysicalControlSourceUsesUACRoute() async throws {
         let system = MockAudioInputSource()
         let uac = MockAudioInputSource()
         let source = SwitchableAudioInputSource(
             systemAudioInputSource: system,
             uacAudioInputSource: uac
         )
-        await source.prepareForHardwareSource(.screen)
+        await source.prepare(for: .screen)
 
         _ = try await source.startCapture()
 
@@ -107,7 +107,7 @@ struct SwitchableAudioInputSourceTests {
     /// input device, and does not look for the real device's UAC microphone.
     @Test(.bug(id: "screen-voice-key-cannot-dictate-on-simulated-device",
                "Without hardware the Screen voice key is forced to read the UAC microphone, capture cannot start, and the simulated device voice key is unusable"))
-    func screenHardwareSourceReadsTheActiveEndpointsMicrophone() async throws {
+    func screenPhysicalControlSourceReadsTheActiveEndpointsMicrophone() async throws {
         let system = MockAudioInputSource()
         let physicalMicrophone = MockAudioInputSource()
         let simulatedMicrophone = MockAudioInputSource()
@@ -124,7 +124,7 @@ struct SwitchableAudioInputSourceTests {
             uacAudioInputSource: deviceMicrophone
         )
 
-        await source.prepareForHardwareSource(.screen)
+        await source.prepare(for: .screen)
         _ = try await source.startCapture()
 
         #expect(simulatedMicrophone.startCallCount == 1)
@@ -142,7 +142,7 @@ struct SwitchableAudioInputSourceTests {
             systemAudioInputSource: system,
             uacAudioInputSource: uac
         )
-        await source.prepareForHardwareSource(.screen)
+        await source.prepare(for: .screen)
 
         do {
             _ = try await source.startCapture()

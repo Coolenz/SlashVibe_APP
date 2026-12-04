@@ -72,14 +72,14 @@ final class DictationCaptureLine {
     /// → recording side-channel persistence. `shouldContinue` checks at every await resume point that the session is still alive,
     /// preventing a late task from starting a capture that has been superseded (cancel / new keyDown during the permission prompt).
     func begin(
-        source: HardwareSourceKind,
+        source: PhysicalControlSourceKind,
         recordAudio: Bool,
         sampleRate: Int,
         shouldContinue: @MainActor () -> Bool
     ) async -> CaptureLineStartOutcome {
         self.sampleRate = sampleRate
-        if let routable = audioInputSource as? any HardwareRoutableAudioInputSource {
-            await routable.prepareForHardwareSource(source)
+        if let routable = audioInputSource as? any RoutableAudioInputSource {
+            await routable.prepare(for: source)
         }
 
         // The microphone permission gate precedes capture: when unauthorized, engine start throws directly, and the permission prompt is asynchronous —
@@ -101,8 +101,8 @@ final class DictationCaptureLine {
         } catch {
             logHandler("capture start failed: \(error)", .error)
             guard shouldContinue() else { return .superseded }
-            if let routable = audioInputSource as? any HardwareRoutableAudioInputSource {
-                await routable.prepareForHardwareSource(source)
+            if let routable = audioInputSource as? any RoutableAudioInputSource {
+                await routable.prepare(for: source)
             }
             try? await sleepClock.sleep(for: .milliseconds(200))
             guard shouldContinue() else { return .superseded }
@@ -162,7 +162,7 @@ final class DictationCaptureLine {
     /// Only a capture actually running on the device microphone notifies the device; a round that fell back to another microphone plays no tone.
     private func openRecordingCue() async {
         guard let recordingCue,
-              let routable = audioInputSource as? any HardwareRoutableAudioInputSource,
+              let routable = audioInputSource as? any RoutableAudioInputSource,
               await routable.isCapturingFromDeviceMicrophone()
         else { return }
         recordingCueOpen = true

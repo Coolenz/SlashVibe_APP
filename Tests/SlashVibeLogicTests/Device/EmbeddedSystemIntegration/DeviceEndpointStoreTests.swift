@@ -86,12 +86,12 @@ struct DeviceEndpointStoreTests {
             transport: transport, projectionPublisher: simulated, diagnostics: NoInputDiagnostics(),
             pluginInput: NoInputDiagnostics(), simulated: simulated)
         endpoint.follow(arbitration.stream)
-        var hardwareEvents: [HardwareEventKind] = []
+        var physicalControlEvents: [PhysicalControlEventKind] = []
         let coordinator = makeDisplayCoordinator(
             transport: endpoint,
             store: DeviceEndpointStore(),
             publisher: endpoint,
-            hardwareEventHandler: { hardwareEvents.append($0) }
+            physicalControlEventHandler: { physicalControlEvents.append($0) }
         )
         coordinator.start()
 
@@ -100,7 +100,7 @@ struct DeviceEndpointStoreTests {
         let simulatedGeneration = try #require(coordinator.connectionState.bindingGeneration)
         simulated.emit(.physicalInput(physicalInput(.key3Down, sequence: 1)), generation: simulatedGeneration)
         simulated.emit(.physicalInput(physicalInput(.key3Up, sequence: 2)), generation: simulatedGeneration)
-        try await eventually { hardwareEvents == [.dismissSelected] }
+        try await eventually { physicalControlEvents == [.dismissSelected] }
 
         // After the real device is ready, arbitration switches back to it: the availability observer watches the runtime port's own connection state.
         transport.emit(ScreenConnectionState(
@@ -114,7 +114,7 @@ struct DeviceEndpointStoreTests {
         simulated.emit(.physicalInput(physicalInput(.key3Down, sequence: 3)), generation: simulatedGeneration)
         simulated.emit(.physicalInput(physicalInput(.key3Up, sequence: 4)), generation: simulatedGeneration)
         try await Task.sleep(for: .milliseconds(50))
-        #expect(hardwareEvents == [.dismissSelected])
+        #expect(physicalControlEvents == [.dismissSelected])
 
         await coordinator.stop()
     }
@@ -122,14 +122,14 @@ struct DeviceEndpointStoreTests {
     @Test
     func displayCoordinatorStillIngestsInboundEventsAfterStopStartCycle() async throws {
         // Gate deactivation guard (logout → re-login): stop cancels inbound consumption and start resubscribes;
-        // physical input after re-login is routed to hardwareEventHandler as usual — if the inbound stream were burnt out,
+        // physical input after re-login is routed to physicalControlEventHandler as usual — if the inbound stream were burnt out,
         // keys after re-login would never arrive.
         let transport = EndpointTransportDouble()
-        var hardwareEvents: [HardwareEventKind] = []
+        var physicalControlEvents: [PhysicalControlEventKind] = []
         let coordinator = makeDisplayCoordinator(
             transport: transport,
             store: DeviceEndpointStore(),
-            hardwareEventHandler: { hardwareEvents.append($0) }
+            physicalControlEventHandler: { physicalControlEvents.append($0) }
         )
 
         let generation1 = EndpointBindingGeneration(rawValue: 1)
@@ -144,7 +144,7 @@ struct DeviceEndpointStoreTests {
         transport.emit(.physicalInput(physicalInput(.key3Down)), generation: generation1)
         transport.emit(.physicalInput(physicalInput(.key3Up, sampleMilliseconds: 2)), generation: generation1)
         try await eventually {
-            hardwareEvents == [.dismissSelected]
+            physicalControlEvents == [.dismissSelected]
         }
 
         await coordinator.stop()
@@ -160,7 +160,7 @@ struct DeviceEndpointStoreTests {
         transport.emit(.physicalInput(physicalInput(.key3Down, sequence: 3, sampleMilliseconds: 3)), generation: generation2)
         transport.emit(.physicalInput(physicalInput(.key3Up, sequence: 4, sampleMilliseconds: 4)), generation: generation2)
         try await eventually {
-            hardwareEvents == [.dismissSelected, .dismissSelected]
+            physicalControlEvents == [.dismissSelected, .dismissSelected]
         }
 
         await coordinator.stop()
@@ -170,10 +170,10 @@ struct DeviceEndpointStoreTests {
     func disconnectBoundaryCancelsHeldGesturesAndRejectsOldRelease() async throws {
         let transport = EndpointTransportDouble()
         var stops = 0
-        var events: [HardwareEventKind] = []
+        var events: [PhysicalControlEventKind] = []
         let coordinator = makeDisplayCoordinator(
             transport: transport, store: DeviceEndpointStore(),
-            hardwareEventHandler: { events.append($0) },
+            physicalControlEventHandler: { events.append($0) },
             undoCurrentInputHandler: { stops += 1 }
         )
         coordinator.start()
@@ -195,10 +195,10 @@ struct DeviceEndpointStoreTests {
 
         // Keys held during a disconnect are not replayed; a release from the old generation cannot end the key after reconnecting either.
         let replayTransport = EndpointTransportDouble()
-        var replayEvents: [HardwareEventKind] = []
+        var replayEvents: [PhysicalControlEventKind] = []
         let replayCoordinator = makeDisplayCoordinator(
             transport: replayTransport, store: DeviceEndpointStore(),
-            hardwareEventHandler: { replayEvents.append($0) },
+            physicalControlEventHandler: { replayEvents.append($0) },
             newConversationChordHandler: { _ in })
         replayCoordinator.start()
         try await eventually { replayTransport.startCallCount == 1 }
@@ -233,11 +233,11 @@ struct DeviceEndpointStoreTests {
     func physicalInputDeduplicatesRetriesAllowsRecoveryRepressAndReleasesAcrossGenerationChange() async throws {
         let transport = EndpointTransportDouble()
         let store = DeviceEndpointStore()
-        var hardwareEvents: [HardwareEventKind] = []
+        var physicalControlEvents: [PhysicalControlEventKind] = []
         let coordinator = makeDisplayCoordinator(
             transport: transport,
             store: store,
-            hardwareEventHandler: { hardwareEvents.append($0) }
+            physicalControlEventHandler: { physicalControlEvents.append($0) }
         )
 
         coordinator.start()
@@ -259,7 +259,7 @@ struct DeviceEndpointStoreTests {
         transport.emit(.physicalInput(physicalInput(.key3Down)), generation: generation1)
         transport.emit(.physicalInput(physicalInput(.key3Up)), generation: generation1)
         try await eventually {
-            hardwareEvents == [.pushToTalkPressed, .pressSecondary, .dismissSelected]
+            physicalControlEvents == [.pushToTalkPressed, .pressSecondary, .dismissSelected]
         }
 
         transport.emit(
@@ -271,7 +271,7 @@ struct DeviceEndpointStoreTests {
             generation: generation1
         )
         try await eventually {
-            hardwareEvents == [.pushToTalkPressed, .pressSecondary, .dismissSelected, .pushToTalkPressed]
+            physicalControlEvents == [.pushToTalkPressed, .pressSecondary, .dismissSelected, .pushToTalkPressed]
         }
 
         let generation2 = EndpointBindingGeneration(rawValue: 2)
@@ -280,7 +280,7 @@ struct DeviceEndpointStoreTests {
             bindingGeneration: generation2
         ))
         try await eventually {
-            hardwareEvents == [
+            physicalControlEvents == [
                 .pushToTalkPressed,
                 .pressSecondary,
                 .dismissSelected,
@@ -292,7 +292,7 @@ struct DeviceEndpointStoreTests {
         transport.emit(.physicalInput(physicalInput(.key1Down)), generation: generation1)
         transport.emit(.physicalInput(physicalInput(.key1Up)), generation: generation1)
         try await Task.sleep(for: .milliseconds(30))
-        #expect(hardwareEvents == [
+        #expect(physicalControlEvents == [
             .pushToTalkPressed,
             .pressSecondary,
             .dismissSelected,
@@ -310,7 +310,7 @@ struct DeviceEndpointStoreTests {
         transport.emit(.physicalInput(physicalInput(.key1Down)), generation: generation2)
         transport.emit(.physicalInput(physicalInput(.key1Up)), generation: generation2)
         try await eventually {
-            hardwareEvents == [
+            physicalControlEvents == [
                 .pushToTalkPressed,
                 .pressSecondary,
                 .dismissSelected,
@@ -1186,10 +1186,10 @@ struct DeviceEndpointStoreTests {
         publisher: (any DisplayProjectionPort)? = nil,
         taskObservation: (any AgentMonitorSnapshotSource)? = nil,
         questionResponsePort: (any AgentMonitorQuestionPort)? = nil,
-        hardwareEventHandler: @escaping @MainActor (HardwareEventKind) -> Void = { _ in },
+        physicalControlEventHandler: @escaping @MainActor (PhysicalControlEventKind) -> Void = { _ in },
         newConversationChordHandler: (@MainActor (Bool) -> Void)? = nil,
         undoCurrentInputHandler: @escaping @MainActor () -> Void = {},
-        voiceInputHandler: (@MainActor (HardwareEventKind, VoiceTarget) -> Void)? = nil,
+        voiceInputHandler: (@MainActor (PhysicalControlEventKind, VoiceTarget) -> Void)? = nil,
         screenOtherDictation: (any DisplayOtherDictationPort)? = nil,
         voiceRoutingPolicy: VoiceRoutingPolicy = .presentedDetail,
         externalAppFocus: (any HostApplicationFocusPort)? = nil,
@@ -1209,9 +1209,9 @@ struct DeviceEndpointStoreTests {
             transport: transport,
             projectionPublisher: publisher ?? EndpointProjectionPublisherDouble(),
             endpointStore: store,
-            hardwareEventHandler: hardwareEventHandler,
+            physicalControlEventHandler: physicalControlEventHandler,
             voiceInputHandler: voiceInputHandler.map { handler in
-                let adapted: @MainActor (HardwareEventKind, VoiceTarget, USBInputReport.OtherCandidate?) -> Void = {
+                let adapted: @MainActor (PhysicalControlEventKind, VoiceTarget, USBInputReport.OtherCandidate?) -> Void = {
                     kind, target, _ in handler(kind, target)
                 }
                 return adapted

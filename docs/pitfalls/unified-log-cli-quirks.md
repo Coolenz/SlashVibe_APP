@@ -27,5 +27,5 @@
 ## Related
 
 - Implemented by: `Scripts/dev/dev_log.sh`
-- Implemented by: `Sources/SlashVibeDomain/Logging/LogLevel.swift`
+- Implemented by: `Sources/SlashVibeDomain/Shared/Logging/LogLevel.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Logging/SlashVibeLog.swift`

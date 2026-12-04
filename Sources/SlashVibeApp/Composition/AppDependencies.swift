@@ -12,7 +12,7 @@ struct AppDependencies {
     let globalShortcutSource: GlobalShortcutToggleSource
     let rightCommandSource: GlobalRightCommandPushToTalkSource
     let rotaryTestSource: GlobalRotaryKeyTestSource
-    let hardwareSource: MergedHardwareEventSource
+    let physicalControlSource: MergedPhysicalControlEventSource
     let audioInputSettingsStore: AudioInputSettingsStore
     let audioInputRoutingDiagnosticsStore: AudioInputRoutingDiagnosticsStore
     let windowSwitchOverlayStore: WindowSwitchOverlayStore
@@ -65,7 +65,7 @@ struct AppDependencies {
         let debugPort = deviceRuntime.debug
         let maintenancePort = deviceRuntime.maintenance
         let simulatedAudio = SimulatedDeviceAudio()
-        let hardware = HardwareComposition.make(simulatedAudio: simulatedAudio)
+        let physicalControls = PhysicalControlComposition.make(simulatedAudio: simulatedAudio)
         // The simulated device is a device endpoint: when present and the real device is not ready it takes over the device service, and when the real device is ready it yields;
         // it is always a simulated screen inside the host and does not mirror the real device. The coordinator and the simulated device window share the same simulated device.
         // Its display surface must be notified on stream entry and exit: build the device first, then hand the display surface to plugin assembly.
@@ -100,13 +100,13 @@ struct AppDependencies {
         let records = RecordsComposition.make(database: appDatabase)
         let devicePlugins = DevicePluginComposition.make(
             deviceRuntime: deviceRuntime,
-            deviceMicrophone: hardware.pluginDeviceMicAudioInputSource,
+            deviceMicrophone: physicalControls.pluginDeviceMicAudioInputSource,
             simulatedAudio: simulatedAudio,
             simulatedDisplaySink: simulatedDisplaySink,
-            systemMicAudioInputSource: hardware.pluginSystemMicAudioInputSource,
+            systemMicAudioInputSource: physicalControls.pluginSystemMicAudioInputSource,
             isSystemInputAvailable: { AudioInputDeviceCatalog.defaultInputDevice() != nil },
             isMicrophonePermissionGranted: {
-                hardware.pluginSystemMicAudioInputSource.currentRecordPermissionStatus() == .granted
+                physicalControls.pluginSystemMicAudioInputSource.currentRecordPermissionStatus() == .granted
             },
             language: AppLocale.resolvedIdentifier)
         // Host display state has two consumers: the device link's `0x33` report, and the screen display service's screen-off policy
@@ -135,7 +135,7 @@ struct AppDependencies {
         self.recordingStateRelay = recordingStateRelay
 
         let speech = SpeechComposition.make(
-            hardware: hardware,
+            physicalControls: physicalControls,
             devicePlugins: devicePlugins.coordinator,
             usageStatsStore: usageStatsStore,
             historyRecorder: records.coordinator,
@@ -208,7 +208,7 @@ struct AppDependencies {
         let devicePluginStore = DevicePluginStore(
             coordinator: devicePlugins.coordinator, display: devicePlugins.display)
         // The dictation device microphone follows the device endpoint; the endpoint stream comes from the device-availability observer.
-        Task { await hardware.deviceMicrophone.follow(devicePlugins.availability.makeEndpointStream()) }
+        Task { await physicalControls.deviceMicrophone.follow(devicePlugins.availability.makeEndpointStream()) }
         DevicePluginComposition.routeSourceSwitchRequests(
             endpoint: agent.deviceEndpoint, display: devicePlugins.display)
         DevicePluginComposition.routePluginInputEvents(
@@ -220,9 +220,9 @@ struct AppDependencies {
             defaults: .standard,
             plugins: devicePluginStore
         )
-        speech.coordinator.setHardwareEventInterceptor {
+        speech.coordinator.setPhysicalControlEventInterceptor {
             [weak displayCoordinator = agent.displayCoordinator] event in
-            return displayCoordinator?.routeHardwareEventForTutorial(event) ?? false
+            return displayCoordinator?.routePhysicalControlEventForTutorial(event) ?? false
         }
 
         let update = SoftwareUpdateComposition.make(
@@ -240,13 +240,13 @@ struct AppDependencies {
             return true
         }
 
-        self.pushToTalkSource = hardware.pushToTalkSource
-        self.globalShortcutSource = hardware.globalShortcutSource
-        self.rightCommandSource = hardware.rightCommandSource
-        self.rotaryTestSource = hardware.rotaryTestSource
-        self.hardwareSource = hardware.hardwareSource
-        self.audioInputSettingsStore = hardware.audioInputSettingsStore
-        self.audioInputRoutingDiagnosticsStore = hardware.audioInputRoutingDiagnosticsStore
+        self.pushToTalkSource = physicalControls.pushToTalkSource
+        self.globalShortcutSource = physicalControls.globalShortcutSource
+        self.rightCommandSource = physicalControls.rightCommandSource
+        self.rotaryTestSource = physicalControls.rotaryTestSource
+        self.physicalControlSource = physicalControls.physicalControlSource
+        self.audioInputSettingsStore = physicalControls.audioInputSettingsStore
+        self.audioInputRoutingDiagnosticsStore = physicalControls.audioInputRoutingDiagnosticsStore
         self.windowSwitchOverlayStore = speech.windowSwitchOverlayStore
         self.coordinator = speech.coordinator
         self.usageStatsStore = usageStatsStore
@@ -498,7 +498,7 @@ struct AppDependencies {
         )
         let recordingService = RecordingStore(
             coordinator: speech.coordinator,
-            pushToTalkSource: hardware.pushToTalkSource,
+            pushToTalkSource: physicalControls.pushToTalkSource,
             isOnboardingCompleted: { [onboardingState] in onboardingState.isCompleted }
         )
         let activationGate = RuntimeActivationGate(
@@ -506,9 +506,9 @@ struct AppDependencies {
             onboardingState: onboardingState,
             launchRole: launchRole,
             coordinator: speech.coordinator,
-            globalShortcutSource: hardware.globalShortcutSource,
-            rightCommandSource: hardware.rightCommandSource,
-            rotaryTestSource: hardware.rotaryTestSource,
+            globalShortcutSource: physicalControls.globalShortcutSource,
+            rightCommandSource: physicalControls.rightCommandSource,
+            rotaryTestSource: physicalControls.rotaryTestSource,
             screenRuntimeLifecycle: screenRuntimeLifecycle,
             screenSettingsCoordinator: agent.screenSettingsCoordinator,
             screenFirmwareUpdateCoordinator: agent.screenFirmwareUpdateCoordinator,
@@ -531,8 +531,8 @@ struct AppDependencies {
             homeStats: homeStats,
             dictationHistory: records.coordinator,
             recordsPageModel: recordsPageModel,
-            audioInputSettings: hardware.audioInputSettingsStore,
-            audioInputRoutingDiagnostics: hardware.audioInputRoutingDiagnosticsStore,
+            audioInputSettings: physicalControls.audioInputSettingsStore,
+            audioInputRoutingDiagnostics: physicalControls.audioInputRoutingDiagnosticsStore,
             displayCoordinator: agent.displayCoordinator,
             screenSettingsCoordinator: agent.screenSettingsCoordinator,
             txPowerCoordinator: agent.txPowerCoordinator,

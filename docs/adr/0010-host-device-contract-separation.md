@@ -26,7 +26,7 @@ Because device hardware and firmware generations may be replaced wholesale—and
 ## Alternatives Considered
 
 - **Keep the `Sources/Device/` slice as is**: Rejected. Ongoing maintenance tax across scripts, tests, and build rules, with no clean SDK cut.
-- **Fold device-cooperation code into `SlashVibeInfrastructure`**: Rejected. Hardware generation changes would scatter across generic host infrastructure.
+- **Fold device-cooperation code into `SlashVibeInfrastructure`**: Rejected. Device generation changes would scatter across generic host infrastructure.
 - **Move whole session flows into the subprocess ("thick device side")**: Rejected for now. Reverses [0009](0009-device-runtime-process-isolation.md)'s host-orchestration line and doubles migration cost; can be evaluated independently later.
 - **Create a standalone `DeviceContract` target**: Rejected. `SlashVibeDomain` and `SlashVibeDeviceProtocols` already serve the contract role.
 - **Split into multiple repositories**: Rejected. Firmware already lives outside this repo; at current scale a single repo with enforced target boundaries has lower overhead.

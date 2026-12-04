@@ -23,7 +23,7 @@ enum SpeechComposition {
     }
 
     static func make(
-        hardware: HardwareComposition.Result,
+        physicalControls: PhysicalControlComposition.Result,
         devicePlugins: DevicePluginCoordinator,
         usageStatsStore: any UsageStatsStore,
         historyRecorder: (any DictationSessionRecorder)? = nil,
@@ -140,8 +140,8 @@ enum SpeechComposition {
             },
             learn: learnFromCorrection)
         let coordinator = VoiceSessionCoordinator(
-            hardwareSource: hardware.hardwareSource,
-            audioInputSource: hardware.audioInputSource,
+            physicalControlSource: physicalControls.physicalControlSource,
+            audioInputSource: physicalControls.audioInputSource,
             speechSessionStarter: speechEngineRouter,
             capabilitiesProvider: speechEngineRouter,
             transcriptPublisher: autoLearningPublisher,

@@ -1,6 +1,6 @@
 # Screen Input, Audio and Host App Feedback
 
-This page defines input handling, UAC2 audio paths, hardware dictation, and semantic actions by the logical key names Mac receives. Physical silkscreen-to-GPIO mapping lives in firmware. Rules below apply to normal operation; while the onboarding tutorial is active, it intercepts practice input first.
+This page defines input handling, UAC2 audio paths, Screen dictation, and semantic actions by the logical key names Mac receives. Physical silkscreen-to-GPIO mapping lives in firmware. Rules below apply to normal operation; while the onboarding tutorial is active, it intercepts practice input first.
 
 ## Input Path
 
@@ -20,7 +20,7 @@ The hardware topology is AW TX ↔ RX ↔ P4 ↔ Mac, with Mac connecting only t
 | Joystick left / right | Handled locally on the Screen; produces no Mac action. |
 | Joystick up / down | Handled locally on the Screen; on a detail page, also sends a host scroll request so Mac scrolls the handed-over host session for that task. |
 
-**KEY1 depends on hold duration; KEY3 depends on click count.** The voice key's tap-versus-hold threshold is 400 ms (`VoiceCaptureSessionRunner`): releasing within 400 ms latches tap-to-toggle so the next press stops recording; holding past 400 ms ends recording on release. Under the default keymap, KEY3 waits 350 ms after the first release to decide a single click (`Button3GestureCoordinator`); pressing again within that window cancels the pending single click and fires double click on the second release. Disconnect resets all gesture state ([Input router](../../../../Sources/SlashVibeApplication/Display/ScreenInputRouter.swift), [KEY3 gesture](../../../../Sources/SlashVibeApplication/Voice/Button3GestureCoordinator.swift), [Hardware dictation](#hardware-dictation)).
+**KEY1 depends on hold duration; KEY3 depends on click count.** The voice key's tap-versus-hold threshold is 400 ms (`VoiceCaptureSessionRunner`): releasing within 400 ms latches tap-to-toggle so the next press stops recording; holding past 400 ms ends recording on release. Under the default keymap, KEY3 waits 350 ms after the first release to decide a single click (`Button3GestureCoordinator`); pressing again within that window cancels the pending single click and fires double click on the second release. Disconnect resets all gesture state ([Input router](../../../../Sources/SlashVibeApplication/Display/ScreenInputRouter.swift), [KEY3 gesture](../../../../Sources/SlashVibeApplication/Voice/Button3GestureCoordinator.swift), [Screen dictation](#screen-dictation)).
 
 For wiring between gesture callbacks and voice intents, see [AgentComposition](../../../../Sources/SlashVibeApp/Composition/AgentComposition.swift) and [VoiceSessionCoordinator](../../../../Sources/SlashVibeApplication/Voice/VoiceSessionCoordinator.swift).
 
@@ -42,9 +42,9 @@ P4 reports state rather than discrete events: `0x19` carries the full state of t
 - **Microphone.** `UACAudioInputSource` captures the V6 UAC2 microphone `SV Mic` via CoreAudio, requiring native 32 kHz mono and a first non-zero audio frame within 2 seconds. Dictation and plugin microphone fanout each hold their own instance (resampling to `settings.sampleRate` and fixed 16 kHz, respectively). When dictation opens or stops capturing from `SV Mic`, `DeviceRuntimeIPCRecordingStateRelay` sends one address-1 `0x2A` notification per direction (monotonic round counter, no ACK) so the Screen plays cue tones; denied permission, failed start, fallback to another mic, or pre-start cancel sends nothing, and rounds are not resent after reconnect.
 - **Speaker.** Plugin PCM arrives over PluginLink and plays through `UACSpeakerOutput` on the V6 UAC2 speaker `SV Speaker` at 32 kHz mono linear16 (scaled locally by host speaker volume). Output cuts audio into 20 ms blocks, buffers up to 10 seconds (dropping and logging overflow blocks), and stops 1 second after draining so firmware restores local cue tones. Because `SV Mic` and `SV Speaker` share one CoreAudio device, physical speaker playback requires macOS microphone permission.
 
-For bridge routing and audio counters, see [Hardware bridge](../overview.md#hardware-bridge).
+For bridge routing and audio counters, see [Device bridge](../overview.md#device-bridge).
 
-## Hardware Dictation
+## Screen Dictation
 
 - **Delivery and target routing.** Normal Screen KEY1 recordings start with `delivery: .focusedInput` and run through the shared dictation pipeline (foreground paste and user confirmation; see [Text delivery](../../VoiceInput/text-delivery.md)). `VoiceTargetResolver` tracks `taskID → VoiceTarget` (`.focusedInput`, known conversation detail, or `.unresolvedDetail`) from each applied snapshot for idle KEY2/KEY3 gating and debugging, without changing recording delivery. While a Screen-initiated host handoff is in flight or failed, `HostSessionHandoffCoordinator.shouldBlockVoiceStart` blocks new KEY1 capture so speech does not land in the prior app.
 - **Question `Other` inline dictation.** When KEY1 is pressed on a published question card's `Other` option, `DisplayCoordinator.beginScreenOtherDictation` starts capture with `delivery: .screenOther`, replies on address 1 with `0x29` `captureStarted`, and then sends `finalText` (bounded by UTF-8 byte limit) or `failed` in order, staging the text in `ScreenQuestionWorkflow` for the follow-up `0x1d` submission.
@@ -72,5 +72,5 @@ Address-4 `SVDBG:UI INPUT` reads the device's admitted input counters and last d
 
 ## Related
 
-- Related: [[modules/Device/overview#Hardware bridge]]
+- Related: [[modules/Device/overview#Device bridge]]
 - Related: [[modules/VoiceInput/audio-capture]]

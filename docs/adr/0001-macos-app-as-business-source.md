@@ -31,7 +31,7 @@ The device handles physical input, audio I/O, rendering, and display caching. It
 
 ## Related
 
-- Authority: [[modules/Device/overview#Hardware bridge]]
+- Authority: [[modules/Device/overview#Device bridge]]
 - Related: [[modules/VoiceInput/overview]]
 - Implemented by: `Sources/SlashVibeApplication/Display/DisplayCoordinator.swift`
 - Implemented by: `Sources/SlashVibeApplication/AgentMonitoring/AgentMonitorCoordinator.swift`

@@ -85,5 +85,5 @@ Read top to bottom: the session layer states the rules first and the mechanism s
 - Related: [[architecture/layer-guidance]]
 - Related: [[modules/Device/links/controller-input-interface]]
 - Related: [[pitfalls/mac-audio-capture]]
-- Implemented by: `Sources/SlashVibeApplication/Voice/`, `Sources/SlashVibeDomain/Voice/`, `Sources/SlashVibeInfrastructure/Voice/` (including `SpeechPlugin/`); the dictionary lives in the matching `Dictionary/` folders
+- Implemented by: `Sources/SlashVibeApplication/Voice/`, `Sources/SlashVibeDomain/Host/Voice/`, `Sources/SlashVibeInfrastructure/Voice/` (including `SpeechPlugin/`); the dictionary lives in the matching `Dictionary/` folders
 - Tests: `Tests/SlashVibeLogicTests/App/Voice/`
