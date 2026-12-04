@@ -145,7 +145,7 @@ import Testing
         ]))
         #expect(output.pending.count == 1)
         #expect(output.consumed == 3)
-        #expect(output.ignored.map(\.reason).contains("url action not integrated (C10)"))
+        #expect(output.ignored.map(\.reason).contains("url action not integrated"))
         #expect(output.ignored.map(\.reason).contains { $0.hasPrefix("unknown elicitation mode") })
     }
 

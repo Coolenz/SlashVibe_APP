@@ -117,7 +117,7 @@ public enum CodexIPCElicititationParser {
                 // form and write-back contract" C10): urlAction and the codex_apps connectorAuth
                 // equivalent family never create cards.
                 content = nil
-                reason = "url action not integrated (C10)"
+                reason = "url action not integrated"
             default:
                 content = nil
                 reason = "unknown elicitation mode \(mode)"
