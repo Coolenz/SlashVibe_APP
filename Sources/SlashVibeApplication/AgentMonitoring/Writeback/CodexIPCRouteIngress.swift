@@ -2,6 +2,7 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
+// file-length-exempt: one IPC route-ingress actor; its attempt/retry ledger shares the actor's lifecycle, and moving it out would expose private state or duplicate the snapshot-match logic.
 /// Codex IPC lane ingress — the write-back capability upgrader for rollout-side sourceOnly questions.
 ///
 /// Codex tool hooks do not carry a question reply handle; questions enter Presence via the rollout
@@ -26,6 +27,11 @@ public actor CodexIPCRouteIngress {
     /// inputIDs for which resolution has been attempted (regardless of success or failure); prevents repeated triggering by snapshots.
     private var attempted: Set<UserInputID> = []
 
+    /// A retryable channel failure (desktop socket absent / handshake failed) removes the input from
+    /// `attempted`; this keeps the next attempt from firing on every snapshot.
+    private var retryAfter: [UserInputID: Date] = [:]
+    private let retryDelay: TimeInterval
+
     private var tasks: [Task<Void, Never>] = []
     private var isActive = false
     private var isStopped = false
@@ -37,10 +43,12 @@ public actor CodexIPCRouteIngress {
 
     public init(
         port: any CodexIPCReplyPort,
-        routeRuntime: AgentWritebackCoordinator
+        routeRuntime: AgentWritebackCoordinator,
+        retryDelay: TimeInterval = 10
     ) {
         self.port = port
         self.routeRuntime = routeRuntime
+        self.retryDelay = retryDelay
         let (stream, continuation) = AsyncStream.makeStream(of: CodexIPCLaneEvent.self)
         self.events = stream
         self.eventsContinuation = continuation
@@ -111,6 +119,7 @@ public actor CodexIPCRouteIngress {
         isActive = false
         lifecycleGeneration &+= 1
         attempted.removeAll()
+        retryAfter.removeAll()
         while inFlightOperations > 0 {
             await Task.yield()
         }
@@ -154,7 +163,8 @@ public actor CodexIPCRouteIngress {
                     pendingInputIDs.insert(input.id)
                     guard case .question(let request) = input.request,
                           request.responseCapability == .sourceOnly,
-                          !attempted.contains(input.id)
+                          !attempted.contains(input.id),
+                          (retryAfter[input.id] ?? .distantPast) <= Date()
                     else { continue }
                     if case .assistantMessage = request.anchor {
                         // An async question has no pending server request: write-back handle = conversation + cwd.
@@ -175,6 +185,7 @@ public actor CodexIPCRouteIngress {
         // conversation = SessionID.productSessionID (the thread id of the main-turn rollout).
         // A subagent-turn session reuses parentThreadID: the snapshot cannot match, so it naturally stays sourceOnly.
         attempted.formIntersection(pendingInputIDs)
+        retryAfter = retryAfter.filter { pendingInputIDs.contains($0.key) }
         for (conversationID, pending) in byConversation {
             guard isCurrent(generation) else { return }
             await resolve(conversationID: conversationID, pending: pending, generation: generation)
@@ -226,6 +237,7 @@ public actor CodexIPCRouteIngress {
                     continue
                 }
                 registeredAny = true
+                retryAfter.removeValue(forKey: item.inputID)
                 eventsContinuation.yield(
                     .routeRegistered(conversationID: conversationID, requestKey: item.inputID.requestKey)
                 )
@@ -240,6 +252,7 @@ public actor CodexIPCRouteIngress {
             }
         } catch {
             guard isCurrent(generation) else { return }
+            markRetryableFailure(error, pending: pending)
             eventsContinuation.yield(
                 .resolveFailed(
                     requestKey: pending.first?.inputID.requestKey ?? conversationID,
@@ -283,6 +296,7 @@ public actor CodexIPCRouteIngress {
                     continue
                 }
                 registeredAny = true
+                retryAfter.removeValue(forKey: item.inputID)
                 eventsContinuation.yield(
                     .routeRegistered(conversationID: conversationID, requestKey: item.inputID.requestKey)
                 )
@@ -299,6 +313,7 @@ public actor CodexIPCRouteIngress {
             }
         } catch {
             guard isCurrent(generation) else { return }
+            markRetryableFailure(error, pending: pending)
             eventsContinuation.yield(
                 .resolveFailed(
                     requestKey: pending.first?.inputID.requestKey ?? conversationID,
@@ -347,6 +362,26 @@ public actor CodexIPCRouteIngress {
         // Revoked routes are allowed to be re-resolved on the new connection.
         guard isCurrent(generation) else { return }
         attempted.subtract(removed)
+        for inputID in removed { retryAfter.removeValue(forKey: inputID) }
+    }
+
+    /// A missing socket / failed handshake means the desktop channel is not up yet. Unlike a reset,
+    /// `CodexIPCReplyClient` tears down without emitting `connectionDidReset`; without this the inputID
+    /// stays in `attempted` and the question never becomes writable again. Allow a bounded retry.
+    private func markRetryableFailure(_ error: Error, pending: [PendingQuestion]) {
+        guard let error = error as? CodexIPCReplyError else { return }
+        switch error {
+        case .socketUnavailable, .handshakeFailed:
+            let retryAt = Date().addingTimeInterval(retryDelay)
+            for item in pending {
+                attempted.remove(item.inputID)
+                retryAfter[item.inputID] = retryAt
+            }
+        case .snapshotTimeout, .connectionLost, .submitFailed:
+            // The session does not belong to the desktop, the reset path handles the loss, or the
+            // connection is alive and the rejection is retryable by the user — none is a channel-absent retry.
+            break
+        }
     }
 
     // MARK: - Snapshot ↔ Presence matching

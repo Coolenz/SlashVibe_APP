@@ -51,11 +51,12 @@ public struct JumpAnchorExecutor: JumpAnchorExecutionPort {
                         if id of current session of t is "\(escaped(sessionID))" then
                             select t
                             activate
-                            return
+                            return "ok"
                         end if
                     end repeat
                 end repeat
             end tell
+            return "not-found"
             """
             try await runSelectScript(script)
 
@@ -67,11 +68,12 @@ public struct JumpAnchorExecutor: JumpAnchorExecutionPort {
                     repeat with t in tabs of w
                         if tty of current session of t is "\(escaped(tty))" then
                             select t
-                            return
+                            return "ok"
                         end if
                     end repeat
                 end repeat
             end tell
+            return "not-found"
             """
             try await runSelectScript(script)
 
@@ -91,9 +93,9 @@ public struct JumpAnchorExecutor: JumpAnchorExecutionPort {
                         end if
                     end repeat
                 end repeat
-                if matchedWindow is not missing value then
-                    set index of matchedWindow to 1
-                end if
+                if matchedWindow is missing value then return "not-found"
+                set index of matchedWindow to 1
+                return "ok"
             end tell
             """
             try await runSelectScript(script)
@@ -182,7 +184,7 @@ public struct JumpAnchorExecutor: JumpAnchorExecutionPort {
     }
 
     /// Exact selection script (iTerm session / Terminal tab): script execution failure = execution error;
-    /// `targetNotFound` is triggered only by an explicit "target not found" signal (the current script expresses no match with a silent success).
+    /// `targetNotFound` is triggered by the script's `"not-found"` return when no matching tab or window exists.
     private func runSelectScript(_ source: String) async throws(JumpAnchorExecutionError) {
         switch await calls.runAppleScript(source) {
         case .success:
@@ -223,11 +225,12 @@ public struct JumpAnchorExecutor: JumpAnchorExecutionPort {
                     if (name of w) contains "\(escaped(cwd))" then
                         perform action "AXRaise" of w
                         set frontmost of p to true
-                        return
+                        return "ok"
                     end if
                 end repeat
             end repeat
         end tell
+        return "not-found"
         """
         switch await calls.runAppleScript(script) {
         case .success:
@@ -237,6 +240,18 @@ public struct JumpAnchorExecutor: JumpAnchorExecutionPort {
         case .failed:
             throw JumpAnchorExecutionError.executionFailed
         }
+    }
+
+    /// osascript prints the script's return value on stdout. The selection scripts return `"not-found"`
+    /// when the target tab/window no longer exists; any other output keeps the success default.
+    static func interpretAppleScriptResult(
+        exitStatus: Int32,
+        output: String
+    ) -> JumpPlatformCalls.AppleScriptResult {
+        guard exitStatus == 0 else { return .failed }
+        return output.trimmingCharacters(in: .whitespacesAndNewlines) == "not-found"
+            ? .targetNotFound
+            : .success
     }
 
     // MARK: - Bundle ID maps
@@ -319,11 +334,18 @@ extension JumpAnchorExecutor {
                 task.standardError = pipe
                 do {
                     try task.run()
-                    task.waitUntilExit()
                 } catch {
                     return .failed
                 }
-                return task.terminationStatus == 0 ? .success : .failed
+                let output = String(
+                    data: pipe.fileHandleForReading.readDataToEndOfFile(),
+                    encoding: .utf8
+                ) ?? ""
+                task.waitUntilExit()
+                return JumpAnchorExecutor.interpretAppleScriptResult(
+                    exitStatus: task.terminationStatus,
+                    output: output
+                )
             },
             activate: { bundleID in
                 guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {

@@ -22,6 +22,11 @@ public struct Turn: Sendable, Equatable, Identifiable {
     /// no record (non-hook source or ancestry unavailable), and death verdicts do not apply to turns with no record.
     public let executor: AncestorProcess?
 
+    /// Set when a persisted replay created this working turn without an executor: the value is the replay
+    /// time. The turn's process is unknown until later turn/activity evidence arrives; status reports ready
+    /// rather than working in that window.
+    public var executorUnverifiedAt: Date?
+
     /// The input text that drove this turn. Main turn = the user prompt; subagent turn = the task description.
     public var taskPrompt: String?
 
@@ -52,6 +57,7 @@ public struct Turn: Sendable, Equatable, Identifiable {
         spawnedByActivityID: TurnActivityID? = nil,
         startedAt: Date,
         executor: AncestorProcess? = nil,
+        executorUnverifiedAt: Date? = nil,
         taskPrompt: String? = nil,
         role: String? = nil,
         progress: TurnProgress? = nil,
@@ -103,6 +109,7 @@ public struct Turn: Sendable, Equatable, Identifiable {
         self.spawnedByActivityID = spawnedByActivityID
         self.startedAt = startedAt
         self.executor = executor
+        self.executorUnverifiedAt = executorUnverifiedAt
         self.taskPrompt = taskPrompt
         self.role = role
         self.progress = progress

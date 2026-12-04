@@ -35,7 +35,7 @@ Composition declares three things per agent, and the bridge ingress consumes the
 - **Yield policy**: `HookLanePolicy` (`Transport/`), the approval yield rule per surface, `[SessionSurface: always | autoDecidedOnly | never]`, default `never`. What each agent declares is in its Live events section.
 - **Pairing mechanisms**: `Set<HookPairingMechanism>`. `.toolPermission` is `HookToolPermissionBinder`, one shared instance for all lanes. `.elicitationBatch` is `HookElicitationPairer`, whose per-session and per-turn batch state is held per lane by `AgentMonitorBridgeIngress`.
 
-A blocking release is a transport invariant, decided by `deliveryMode` and never by a product name: a blocking frame that is rejected, or that carries no write-back request, abandons its connection, so no relay is left waiting. One case is deliberate: when the frame's write-back request is already bound to another live connection (a route conflict), the whole frame is dropped and this connection is not released. The connection that holds the route answers the request.
+A blocking release is a transport invariant, decided by `deliveryMode` and never by a product name: a blocking frame that is rejected, that carries no write-back request, or whose write-back request is already bound to another live connection (a route conflict) abandons its connection, so no relay is left waiting. In a route conflict the connection holding the route answers the request; the duplicate connection is released without a decision.
 
 ## Ordering stream
 

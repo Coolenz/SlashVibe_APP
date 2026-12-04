@@ -46,6 +46,7 @@ public enum AgentObservationReducer {
         let decision = PresenceInput.contentDecision(for: observation, in: registry)
         let folded = record(observation, decision: decision, in: registry)
         var next = folded.reduction.registry
+        clearExecutorUnverified(observation, in: &next)
         let input = folded.sourceEndAt.map {
             PresenceInput.sourceEnd(observation.sessionID, endedAt: $0, arrivedAt: observation.observedAt)
         } ?? (isStale(decision) ? nil : PresenceInput.contact(from: observation))
@@ -59,6 +60,33 @@ public enum AgentObservationReducer {
         )
         return AgentObservationReduction(
             registry: next, disposition: folded.reduction.disposition, effects: effects)
+    }
+
+    /// A persisted replay cannot know the turn's executor. Later turn/activity evidence proves the turn is
+    /// active again: a direct event always does; a persisted record must be newer than the replay time.
+    private static func clearExecutorUnverified(
+        _ observation: AgentObservation,
+        in registry: inout AgentPresenceIndex
+    ) {
+        let turnKey: String
+        switch observation.payload {
+        case .turn(let key, _, _), .activity(let key, _):
+            turnKey = key
+        case .session:
+            return
+        }
+        let turnID = TurnID(sessionID: observation.sessionID, turnKey: turnKey)
+        guard let record = registry[observation.sessionID],
+              var turn = record.presence.turns[turnID],
+              let unverifiedAt = turn.executorUnverifiedAt else { return }
+        guard observation.evidence == .directEvent || observation.occurredAt > unverifiedAt else {
+            return
+        }
+        turn.executorUnverifiedAt = nil
+        registry.upsert(
+            presence: record.presence.replacingTurn(turn),
+            state: record.state
+        )
     }
 
     /// Pattern matching for the stale judgment (`.stale` carries an associated value, so `==` is unavailable).

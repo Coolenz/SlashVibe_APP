@@ -90,6 +90,60 @@ import Testing
         #expect(await harness.runtime.hasIpcRoutes(conversationID: "conv-1") == false)
     }
 
+    // MARK: - Channel absent: retry after the desktop comes back
+
+    /// A missing socket is not a one-shot failure: the desktop may still be starting. Once the channel
+    /// is back, the next snapshot must retry and upgrade the question to writeBack.
+    @Test func socketUnavailableIsRetriedWhenTheDesktopComesBack() async throws {
+        let harness = await makeHarness(retryDelay: 0)
+        let coordinator = harness.coordinator
+        let port = harness.port
+
+        await port.setPending([
+            CodexIPCPendingQuestionRequest(
+                conversationID: "conv-1",
+                requestID: .int(12),
+                questions: [
+                    CodexIPCPendingQuestionRequest.Question(
+                        id: "test_question",
+                        text: "Which build system?",
+                        optionLabels: ["SwiftPM (Recommended)", "Xcode project"]
+                    )
+                ]
+            )
+        ])
+        await port.setError(.socketUnavailable)
+
+        await coordinator.ingest(rolloutBatch())
+        await coordinator.ingest([SessionLivenessEvent(
+            sessionID: sessionID,
+            liveness: .alive(
+                AgentProcessIdentity(pid: 7001, launchTime: nil, kind: .guiApp),
+                reliability: .authoritative
+            ),
+            checkedAt: baseTime.addingTimeInterval(30)
+        )])
+
+        try await waitUntil { await port.pendingCalls == ["conv-1"] }
+        #expect(await harness.runtime.hasIpcRoutes(conversationID: "conv-1") == false)
+
+        await port.setError(nil)
+        await coordinator.ingest([SessionLivenessEvent(
+            sessionID: sessionID,
+            liveness: .alive(
+                AgentProcessIdentity(pid: 7001, launchTime: nil, kind: .guiApp),
+                reliability: .authoritative
+            ),
+            checkedAt: baseTime.addingTimeInterval(33)
+        )])
+
+        _ = try await pollSnapshot(of: coordinator) { snapshot in
+            self.pendingQuestion(in: snapshot)?.responseCapability == .writeBack
+        }
+        #expect(await port.pendingCalls.count == 2)
+        #expect(await harness.runtime.hasIpcRoutes(conversationID: "conv-1"))
+    }
+
     // MARK: - Mismatch stays sourceOnly, single attempt
 
     @Test func snapshotWithoutMatchingQuestionStaysSourceOnlyAndUnfollows() async throws {
@@ -258,7 +312,7 @@ import Testing
         let ingress: CodexIPCRouteIngress
     }
 
-    private func makeHarness() async -> Harness {
+    private func makeHarness(retryDelay: TimeInterval = 10) async -> Harness {
         let port = CodexIPCReplyPortSpy()
         let runtime = AgentWritebackCoordinator(transport: HookTransportSpy(), codexIpc: port)
         let coordinator = AgentMonitorCoordinator(
@@ -267,7 +321,9 @@ import Testing
             writebackPort: runtime,
             jumpPort: CompletionJumpPortSpy()
         )
-        let ingress = CodexIPCRouteIngress(port: port, routeRuntime: runtime)
+        let ingress = CodexIPCRouteIngress(
+            port: port, routeRuntime: runtime, retryDelay: retryDelay
+        )
         await ingress.attach(coordinator)
         await ingress.activate()
         return Harness(coordinator: coordinator, runtime: runtime, port: port, ingress: ingress)

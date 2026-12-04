@@ -251,4 +251,65 @@ import SlashVibeApplication
         )
         #expect(reduction.effects.contains(.drainResponseRoutes(requestIDs: [userInputID])))
     }
+
+    /// `.completed` keeps plan approvals pending on purpose; when the turn is later re-judged to aborted,
+    /// the approval can no longer be handled and must be resolved and drained.
+    @Test
+    func rejudgeToAbortedResolvesPendingPlanApprovalAndDrains() {
+        var registry = makeWorkingTurn(in: AgentPresenceIndex())
+
+        let anchor = PlanApprovalAnchor.assistantMessage(key: "msg_plan_1")
+        let planApproval = AgentObservation(
+            sessionID: sessionID,
+            occurredAt: baseTime.addingTimeInterval(10),
+            observedAt: baseTime.addingTimeInterval(10),
+            evidence: .directEvent,
+            payload: .activity(
+                turnKey: turnKey,
+                observation: .userInput(
+                    UserInputActivityObservation(
+                        requestKey: anchor.key,
+                        kind: .planApproval,
+                        update: .requested(.planApproval(
+                            PlanApprovalRequestObservation(
+                                anchor: anchor,
+                                responseCapability: .writeBack,
+                                responseOptions: [.init(key: "approve", title: "Approve")],
+                                prompt: PlanApprovalPrompt(plan: "run the plan")
+                            )
+                        ))
+                    )
+                )
+            )
+        )
+        registry = AgentObservationReducer.reduce(planApproval, in: registry).registry
+        #expect(try! #require(registry.presentPresences[sessionID]).inputInbox.pendingPlanApprovals.count == 1)
+
+        // hook Stop first → completed; the plan approval stays pending by design.
+        let completed = observation(
+            occurredAt: baseTime.addingTimeInterval(30),
+            evidence: .directEvent,
+            turn: .completed(TurnCompletionObservation(text: "done"))
+        )
+        registry = AgentObservationReducer.reduce(completed, in: registry).registry
+        #expect(try! #require(registry.presentPresences[sessionID]).inputInbox.pendingPlanApprovals.count == 1)
+
+        // rollout turn_aborted later → re-judged; the pending plan approval must be resolved and drained.
+        let aborted = observation(
+            occurredAt: baseTime.addingTimeInterval(60),
+            evidence: .persistedRecord,
+            turn: .aborted(TurnCompletionObservation())
+        )
+        let reduction = AgentObservationReducer.reduce(aborted, in: registry)
+        registry = reduction.registry
+
+        let presence = try! #require(registry.presentPresences[sessionID])
+        #expect(presence.inputInbox.pendingPlanApprovals.isEmpty)
+        let userInputID = UserInputID(
+            turnID: TurnID(sessionID: sessionID, turnKey: turnKey),
+            kind: .planApproval,
+            requestKey: anchor.key
+        )
+        #expect(reduction.effects.contains(.drainResponseRoutes(requestIDs: [userInputID])))
+    }
 }

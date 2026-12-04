@@ -213,6 +213,11 @@ public actor AgentMonitorBridgeIngress {
                             reason: "route conflict: writeBack request already bound to a live connection"
                         )
                     )
+                    // The connection holding the route answers the request. This frame is a duplicate:
+                    // releasing it prevents a second relay from waiting until the provider's hook timeout.
+                    if frame.deliveryMode == .blocking {
+                        await routeRuntime.abandonConnection(on: connectionID)
+                    }
                     return
                 }
             }

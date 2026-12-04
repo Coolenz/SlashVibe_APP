@@ -1,7 +1,7 @@
 import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
-import SlashVibeInfrastructure
+@testable import SlashVibeInfrastructure
 import Testing
 
 /// Regression: platform script generation and error mapping of `JumpAnchorExecutor`.
@@ -25,8 +25,33 @@ import Testing
         let script = capture.scripts.first ?? ""
         #expect(script.contains("set selected tab of w to t"))
         #expect(script.contains("set index of matchedWindow to 1"))
+        #expect(script.contains("return \"not-found\""))
         #expect(!script.contains("select t"))
         #expect(script.contains("/dev/ttys004"))
+    }
+
+    // MARK: - osascript result mapping
+
+    /// The selection scripts print `"not-found"` when no target exists; the production mapping must not
+    /// turn that silent success into `.success` (and a non-zero exit is still a failure).
+    @Test
+    func appleScriptOutputDistinguishesMissingTargetFromSuccess() {
+        #expect(
+            JumpAnchorExecutor.interpretAppleScriptResult(exitStatus: 0, output: "not-found\n")
+                == .targetNotFound
+        )
+        #expect(
+            JumpAnchorExecutor.interpretAppleScriptResult(exitStatus: 0, output: "ok\n")
+                == .success
+        )
+        #expect(
+            JumpAnchorExecutor.interpretAppleScriptResult(exitStatus: 0, output: "")
+                == .success
+        )
+        #expect(
+            JumpAnchorExecutor.interpretAppleScriptResult(exitStatus: 1, output: "not-found")
+                == .failed
+        )
     }
 
     @Test

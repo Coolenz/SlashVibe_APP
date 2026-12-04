@@ -327,6 +327,16 @@ final class AgentIslandModel: ObservableObject {
                 unread?.markViewed(sessionID)
                 actionError = nil
                 commitProjection()
+            } catch JumpAnchorExecutionError.targetNotFound {
+                // The target terminal tab/session is gone. Record it for diagnosis, but do not surface a
+                // notice yet: the user sees the same terminal activation without a session, as before.
+                SlashVibeLog.log(
+                    "island.jump targetNotFound session=\(sessionID.product)/\(String(sessionID.productSessionID.prefix(12)))",
+                    category: .agent,
+                    level: .warning
+                )
+                actionError = nil
+                commitProjection()
             } catch {
                 actionError = Self.jumpErrorDescription(error)
                 commitProjection()

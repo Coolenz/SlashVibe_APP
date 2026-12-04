@@ -164,6 +164,36 @@ import Testing
         #expect(harness.yieldEvents.all.isEmpty)
     }
 
+    /// A duplicate blocking frame whose write-back request is already bound to another live connection
+    /// must release its own relay: the connection holding the route answers; the duplicate is not left
+    /// waiting until the provider's hook timeout.
+    @Test func routeConflictReleasesTheDuplicateBlockingConnection() async throws {
+        let harness = await makeHarness()
+        await seedCodexSession(in: harness.coordinator, policy: nil)
+
+        let first = HookTransportConnectionID()
+        harness.probe.emit(codexPermissionFrame(), on: first)
+        _ = try await pollSnapshot(of: harness.coordinator) {
+            self.pendingApproval(in: $0)?.responseCapability == .writeBack
+        }
+        #expect(await harness.probe.closed.isEmpty)
+
+        let duplicate = HookTransportConnectionID()
+        harness.probe.emit(codexPermissionFrame(), on: duplicate)
+        try await waitUntil { await harness.probe.closed == [duplicate] }
+        #expect(await harness.probe.closed == [duplicate])
+
+        // The route still belongs to the first connection: submitting reaches the transport once.
+        let snapshot = await harness.coordinator.latestSnapshot()
+        let approval = try #require(pendingApproval(in: snapshot))
+        try await harness.coordinator.submit(
+            ApprovalSubmission(request: approval, decision: .approve)
+        )
+        #expect(await harness.probe.responses.count == 1)
+        #expect(await harness.probe.closed.contains(duplicate))
+        #expect(harness.yieldEvents.all.isEmpty)
+    }
+
     @Test func yieldedApprovalNeverCreatesCardAtTurnCompletion() async throws {
         // A yielded card must not become a ghost card: after codex's own flow decides, the rollout turn terminal state closes the loop as usual.
         let harness = await makeHarness()

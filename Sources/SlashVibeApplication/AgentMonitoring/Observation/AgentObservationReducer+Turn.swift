@@ -183,6 +183,10 @@ extension AgentObservationReducer {
             spawnedByActivityID: spawnedByActivityID,
             startedAt: observation.occurredAt,
             executor: observation.executor,
+            // A persisted replay cannot carry the hook ancestry. Mark the turn's process as unknown only
+            // when the record predates this observation by more than a live tailing delay; a transcript
+            // line written by a running agent is not a replay. Status reports ready until newer evidence.
+            executorUnverifiedAt: Self.replayedWithoutExecutorAt(observation),
             taskPrompt: startObs.taskPrompt,
             role: startObs.role,
             progress: nil,
@@ -207,6 +211,19 @@ extension AgentObservationReducer {
         var next = registry
         next.upsert(presence: nextPresence, state: state)
         return applied(observation, registry: next, effects: effects)
+    }
+
+    /// Startup replay reads a turn start written before the app started; live tailing reads a line the
+    /// running agent just wrote. The read delay separates them: a live line is observed within the tail
+    /// cadence, while a replayed line's timestamp is older than this observation by much more.
+    private static let replayObservationGap: TimeInterval = 10
+
+    static func replayedWithoutExecutorAt(_ observation: AgentObservation) -> Date? {
+        guard observation.evidence == .persistedRecord,
+              observation.executor == nil,
+              observation.observedAt.timeIntervalSince(observation.occurredAt) >= replayObservationGap
+        else { return nil }
+        return observation.observedAt
     }
 
     static func mergeProgress(
@@ -373,6 +390,17 @@ extension AgentObservationReducer {
             // the semantics have changed, and running tools should be marked interrupted along with the turn.
             var rejudgeLog = nextTurn.activityLog
             rejudgeLog.forceCloseRunningTools(at: observation.occurredAt)
+            // `.completed` deliberately keeps plan approvals pending (the user may not have handled them);
+            // once the turn is re-judged to aborted, they can no longer be handled and must be resolved here.
+            var drained: Set<UserInputID> = []
+            for request in rejudgeLog.inputInbox.requests {
+                if rejudgeLog.resolveUserInput(
+                    id: request.id,
+                    resolution: .resolvedAtSource(at: observation.occurredAt)
+                ) {
+                    drained.insert(request.id)
+                }
+            }
             nextTurn.activityLog = rejudgeLog
 
             var state = observationState
@@ -385,11 +413,15 @@ extension AgentObservationReducer {
             let nextPresence = presence.replacingTurn(nextTurn)
 
             // Re-judgment only does a **content replacement** of the completion card (Done → Interrupted), and produces no
-            // removeCompletion; UserInput was already resolved at completed, no repeated drain is needed.
+            // removeCompletion. Ordinary UserInput was resolved at completed; only plan approvals were kept, and
+            // they were drained above.
             // Whether the completion notification is let through is decided by the display gate (a re-judgment during hiding is not news).
             var effects: [AgentMonitorEffect] = []
             if nextTurn.parentTurnID == nil {
                 effects.append(.upsertCompletion(presence: nextPresence))
+            }
+            if !drained.isEmpty {
+                effects.append(.drainResponseRoutes(requestIDs: drained))
             }
 
             return commit(

@@ -44,7 +44,9 @@ public enum PresenceStatus: Sendable, Equatable {
 
         switch turn.state {
         case .working:
-            self = .working
+            // A persisted replay could not record the executor; after an app restart the turn's process
+            // is unknown. Report ready (not working) until later turn/activity evidence arrives.
+            self = turn.executorUnverifiedAt == nil ? .working : .ready
         case .completed:
             self = .completed
         case .failed:
