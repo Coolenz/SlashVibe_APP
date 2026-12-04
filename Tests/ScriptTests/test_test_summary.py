@@ -101,6 +101,15 @@ class TestSummaryRawLogTest(unittest.TestCase):
         self.assertIn("leaf tests: 3  passed: 3  failed: 0", out)
         self.assertNotIn("disagree", out)
 
+    def test_suite_name_loses_the_quotes_the_log_prints(self):
+        # Swift Testing prints a suite name in quotes; the bundle identifiers and --expect carry none.
+        log = MODULE.log_summary([
+            '◇ Suite "BrowserSignInState" started.\n',
+            '✔ Test successSignsInAndBringsTheMenuForward() passed after 0.010 seconds.\n',
+        ])
+        self.assertEqual(
+            [(0.01, "BrowserSignInState/successSignsInAndBringsTheMenuForward()")], log["tests"])
+
     def test_run_and_suite_lines_are_not_tests(self):
         log = MODULE.log_summary(FAILED_PHASE.splitlines(keepends=True))
         self.assertEqual(("5", "1", "failed", "0.011", "5"), log["run"])
@@ -119,6 +128,30 @@ class TestSummaryRawLogTest(unittest.TestCase):
         code, out = summarize(None, None)
         self.assertEqual(2, code)
         self.assertIn("no result bundle and no test lines", out)
+
+    # --expect takes the <target>/<suite>/<test> identifier -only-testing: takes. The bundle names the suite
+    # by its struct name; the console prints its display name, which may differ.
+    def test_expect_matches_the_struct_name_the_bundle_records(self):
+        the_bundle = bundle(tests=[(0.1, "Success", "BrowserSignInStateTests/successSignsInAndBringsTheMenuForward()")])
+        self.assertTrue(MODULE.expect_matches(
+            "SlashVibeTests/BrowserSignInStateTests/successSignsInAndBringsTheMenuForward", the_bundle, None))
+
+    def test_expect_matches_the_display_name_the_log_prints(self):
+        log = MODULE.log_summary([
+            '◇ Suite "BrowserSignInState" started.\n',
+            '✔ Test successSignsInAndBringsTheMenuForward() passed after 0.010 seconds.\n',
+        ])
+        self.assertTrue(MODULE.expect_matches(
+            "SlashVibeTests/BrowserSignInStateTests/successSignsInAndBringsTheMenuForward", None, log))
+
+    def test_expect_rejects_another_test_and_the_container_only(self):
+        the_bundle = bundle(tests=[(0.0, "Success", "SlashVibeTests.xctest")])
+        log = MODULE.log_summary([
+            '◇ Suite "BrowserSignInState" started.\n',
+            '✔ Test successSignsInAndBringsTheMenuForward() passed after 0.010 seconds.\n',
+        ])
+        self.assertFalse(MODULE.expect_matches(
+            "SlashVibeTests/BrowserSignInStateTests/anotherTest", the_bundle, log))
 
 
 if __name__ == "__main__":

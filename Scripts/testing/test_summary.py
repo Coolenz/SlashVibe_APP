@@ -142,7 +142,9 @@ def log_summary(lines):
         line = line.rstrip("\n")
         suite_match = SUITE_LINE.match(line)
         if suite_match:
-            suite = suite_match.group(1)
+            # Swift Testing prints a suite name in quotes (`Suite "Foo" started`); the bundle omits them, and --expect
+            # compares against those identifiers, so the quotes are formatting, not part of the name.
+            suite = suite_match.group(1).strip('"')
             continue
         run_match = RUN_LINE.match(line)
         if run_match:
@@ -183,13 +185,25 @@ def slow_test_seconds():
         sys.exit(2)
 
 
-def executed_identifiers(bundle, log):
-    """Identifiers of the tests that ended, from the same source render() reports them from."""
-    if log and (log["tests"] or log["skipped"]):
-        return [ident for _, ident in log["tests"]]
-    if bundle:
-        return [ident for _, _, ident in bundle["tests"]]
-    return []
+def identifier_matches(identifier, wanted):
+    return identifier == wanted or identifier.startswith(wanted + "(")
+
+
+def expect_matches(expect, bundle, log):
+    """Whether an executed test corresponds to the `-only-testing:` identifier.
+
+    The bundle records the suite as the struct name, which is what -only-testing: takes. The console prints
+    the suite's display name, which may differ (`@Suite("BrowserSignInState")` on `BrowserSignInStateTests`),
+    so the log identifiers are compared by the test function alone — a wrong identifier still executes nothing
+    and matches no test function.
+    """
+    wanted = expect.split("/", 1)[1] if "/" in expect else expect
+    if bundle and any(identifier_matches(ident, wanted) for _, _, ident in bundle["tests"]):
+        return True
+    wanted_test = wanted.rsplit("/", 1)[-1]
+    return bool(log) and any(
+        identifier_matches(ident.rsplit("/", 1)[-1], wanted_test) for _, ident in log["tests"]
+    )
 
 
 def render(bundle, log, stream):
@@ -282,15 +296,9 @@ def main():
     # bundle whose only leaves are the "Selected tests" / ".xctest" containers, so a leaf count alone cannot tell
     # "ran nothing" from "ran one". The bundle records identifiers as `<Suite>/<test>()` without the target segment
     # that -only-testing: takes, and parameterized tests append their arguments after the parentheses.
-    if expect is not None:
-        wanted = expect.split("/", 1)[1] if "/" in expect else expect
-        matched = any(
-            ident == wanted or ident.startswith(wanted + "(")
-            for ident in executed_identifiers(bundle, log)
-        )
-        if not matched:
-            print(f"NO MATCH: no executed test corresponds to '{expect}'", file=sys.stderr)
-            return 3
+    if expect is not None and not expect_matches(expect, bundle, log):
+        print(f"NO MATCH: no executed test corresponds to '{expect}'", file=sys.stderr)
+        return 3
     return code
 
 
