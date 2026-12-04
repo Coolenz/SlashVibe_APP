@@ -1,8 +1,8 @@
 #!/bin/zsh
 
-# Per-domain test budget guard: @Test declaration counts per domain stay under
-# the ceilings in docs/architecture/testing.md "Test boundaries and budgets". --report
-# prints the table without failing.
+# Per-domain @Test declaration count, printed next to a reference ceiling. A
+# report, not a gate (docs/architecture/testing.md "Running"). --report prints
+# the table without failing.
 
 set -euo pipefail
 

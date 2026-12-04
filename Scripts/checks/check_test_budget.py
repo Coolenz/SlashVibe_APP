@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Per-domain test-declaration budget guard.
+"""Per-domain test-declaration count.
 
-docs/architecture/testing.md "Test boundaries and budgets" fixes a ceiling on the number
-of `@Test` declarations per domain. Growth past the ceiling is a design
-problem — merge same-layer duplicates first — not a number to raise. This
-guard makes the documented contract fail loudly instead of drifting silently.
+Prints the number of `@Test` declarations per domain next to a reference
+ceiling. It is a report, not a gate (docs/architecture/testing.md "Running"):
+no layer has a quota, `run_tests.sh` runs it with --report, and a domain near
+its ceiling is a signal to merge same-layer duplicates before adding cases.
+Without --report the script exits non-zero for a domain over its ceiling;
+nothing runs it that way today.
 
 Counting is textual: every `@Test` on a non-comment line counts once, whether
-it is a plain test, a parameterized table, or carries traits. That matches how
-the budget table is written (declarations, not leaf cases).
+it is a plain test, a parameterized table, or carries traits.
 
 Run with --report to print the table without failing.
 """
@@ -24,7 +25,7 @@ TESTS = ROOT / "Tests"
 
 TEST_DECL = re.compile(r"@Test\b")
 
-# Domain -> (budget, [path prefixes]). First match wins; order matters.
+# Domain -> (reference ceiling, [path prefixes]). First match wins; order matters.
 DOMAINS: list[tuple[str, int, tuple[str, ...]]] = [
     (
         "AgentMonitor",
@@ -122,27 +123,27 @@ def main(argv: list[str]) -> int:
                 break
         else:
             counts["Unassigned"] += n
-            print(f"unassigned test file (no domain budget): {rel}", file=sys.stderr)
+            print(f"unassigned test file (no domain ceiling): {rel}", file=sys.stderr)
 
     failures = []
-    print(f"{'domain':<16}{'tests':>7}{'budget':>8}{'margin':>8}")
-    for name, budget, _ in DOMAINS:
+    print(f"{'domain':<16}{'tests':>7}{'ceiling':>8}{'margin':>8}")
+    for name, ceiling, _ in DOMAINS:
         used = counts[name]
-        margin = budget - used
-        print(f"{name:<16}{used:>7}{budget:>8}{margin:>8}")
+        margin = ceiling - used
+        print(f"{name:<16}{used:>7}{ceiling:>8}{margin:>8}")
         if margin < 0:
-            failures.append(f"{name}: {used} @Test declarations, budget {budget} ({-margin} over)")
+            failures.append(f"{name}: {used} @Test declarations, ceiling {ceiling} ({-margin} over)")
 
     if counts["Unassigned"]:
         print(f"{'unassigned':<16}{counts['Unassigned']:>7}{'-':>8}{'-':>8}")
 
     if failures:
         if report_only:
-            print("budget exceeded (report only)", file=sys.stderr)
+            print("over the reference ceiling (report only)", file=sys.stderr)
             return 0
         print("", file=sys.stderr)
-        print("test budget exceeded — merge same-layer duplicates before adding cases", file=sys.stderr)
-        print('(docs/architecture/testing.md "Test boundaries and budgets")', file=sys.stderr)
+        print("over the reference ceiling — merge same-layer duplicates before adding cases", file=sys.stderr)
+        print('(docs/architecture/testing.md "Running")', file=sys.stderr)
         for failure in failures:
             print(f"  {failure}", file=sys.stderr)
         return 1

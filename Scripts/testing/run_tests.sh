@@ -197,8 +197,11 @@ if [[ -z "${SLASHVIBE_TEST_CHILD:-}" ]]; then
     # Then run the single-file length check: non-blank, non-comment effective lines <= 400, exempting the Localization string tables
     "$ROOT_DIR/Scripts/checks/check_file_length.sh"
 
-    # Test budget: the number of @Test declarations per domain must not exceed the budget in docs/architecture/testing.md
-    "$ROOT_DIR/Scripts/checks/check_test_budget.sh"
+    # Test declarations per domain: a count for information, there is no quota (docs/architecture/testing.md "Running")
+    "$ROOT_DIR/Scripts/checks/check_test_budget.sh" --report
+
+    # Documentation rules: docs/ against docs/governance.md (budget, skeleton, links) — report only until the report is clean
+    "$ROOT_DIR/Scripts/checks/check_docs.sh" --report
 fi
 
 # Features does not hard-code font sizes; everything goes through the Typography semantic sizes
