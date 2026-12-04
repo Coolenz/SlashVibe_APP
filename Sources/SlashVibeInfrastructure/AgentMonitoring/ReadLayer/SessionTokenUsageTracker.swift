@@ -2,7 +2,7 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-/// Token usage derivation consumer (design/read-layer.md "A6 Unified Read Layer").
+/// Token usage derivation consumer (design/read-layer.md "Unified read layer").
 ///
 /// Subscribes to the three manifest streams (Claude GUI store + registry, Codex threads index) and the line-increment streams of the two tail pools,
 /// with zero loops, zero directory enumeration, and zero direct file access — all physical reads belong to owners.
@@ -83,7 +83,7 @@ public actor SessionTokenUsageTracker {
         self.updatesContinuation = continuation
     }
 
-    /// Start manifest stream consumption (A5: Runtime calls this before all manifest owners activate,
+    /// Start manifest stream consumption (design/mechanisms.md "Startup, pause and exit": Runtime calls this before all manifest owners activate,
     /// so the cold-start batch goes into the buffer without loss). Gate suspension (suspend) does not stop subscriptions: after the engine stops ticking the line streams
     /// go naturally silent, subscriptions stay continuous, and there is no replay or double counting after resuming. Manifest subscriptions are wrapped up only on owner terminal state
     /// (drift / shutdown) — the `consumerTasks` non-empty guard only provides idempotency.

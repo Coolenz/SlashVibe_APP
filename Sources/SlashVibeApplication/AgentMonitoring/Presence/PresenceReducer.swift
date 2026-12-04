@@ -1,7 +1,7 @@
 import Foundation
 import SlashVibeDomain
 
-/// The single reduction entry of the presence axis (design/perception.md "A2.1 Bookkeeping"):
+/// The single reduction entry of the presence axis (design/perception.md "Bookkeeping"):
 /// one `PresenceInput` in, `AgentPresenceIndex` to the next state.
 ///
 /// Every input uniformly goes through "(when there is a content row and the guard passes) per-record bookkeeping → advance the judgment clock → tick-level

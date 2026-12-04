@@ -1,6 +1,6 @@
 import Foundation
 
-/// Single source for presence-window values (design/perception.md "A2.2 End and presence contact"):
+/// Single source for presence-window values (design/perception.md "End and presence contact"):
 /// hold window = (tolerated absences + 1) × probe cadence — the extra beat absorbs intra-batch ordering within the same beat
 /// (events of other sessions in the same batch advance the judgment clock first, while this session's refresh is still queued) and cadence jitter,
 /// ensuring intermediate snapshots do not drop a live session; wrap-up pace = tolerated absences + 1 beats. The activity window and freeze limit are aligned to the discovery

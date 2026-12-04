@@ -11,7 +11,7 @@ import SlashVibeApplication
 /// Protocol-level invariants:
 /// - **per-session bounded**: one piece of evidence produces exactly one update for the same session; sessions without evidence get
 ///   zero updates. The global broadcast "any process starts → all sessions alive" cannot be
-///   expressed in the protocol shape (the root cause of Claude's pgrep-era zombie cards, design/perception.md A2.3);
+///   expressed in the protocol shape (the root cause of Claude's pgrep-era zombie cards, design/perception.md "Revoking an end");
 /// - **channel weakening = explicit frozen**: a session not covered by a channel and with no holder produces a `.frozen`
 ///   update (neither present nor absent is decided); omission within a batch = outside this source's coverage domain;
 /// - **whole source unavailable = no batch that round**: neither alive nor absent is sent;

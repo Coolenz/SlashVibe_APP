@@ -16,7 +16,7 @@ import SlashVibeDomain
 ///   is wrapped up by liveness miss.
 ///
 /// Business semantics:
-/// - **Admission gate** (providers.md pitfall D4): when all tools are off, nothing is discovered or evicted — a persisted record
+/// - **Admission gate** (design/agents/claude.md "Discovery"): when all tools are off, nothing is discovered or evicted — a persisted record
 ///   alone cannot prove a session is alive. Below the gate there is still a session-level discovery predicate ("discovered ⇒ operable"):
 ///   registry holding (source verified) ∨ desktop app running ∧ unarchived member of the GUI list.
 /// - **Anchor**: goes uniformly through `anchorResolver` (which contains the same-order
@@ -217,8 +217,8 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
             return
         }
 
-        // Admission gate (D4): scan domain empty → no discovery, no eviction. Card cleanup while tools are off is left to
-        // LivenessReducer miss, and the disk side reconciles the next time it is reachable.
+        // Admission gate (design/agents/claude.md "Discovery"): scan domain empty, no discovery, no eviction. Card cleanup while
+        // tools are off is left to LivenessReducer miss, and the disk side reconciles the next time it is reachable.
         guard isToolReachable() else { return }
 
         switch origin {
@@ -370,7 +370,7 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
     /// Stop reading over-age sessions (engine 10s wake): tracked / GUI-only sessions whose most recent activity is beyond the 24h window
     /// (`SessionFreshnessPolicy.windowStale`, same source as the discovery window) → stop tail, remove from tracking.
     /// This is ingress's own resource decision and sends no event to the reduction layer: hiding sessions that left the window is handled by the display formula's
-    /// freshness term (design/perception.md A2.1 "the ingress-side discovery window and stopping tail are resource decisions"). An unknown activity value
+    /// freshness term (design/perception.md "Display formula"). An unknown activity value
     /// does not evict, waiting for the manifest to redeliver the value.
     /// internal direct drive is covered by tests (@testable); the engine registration in Composition goes through this method.
     public func evictStaleSessions(now: Date) {

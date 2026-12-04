@@ -23,7 +23,7 @@ public struct ClaudeAppRunningDetector: AgentAppRunStateSource {
 
     /// Identity of the currently running Claude desktop app instance. `launchTime` distinguishes instances: reopening after a force kill
     /// is always a new instance (new pid + new launchTime), and PID reuse is also resolved by launchTime; an identity
-    /// change triggers rebinding and the zombie-turn check (A2.4). `NSRunningApplication` does not expose the launch time directly, so use
+    /// change triggers rebinding and the zombie-turn check (design/perception.md "Zombie-turn check"). `NSRunningApplication` does not expose the launch time directly, so use
     /// `ProcessStartTime` to get it (one syscall).
     public func runningHostProcess() async -> AgentHostProcess? {
         guard let app = Self.runningApplications(bundleIdentifier: bundleIdentifier).first else {

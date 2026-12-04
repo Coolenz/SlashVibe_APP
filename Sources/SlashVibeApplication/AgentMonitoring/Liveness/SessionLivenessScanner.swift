@@ -40,7 +40,7 @@ public actor SessionLivenessScanner {
         self.clock = clock
     }
 
-    /// Start consuming the evidence stream (the subscriber starts before the evidence owner — the A5 invariant). Idempotent; reactivation
+    /// Start consuming the evidence stream (the subscriber starts before the evidence owner — the assembly-order invariant, design/mechanisms.md "Startup, pause and exit"). Idempotent; reactivation
     /// only clears the suspend flag, and the consumer task is not rebuilt.
     public func activate() {
         isSuspended = false

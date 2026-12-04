@@ -3,8 +3,8 @@ import Foundation
 /// Liveness evidence for one probe round of a single session (per-session bounded): the merged verdict.
 ///
 /// Shape invariant: each piece of evidence describes only **one** session's own reachability fact — the global broadcast of "any process starts →
-/// all sessions alive" (the root cause of zombie cards in the Claude pgrep era, design/perception.md A2.3
-/// revival prohibition) is structurally inexpressible. The evidence source only merges channels and does not judge lifecycle: validity refresh,
+/// all sessions alive" (the root cause of zombie cards in the Claude pgrep era, design/perception.md "Revoking an end",
+/// the revival rule) is structurally inexpressible. The evidence source only merges channels and does not judge lifecycle: validity refresh,
 /// wrap-up, revival and zombie-turn death verdicts are all in the shared consumer layer (`LivenessReducer`).
 public struct SessionLivenessEvidence: Sendable, Equatable {
     public let sessionID: SessionID
@@ -34,7 +34,7 @@ public enum LivenessEvidenceSourceError: Error, Sendable, Equatable {
 
 /// Liveness evidence source port: the provider only answers "what is this session's merged verdict this beat".
 ///
-/// Push direction (design/read-layer.md section "A6 Unified read layer"): the owner probes on the engine cadence and pushes
+/// Push direction (design/read-layer.md section "Unified read layer"): the owner probes on the engine cadence and pushes
 /// **one batch per round** of
 /// per-session evidence onto the stream; immediate probing (App activation / Island open) is carried by the owner's
 /// concrete-type method and does not enter the port. Lifecycle verdicts (validity, wrap-up, revival, zombie-turn death)

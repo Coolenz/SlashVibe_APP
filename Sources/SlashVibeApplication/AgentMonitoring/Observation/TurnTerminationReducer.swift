@@ -4,7 +4,7 @@ import SlashVibeDeviceProtocols
 
 /// Shared turn-ending core: writes a working turn into a terminal state.
 ///
-/// Two consumers (design/perception.md "A2.4 Zombie-turn check"):
+/// Two consumers (design/perception.md "Zombie-turn check"):
 /// - `AgentObservationReducer.endTurn`: observation-driven completed / failed / aborted.
 /// - `LivenessReducer`: zombie-turn death judgment (an aborted with no observation).
 ///
@@ -57,13 +57,13 @@ internal enum TurnTerminationReducer {
         turn.state = outcome.state(with: completion)
 
         // When the Turn is terminal, remaining pending requests are terminated by resolvedAtSource
-        // (docs/modules/AgentMonitoring/overview.md), and their response routes are drained.
+        // (design/reduction.md "Turn"), and their response routes are drained.
         var log = turn.activityLog
         var drained: Set<UserInputID> = []
         for request in log.inputInbox.requests {
-            // Codex plan approval: turn `.completed` (task_complete) should not close the request
-            // early, since the user may not have handled it yet. failed/aborted/session end still resolve.
-            // Claude is a no-op: the happy path resolved first, and on the deny path the turn does not complete.
+            // A plan approval stays pending when the turn completes: the user may not have handled it yet
+            // (design/reduction.md "Plan approval"). The rule is keyed on the request kind, not on the agent;
+            // a failed or aborted turn still resolves it, and so does the end of the session.
             if outcome == .completed, request.kind == .planApproval { continue }
             if log.resolveUserInput(id: request.id, resolution: .resolvedAtSource(at: endedAt)) {
                 drained.insert(request.id)

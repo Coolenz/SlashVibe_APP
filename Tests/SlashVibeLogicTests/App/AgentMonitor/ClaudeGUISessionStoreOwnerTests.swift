@@ -4,7 +4,7 @@ import SlashVibeDomain
 @testable import SlashVibeInfrastructure
 import Testing
 
-/// GUI store source (design/read-layer.md section "A6 unified read layer"): manifest snapshot stream + view signal stream. Cold-start batch, TTL re-projection
+/// GUI store source (design/read-layer.md section "Unified read layer"): manifest snapshot stream + view signal stream. Cold-start batch, TTL re-projection
 /// (idempotent repeated delivery = the carrier for consumers to re-evaluate gates), `lastFocusedAt` diff view events,
 /// FSEvents file-event driving, transcript path derivation.
 @Suite struct ClaudeGUISessionStoreOwnerTests {

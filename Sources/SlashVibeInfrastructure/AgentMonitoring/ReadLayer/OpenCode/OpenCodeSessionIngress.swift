@@ -8,10 +8,10 @@ import SlashVibeDomain
 /// - The jump anchor comes only from holding records and does not read the manifest: when the session database cannot be read (schema drift, no database file) jumping stays available.
 /// - Discovery gate = a live TUI exists (including one parked on the home page): a TUI's session list can scroll to sessions
 ///   of any working directory, the same nature as the Codex GUI list — discover all unarchived sessions
-///   in the manifest's display window; with no TUI the manifest creates no cards (same gate as providers.md pitfall D4), and sessions are brought onto the island by
+///   in the manifest's display window; with no TUI the manifest creates no cards (same gate as design/agents/opencode.md "Discovery"), and sessions are brought onto the island by
 ///   live frames. Discovery delivers started + descriptor + jump anchor (`AgentPresenceClaim`).
-///   Turns are not replayed: a turn in progress when SlashVibe restarts waits for the next live frame to fill it in (a gap already
-///   registered in the integration dossier).
+///   Turns are not replayed: a turn in progress when SlashVibe restarts waits for the next live frame to fill it in (see design/agents/opencode.md,
+///   "Record reading").
 ///
 /// Driving: the manifest stream (`OpenCodeSessionIndexOwner`) updates entries; the engine tick calls `refresh()` to read holding records.
 public actor OpenCodeSessionIngress: PersistedSessionOwner {
@@ -149,15 +149,15 @@ public actor OpenCodeSessionIngress: PersistedSessionOwner {
     }
 }
 
-/// OpenCode liveness evidence source: two criteria composed into one channel (integration dossier "resource table").
-/// - Background service process absent → all `absent(authoritative)` (service killed means all sessions are absent, acceptance table D2);
+/// OpenCode liveness evidence source: two criteria composed into one channel (design/agents/opencode.md "Resources").
+/// - Background service process absent → all `absent(authoritative)` (service killed means all sessions are absent, design/agents/opencode.md "Perception");
 /// - A live TUI exists (including one parked on the home page) → all discovered sessions `held(bestEffort)`, with the identity being
 ///   that session's holding TUI (the one showing it first, otherwise the most recently switching TUI, the same rule as jump TUI selection);
 ///   terminal recognizability takes no part in the judgment — unrecognizable only means no anchor (heldWithoutAnchor), and the holding
 ///   fact still holds;
 /// - Service running but no TUI → `absent(bestEffort)`: the service is resident, and treating "service running" as holding would leave
 ///   all sessions within 24 h on the island; such sessions are present only through the activity validity window of live activity.
-/// The turn executor is the relay's parent process (the background service); when the service is killed, working turns are judged aborted by the zombie-turn check (D1).
+/// The turn executor is the relay's parent process (the background service); when the service is killed, working turns are judged aborted by the zombie-turn check (design/agents/opencode.md "Perception").
 public actor OpenCodeEvidenceSource: SessionLivenessEvidenceSource, LivenessEvidenceOwner {
     public nonisolated let evidence: AsyncStream<[SessionLivenessEvidence]>
     private let continuation: AsyncStream<[SessionLivenessEvidence]>.Continuation

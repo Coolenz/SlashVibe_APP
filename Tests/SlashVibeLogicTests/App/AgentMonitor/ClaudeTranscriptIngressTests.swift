@@ -132,7 +132,7 @@ import SlashVibeDomain
     }
 }
 
-/// ClaudeTranscriptIngress orchestration (manifest stream + tail pool consumer, design/read-layer.md "A6 Unified Read Layer"): discovery builds cards,
+/// ClaudeTranscriptIngress orchestration (manifest stream + tail pool consumer, design/read-layer.md "Unified read layer"): discovery builds cards,
 /// active replay gating, incremental tail, eviction. For the driving surface see `ClaudeReadLayerWorld`.
 @Suite struct ClaudeTranscriptIngressTests {
 
@@ -390,7 +390,7 @@ import SlashVibeDomain
 
     @Test
     func unreachableSourceDiscoversNothing() async throws {
-        // D4 cold-start flash ban: when the scan domain is empty (tools off), manifest entries arriving neither build cards nor evict.
+        // Cold-start flash ban (design/agents/claude.md "Discovery"): when the scan domain is empty (tools off), manifest entries arriving neither build cards nor evict.
         // A persisted record alone cannot prove the session is alive; the precondition for building a card is a non-empty reachable domain.
         let world = try await makeWorldWithHeldTranscript(
             lines: [humanLine], reachable: false)

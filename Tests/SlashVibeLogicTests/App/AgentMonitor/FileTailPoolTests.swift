@@ -4,7 +4,7 @@ import SlashVibeDomain
 @testable import SlashVibeInfrastructure
 import Testing
 
-/// Tail pool (`FileTailSource` implementation, design/read-layer.md "A6 Unified Read Layer"): start offset, incremental fan-out,
+/// Tail pool (`FileTailSource` implementation, design/read-layer.md "Unified read layer"): start offset, incremental fan-out,
 /// truncation reset, file-disappearance termination.
 @Suite struct FileTailPoolTests {
 

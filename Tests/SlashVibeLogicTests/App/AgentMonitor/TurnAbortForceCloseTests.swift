@@ -4,7 +4,7 @@ import SlashVibeDomain
 import SlashVibeApplication
 
 /// On turn `.aborted`, force-close a running tool to `.aborted` (soft terminal),
-/// and open the gate for late terminal activity (design/perception.md "A2.6 Abort" / "A4 General reduction invariants").
+/// and open the gate for late terminal activity (design/perception.md "Abort" / design/reduction.md "Activity").
 ///
 /// Covers:
 /// - force-close semantics: `.running` → `.aborted`; `.ended` / `.failed` are not overridden

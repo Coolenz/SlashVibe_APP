@@ -3,14 +3,14 @@ import SlashVibeDeviceProtocols
 import Testing
 import SlashVibeDomain
 
-/// MCP elicitation (C08–C11) Domain modeling regression tests.
+/// MCP elicitation (codex-contracts.md "MCP elicitation") Domain modeling regression tests.
 ///
 /// Core invariants:
 /// - kind × capability closure: userAction is always ∈ {dismissOnly, sourceOnly},
 ///   approval is always ∈ {writeBack, sourceOnly} (smoke tests construct the legal cells; illegal cells are guaranteed by the init
 ///   precondition and are not triggered as crashes in tests);
 /// - capability partial order writeBack > dismissOnly > sourceOnly: sourceOnly must not
-///   shadow a later dismissOnly observation of the same request (existing B3 rule);
+///   shadow a later dismissOnly observation of the same request (design/reduction.md "Requests");
 /// - persist tier: merge takes the union, a submission must hit availablePersistence, deny is always nil;
 /// - dismissal: only dismissOnly can be submitted, the default action is derived from destination;
 /// - resolution: ordering semantics of `.userActionDismissed` and `.resolvedAtSource`;

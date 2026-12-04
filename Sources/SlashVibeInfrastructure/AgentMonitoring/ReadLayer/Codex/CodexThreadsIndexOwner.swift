@@ -16,7 +16,7 @@ enum ThreadsDiscoveryAttribution: String, Sendable {
     case ttl
 }
 
-/// Codex threads persisted index source (design/read-layer.md section "A6 Unified read layer"):
+/// Codex threads persisted index source (design/read-layer.md section "Unified read layer"):
 /// the sole read owner of the `threads` table of `~/.codex/state_*.sqlite`, conforming to the manifest snapshot stream
 /// (`SessionManifestSource`).
 ///
@@ -182,7 +182,7 @@ public actor CodexThreadsIndexOwner: SessionManifestSourceOwner {
     /// Start: cold-start batch delivery → start FSEvents consumption. Idempotent; cannot be started again after the terminal state.
     /// Cold-start reconciliation runs in the consumer task — the full disk read does not land on the caller thread. Each activation round resubscribes
     /// to the event stream: cancelling the previous consumer task only terminates its own subscription. Create the consumer task first, then
-    /// `watcher.activate()` (assembly order constraint A5: start the stream's consumer first, then activate the producer).
+    /// `watcher.activate()` (assembly-order constraint, design/mechanisms.md "Startup, pause and exit": start the stream's consumer first, then activate the producer).
     public func activate() {
         if isStopped {
             preconditionFailure("activate() after shutdown(): manifest source has terminated and cannot be revived")

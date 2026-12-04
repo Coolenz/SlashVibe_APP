@@ -3,7 +3,7 @@
 /// Classification takes `_meta.codex_approval_kind` first and mode second (within the form family,
 /// an empty/non-empty requestedSchema only goes into prompt.detail and does not affect where the kind lands),
 /// **not by method name** (tool approval / form / verification share one method); the authoritative rules are in
-/// `docs/modules/AgentMonitoring/design/reduction.md` §MCP Elicitation. Capability is not modeled here:
+/// `docs/modules/AgentMonitoring/design/agents/codex-contracts.md` "MCP elicitation". Capability is not modeled here:
 /// the approval family is always writeBack-capable and userAction is always dismissOnly (decline/cancel are proven
 /// reachable); when route registration fails, ingress downgrades to sourceOnly — isomorphic to native tool approval.
 public struct CodexIPCPendingElicitation: Sendable, Equatable {

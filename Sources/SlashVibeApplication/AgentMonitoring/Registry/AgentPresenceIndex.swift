@@ -3,13 +3,13 @@ import SlashVibeDomain
 
 /// All Session runtime records that Agent Monitor keeps in Application.
 ///
-/// Two tables joined by sessionID (design/perception.md A1 "Three-layer adjudication"):
+/// Two tables joined by sessionID (design/perception.md "Three-layer adjudication"):
 /// - **Content table** (`contentRecords`): `AgentPresence` + content-side reconciliation bookkeeping
 ///   (`SessionObservationState`) — turn tree, priority, in-stream clock;
 /// - **Presence table** (`presenceRecords`): presence facts (`SessionPresenceRecord`) —
 ///   contact ledger and probe binding. The presence table's keys are a subset of the content table's keys (a probe builds no row for an unknown session).
 ///
-/// Display is derived by a formula (design/perception.md A1 "display formula"):
+/// Display is derived by a formula (design/perception.md "Display formula"):
 ///
 ///     display = present ∧ fresh
 ///
@@ -184,7 +184,7 @@ public struct AgentPresenceIndex: Sendable, Equatable {
     }
 
     /// Join view: whether this session was ever contacted (the presence row exists and the ledger has had a contact). The criterion for "never-contacted
-    /// candidate" — content row ∧ ¬ever contacted (design/perception.md A1 "Three-layer adjudication").
+    /// candidate" — content row ∧ ¬ever contacted (design/perception.md "Three-layer adjudication").
     public func hasEverBeenInContact(_ sessionID: SessionID) -> Bool {
         presenceRecords[sessionID]?.facts.hasContact ?? false
     }

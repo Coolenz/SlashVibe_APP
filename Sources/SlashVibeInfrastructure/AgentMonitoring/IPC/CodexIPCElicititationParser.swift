@@ -6,7 +6,7 @@ import SlashVibeDomain
 ///
 /// Classification goes by `_meta.codex_approval_kind` first and mode second (within the form family,
 /// whether requestedSchema is empty or not only goes into prompt.detail and does not affect the kind),
-/// **not by method name** (authoritative source: design/reduction.md §MCP Elicitation):
+/// **not by method name** (authoritative source: codex-contracts.md "MCP elicitation"):
 /// - `mcp_tool_call` → tool approval (approval family; operation = `.described(message)`,
 ///   showing the engine message directly with no tool-name extraction; persist two-form normalization)
 /// - mode=form → userAction (mainWindow; a summary of form field names goes into prompt.detail)
@@ -113,8 +113,8 @@ public enum CodexIPCElicititationParser {
                 )
                 reason = nil
             case "url":
-                // Opening a link (urlAction) creates no card (codex-contracts.md "MCP elicitation
-                // form and write-back contract" C10): urlAction and the codex_apps connectorAuth
+                // Opening a link (urlAction) creates no card (codex-contracts.md "Monitoring point
+                // catalog", the MCP login link row): urlAction and the codex_apps connectorAuth
                 // equivalent family never create cards.
                 content = nil
                 reason = "url action not integrated"
@@ -137,7 +137,7 @@ public enum CodexIPCElicititationParser {
 
     /// Intersection of the `_meta.persist` declaration and the options island offers (always ⊆ {session}; always is filtered out).
     /// The declaration has two forms: an array `["session","always"]` (codex-contracts.md
-    /// "MCP server requests information" C09 sampling) and a bare string `"always"` (browser-use), both accepted;
+    /// "MCP elicitation", the sampled persist options) and a bare string `"always"` (browser-use), both accepted;
     /// anything unrecognized yields the empty set.
     private static func availablePersistence(_ meta: [String: Any]?) -> Set<ApprovalPersistence> {
         let declared: Set<String>

@@ -154,7 +154,7 @@ public actor AgentMonitorBridgeIngress {
         guard isCurrent(generation) else { return }
         inFlightHandlers += 1
         defer { inFlightHandlers -= 1 }
-        // Sender-process calibration corpus (design/reduction.md "Pipeline and Observation · sender process ancestor chain"):
+        // Sender-process calibration corpus (design/reduction.md "Sender process ancestor chain"):
         // one line per frame (provider / frameID / chain), where the chain is walked from the
         // kernel by the transport when the connection is established. The logging implementation is injected in Composition (the Application layer does not depend on logging facilities).
         if let ancestry = frame.emitterAncestry {

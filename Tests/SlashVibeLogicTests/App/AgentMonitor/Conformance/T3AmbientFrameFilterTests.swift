@@ -4,13 +4,13 @@ import SlashVibeDomain
 import SlashVibeInfrastructure
 import Testing
 
-/// An ambient frame lacking the identity anchor is ignored as a whole frame and builds no card (providers.md pitfall A3).
+/// An ambient frame lacking the identity anchor is ignored as a whole frame and builds no card (design/agents/codex.md "Live events").
 ///
 /// The Codex app's ambient suggestion background session does not write a rollout, and its hook frames never carry
 /// `transcript_path`; all events of a real session always carry it. Invariant: such frames are **ignored with an empty list** (not rejected), producing no session card or approval request.
 ///
-/// Currently registered only for Codex: the filtering logic is Codex adapter behavior; whether to register Claude's background session shape is to be decided after
-/// field evidence.
+/// Registered for Codex only: the filtering is Codex adapter behavior; there is no Claude fixture for this
+/// scenario.
 ///
 /// fixture: `fixtures/conformance/codex/t3-ambient-frame.*` — frame 0 is a real UPS
 /// (carrying `transcript_path`, creates the session); frame 1 is a real approval frame with `transcript_path` removed

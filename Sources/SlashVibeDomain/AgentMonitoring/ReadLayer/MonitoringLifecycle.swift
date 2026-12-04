@@ -8,7 +8,7 @@ import Foundation
 /// - **shutdown**: process-level termination. Stops drivers + releases resources (watcher / tasks / stream
 ///   finish). Terminal state; activate cannot be called again.
 ///
-/// Assembly-order constraint (A5): start the stream consumers first, then activate the producers — cold-start batches
+/// Assembly-order constraint (design/mechanisms.md "Startup, pause and exit"): start the stream consumers first, then activate the producers — cold-start batches
 /// go into the buffer without loss. The orchestration layer uses a generation number to recognize and discard stale deactivation requests, so that
 /// an old deactivation does not harm a new round of activation.
 public protocol MonitoringLifecycle: Sendable {

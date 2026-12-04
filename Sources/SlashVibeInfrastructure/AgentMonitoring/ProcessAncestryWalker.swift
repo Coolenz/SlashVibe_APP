@@ -7,8 +7,8 @@ import SlashVibeDomain
 /// ppid + start time, `proc_pidpath` for the executable path, `kern.procargs2` for the full
 /// command line), without spawning subprocesses.
 ///
-/// Data source for calibrating the ancestry of the hook-sending process (design/reduction.md "Chain and Observation · sender process
-/// ancestry"): depth is bounded (`ProcessAncestry.maximumDepth`); on reaching launchd, hitting a cycle,
+/// Data source for calibrating the ancestry of the hook-sending process (design/reduction.md "Sender process
+/// ancestor chain"): depth is bounded (`ProcessAncestry.maximumDepth`); on reaching launchd, hitting a cycle,
 /// or a process exiting / becoming unreadable midway → stop at the chain collected so far (a partial chain is still valid evidence); if the starting point
 /// itself is unreadable → nil.
 public struct ProcessAncestryWalker: Sendable {

@@ -4,9 +4,9 @@ import SlashVibeApplication
 import SlashVibeDomain
 import Testing
 
-/// Publishing invariant of the Coordinator probe batch entry (AGENTS.md invariant 2): one probe round yields one batch of
-/// events (sharing the beat time within the batch), reduced one by one with one consolidated publish — snapshot subscribers
-/// receive a new snapshot only once per beat.
+/// Publishing invariant of the Coordinator probe batch entry (docs/architecture/state-and-data-flow.md, "One mutation, one
+/// publish"): one probe round yields one batch of events (sharing the beat time within the batch), reduced one by one with
+/// one consolidated publish — snapshot subscribers receive a new snapshot only once per beat.
 @Suite struct AgentMonitorCoordinatorLivenessIngestTests {
 
     private let sessionID = SessionID(product: .codex, productSessionID: "beat")

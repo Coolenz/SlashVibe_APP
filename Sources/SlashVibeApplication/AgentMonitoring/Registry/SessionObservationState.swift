@@ -5,7 +5,7 @@ import SlashVibeDomain
 ///
 /// Business content exists only in `AgentPresence`; this keeps the information needed to judge how new or old the content is. Presence facts
 /// (presence facts, probe binding) are not here — they live in the presence table (`SessionPresenceRecord`),
-/// joined to the content table by sessionID (design/perception.md "A2.1 Bookkeeping").
+/// joined to the content table by sessionID (design/perception.md "Bookkeeping").
 /// turnStates is synced with the keys of `AgentPresence.turns` — one entry per turn (main turn + subagent turns).
 public struct SessionObservationState: Sendable, Equatable {
     /// Fact time of the most recently accepted observation (content ordering: an earlier event is treated as stale).

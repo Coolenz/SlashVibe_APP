@@ -9,7 +9,7 @@ import SlashVibeApplication
 /// scan domain = tool-reachable domain. Driving surface = owner `probeOnce()` produces a batch →
 /// scanner subscription mapping; reachability state goes through the `CodexReachabilityDetector` memo (TTL controlled by a manual clock).
 ///
-/// Corresponds to design/codex.md "Perception channels delivered":
+/// Corresponds to design/agents/codex.md "Perception":
 /// - GUI open (Codex.app running) → all known sessions alive (app host process identity,
 ///   CLI ignored; each round attaches rollout mtime guard evidence)
 /// - CLI only (GUI not open) → window-held sessions alive (PID + launchTime), the rest absent

@@ -3,7 +3,7 @@ import SlashVibeDeviceProtocols
 import SlashVibeApplication
 import SlashVibeDomain
 
-/// Island unread debug synthesizer (design/read-layer.md "read signal"): a **device stand-in** —
+/// Island unread debug synthesizer (design/read-layer.md "Star Structure"): a **device stand-in** —
 /// it consumes the same input signals as the ESP32 Screen (the read-signal outlet stream) and the same semantics (cleared
 /// on receipt), simulating the effect of "completion lights up × read clears" when there is no device. The product-level hasUnread
 /// source of truth is not in Application: Application only carries the read signal (`SessionViewedFanout`),
@@ -44,7 +44,7 @@ final class IslandUnreadTracker {
     }
 
     /// Subscribe to the three input streams (completion notification / read signal / monitor snapshot), idempotent. Must be called before all
-    /// input producers start (A5: consumers before producers) — the completion
+    /// input producers start (design/mechanisms.md "Startup, pause and exit": consumers before producers) — the completion
     /// notification stream has no buffered replay, so a late subscription loses events. Input streams are created anew on each subscription, and after deactivation
     /// they can be resubscribed.
     func activate() {

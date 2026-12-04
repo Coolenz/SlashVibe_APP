@@ -3,7 +3,7 @@ import SlashVibeApplication
 import SlashVibeDomain
 import Testing
 
-/// Disk records only build candidates; they become present only after contact (domain fallback, providers.md pitfall D4).
+/// Disk records only build candidates; they become present only after contact (design/perception.md "Bookkeeping").
 ///
 /// Invariants (act on the domain reducer layer, **bypassing the producer gate** and feeding the reducer directly — even if some disk
 /// source of truth forgot to add an admission gate, the following semantics are still guaranteed by structure):
@@ -11,7 +11,7 @@ import Testing
 ///    hidden candidates (`candidatePresences`) — no snapshot projection, no completion notification;
 /// 2. **alive contact turns it present**: probe `.alive` turns a candidate present (visible, content kept),
 ///    and at the moment it turns present a zombie turn is judged dead silently (no historical completion notification is re-sent);
-/// 3. **direct events are distinguished by type** (A2.1): non-SessionStart direct
+/// 3. **direct events are distinguished by type** (design/perception.md "Bookkeeping"): non-SessionStart direct
 ///    (.turn/.activity = UserPromptSubmit/PreToolUse/…/PermissionRequest) is real
 ///    activity proof → turns present immediately; SessionStart direct (.session started/
 ///    descriptor/jumpAnchor bundle) is a process initialization event that transient processes also trigger (Claude
@@ -130,7 +130,7 @@ import Testing
     func directTurnOnUnknownAdmitsActive(product: AgentProduct) {
         // resume / first-message scenario: after a tombstone pass-through or when a hook arrives before the ingress rescan,
         // the first direct event is UserPromptSubmit (.turn), not SessionStart.
-        // Non-SessionStart direct is real activity proof → turns present directly (A2.1),
+        // Non-SessionStart direct is real activity proof → turns present directly (design/perception.md "Bookkeeping"),
         // no need to wait for probe .alive — sub-second display.
         let id = SessionID(product: product, productSessionID: "t12-turn-admit")
         var registry = AgentPresenceIndex()

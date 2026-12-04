@@ -3,7 +3,7 @@ import SlashVibeDomain
 import SlashVibeInfrastructure
 import Testing
 
-/// Out-of-order parallel PermissionRequest (providers.md pitfall slot A1).
+/// Out-of-order parallel PermissionRequest (design/reduction.md "Requests").
 ///
 /// Invariants:
 /// 1. No whole-frame rejection: under any arrival order, the approval frame delivers an observation;
@@ -18,7 +18,7 @@ import Testing
 /// Registered providers: Codex (Bash command pair), Claude (Write file pair, same tool name with different
 /// `file_path` summaries). The fixtures are synthesized by aligning real captured frames to the same turn
 /// (`fixtures/conformance/<provider>/t1-parallel-permissions.*`); real same-turn
-/// parallel capture is still to be collected, and the checklist A1 action stays open.
+/// parallel capture is still to be collected.
 @Suite struct T1ParallelPermissionRequestTests {
 
     private static let scenario = "t1-parallel-permissions"

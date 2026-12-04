@@ -2,7 +2,7 @@ import Foundation
 import SlashVibeDomain
 
 /// Entry vocabulary of Agent Monitor presence bookkeeping: the only channel by which an input lands on the contact ledger
-/// (design/perception.md "A2.1 Bookkeeping" "A2.2 End and presence contact").
+/// (design/perception.md "Bookkeeping" "End and presence contact").
 ///
 /// Each of the four inputs can only prove its own kind of fact:
 /// - **contact**: a direct activity message — the only input that can refresh activity contact, carrying the fact time
@@ -13,7 +13,7 @@ import SlashVibeDomain
 /// - **tick**: a fact-free clock tick that only advances the judgment clock (the arrival-time axis).
 ///
 /// Existence declarations (SessionStart bundle / file discovery) have no corresponding case: they open content rows but write no
-/// presence facts (the phantom invariant, design/perception.md "A2.1 Bookkeeping") — persisted evidence
+/// presence facts (the phantom invariant, design/perception.md "Bookkeeping") — persisted evidence
 /// structurally cannot reach the presence table.
 ///
 /// The characterization of payloads is centralized in this type's `contact(from:)` and `contentDecision(for:in:)`:
@@ -23,7 +23,7 @@ import SlashVibeDomain
 /// Per-record bookkeeping goes through `apply(to:)`; clock advance and the wrap-up after each probe go through
 /// `PresenceReducer.ingest`; content admission judgment goes through `contentDecision(for:in:)`.
 /// The zombie-turn check is in `LivenessReducer` (it belongs to the content layer, design/perception.md
-/// "A2.4 Zombie-turn check").
+/// "Zombie-turn check").
 public enum PresenceInput {
 
     /// Direct activity message: fact time (same-source comparison) + arrival time (judgment window).
@@ -38,7 +38,7 @@ public enum PresenceInput {
     /// A fact-free clock tick: the carrier of judgment clock advance (the observation's `observedAt`).
     case tick(arrivedAt: Date)
 
-    /// Content admission judgment (design/perception.md "A2.3 Revoking an end"):
+    /// Content admission judgment (design/perception.md "Revoking an end"):
     /// the disposition of one observation relative to an ended record (derived: previously contacted ∧ now not present).
     /// The content fold consumes this judgment to perform a reset or refuse the merge, and does not read the contact ledger directly.
     public enum ContentDecision: Sendable, Equatable {

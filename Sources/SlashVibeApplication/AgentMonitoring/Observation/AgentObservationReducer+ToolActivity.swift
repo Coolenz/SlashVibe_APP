@@ -28,7 +28,7 @@ extension AgentObservationReducer {
             if isTerminalUpdate && !existsInLog {
                 return ignore(observation, reason: .activityStartMissing, in: registry)
             }
-            // Late terminal activity fills in history (design/reduction.md "A4 General reduction invariants"): when the turn is terminal,
+            // Late terminal activity fills in history (design/reduction.md "Activity"): when the turn is terminal,
             // a late .ended / .failed of an existing tool is let through, for the merge rules to handle (for example,
             // the .aborted placeholder produced by force-close is refined by the real terminal state). A new activity
             // start and late updates of userInput are still rejected — UserInput has already been terminated by the terminalizer

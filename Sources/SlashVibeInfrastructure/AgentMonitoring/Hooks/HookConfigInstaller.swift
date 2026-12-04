@@ -59,7 +59,7 @@ public enum HookConfigInstaller {
 
     // MARK: - per-provider managed event catalog
 
-    /// The 11 Claude managed events. matcher `".*"` is for tool/agent_type events, `""` for events without a matcher.
+    /// The 13 Claude managed events. matcher `".*"` is for tool/agent_type events, `""` for events without a matcher.
     ///
     /// Only PermissionRequest is blocking (must return approve/deny). UserPromptSubmit / Stop share the same
     /// lesson as Codex: the app only observes and does not reply, and blocking would make the relay wait until the hook timeout (30s),

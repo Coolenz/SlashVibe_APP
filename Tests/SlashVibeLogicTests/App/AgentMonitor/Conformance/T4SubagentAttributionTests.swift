@@ -4,7 +4,7 @@ import SlashVibeDomain
 import SlashVibeInfrastructure
 import Testing
 
-/// Subagent attribution — a late stop across turns is attributed by `agent_id` (providers.md pitfall A4).
+/// Subagent attribution — a late stop across turns is attributed by `agent_id` (design/reduction.md "Activity").
 ///
 /// Invariants:
 /// 1. A subagent turn uses `agent_id` as its turnKey, with parent pointing to the main turn that spawned it; the

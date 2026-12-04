@@ -398,7 +398,7 @@ import Testing
         )
     }
 
-    /// direct events are distinguished by type (A2.1): SessionStart direct (.session) only builds a candidate,
+    /// direct events are distinguished by type (design/perception.md "Bookkeeping"): SessionStart direct (.session) only builds a candidate,
     /// which must be probed .alive to become present before being projected into the snapshot; non-SessionStart direct
     /// (.turn/.activity) becomes present directly. The observation helper of this suite uses
     /// .session(.started) to build a candidate, then promoteAlive feeds .alive → the IslandCard becomes visible.

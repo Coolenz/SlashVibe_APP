@@ -5,7 +5,7 @@ import SlashVibeInfrastructure
 
 /// Parsing tests for `CodexRolloutParser` on `update_plan` tool calls.
 ///
-/// Corresponds to source-side parsing of design/claude.md "Task list (TodoList)":
+/// Corresponds to source-side parsing of design/agents/codex.md "Record reading":
 /// - `update_plan` argument `plan[]` → task list snapshot + ordinary tool activity
 /// - `explanation` → summary
 /// - An empty `plan` array produces an empty-items observation (the reducer clears based on it)

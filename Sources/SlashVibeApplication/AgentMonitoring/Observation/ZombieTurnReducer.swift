@@ -2,7 +2,7 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-/// Zombie-turn check (content layer, design/perception.md "A2.4 Zombie-turn check"): when a probe reports
+/// Zombie-turn check (content layer, design/perception.md "Zombie-turn check"): when a probe reports
 /// a "(re)bind" fact and the agent process recorded on the working main turn is dead (no such pid, or the pid
 /// has been reused by a new process) → end this turn by reusing `.aborted`.
 ///
@@ -11,7 +11,7 @@ import SlashVibeDomain
 /// a direct observation of the process record on the turn × the kernel process table, involves no event clock, and has no
 /// comparison relationship with the host binding identity (the cross-holding scenario of GUI binding + CLI execution is structurally correct).
 /// A death judgment only touches content (turn end handling + pending wrap-up), not presence: session presence
-/// refreshes as usual with held contact, and revival is given directly by the presence fold's computed criterion (perception.md "A2.3 Revoking an end").
+/// refreshes as usual with held contact, and revival is given directly by the presence fold's computed criterion (perception.md "Revoking an end").
 ///
 /// A turn with no process record (`executor` nil — non-hook source or ancestry unavailable) is not judged dead: the fallback relies on
 /// a new main turn start replacing the old main turn and the session-level presence facts being cleared. A query `unknown` (a query failure is indistinguishable from the process

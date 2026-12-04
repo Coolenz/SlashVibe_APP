@@ -2,7 +2,7 @@ import Foundation
 
 /// Wire-contract encoding/decoding for Codex async questions (`request_user_input_async`).
 ///
-/// Authoritative basis: codex-contracts.md "Lifecycle and writeback contract of async questions" (C06).
+/// Authoritative basis: codex-contracts.md "Lifecycle and write-back of the async question".
 /// The desktop compares question identity and answered detection by **exact string equality** — the
 /// `questionKey` constructed here must be byte-for-byte identical to the desktop `JSON.stringify` output (compact, no spaces,
 /// double-quote escaping); a format deviation makes the desktop banner not dismiss and causes duplicate reminders on both sides.

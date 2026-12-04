@@ -4,7 +4,7 @@ import SlashVibeDomain
 import Testing
 @testable import SlashVibeInfrastructure
 
-/// `CodexRolloutIngress` manifest-stream discovery semantics: CLI-mode scan-domain gate (providers.md pitfall D4),
+/// `CodexRolloutIngress` manifest-stream discovery semantics: CLI-mode scan-domain gate (design/agents/codex.md "Discovery"),
 /// GUI-mode reachability, live cap, resume tail switch, archive eviction, over-age eviction, title refresh.
 @Suite struct CodexRolloutIngressDiscoveryTests {
 
@@ -53,7 +53,7 @@ import Testing
     @Test
     func cliModeTracksOnlyHeldSession() async throws {
         // GUI not open: only track sessionA held by a CLI window; sessionB, not held, gets no card
-        // (providers.md pitfall D4: no flash-on-launch rule).
+        // (design/agents/codex.md "Discovery": no flash-on-launch rule).
         let held = LockedBox<URL?>(nil)
         let shell: CodexCLIWindowDetector.ShellRunner = { [held] executable, _ in
             if executable.path == "/usr/sbin/lsof" {
@@ -278,7 +278,7 @@ import Testing
 
     @Test
     func toolsClosedAdmitsNothing() async throws {
-        // Flash-on-launch rule (D4): there are recent sessions on disk, all tools closed (no GUI ∧ no CLI window) →
+        // Flash-on-launch rule (design/agents/codex.md "Discovery"): there are recent sessions on disk, all tools closed (no GUI ∧ no CLI window) →
         // a manifest entry arriving still builds no card.
         let world = try await CodexReadLayerWorld.make(appRunning: NeverRunningApp()) { dirs in
             _ = try self.prepareSession(dirs: dirs, id: Self.idA, recencyAt: Self.now.addingTimeInterval(-60))

@@ -288,7 +288,7 @@ struct SettingsContinuousView: View {
     private var softwareContent: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             // How to use the device keys is explained only in the "Buttons" chapter; only the connection switches go here.
-            // OpenCode is not listed: the device dashboard does not show its sessions (providers.md onboarding profile), and turning it on shows nothing.
+            // OpenCode is not listed: the device dashboard does not show its sessions (design/agents/opencode.md "Presentation"), and turning it on shows nothing.
             VStack(alignment: .leading, spacing: Theme.Spacing.md) {
                 SVSettingsGroupLabel(AppCopy.agentsGroup)
                 SVSettingsCard {

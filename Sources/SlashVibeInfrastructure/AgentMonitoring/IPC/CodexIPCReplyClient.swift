@@ -352,7 +352,7 @@ public actor CodexIPCReplyClient: CodexIPCReplyPort, CodexIPCApprovalPort {
         }
     }
 
-    /// MCP elicitation tool-approval write-back (C08). accept's content is always an empty object (the owner
+    /// MCP elicitation tool-approval write-back (codex-contracts.md "MCP elicitation"). accept's content is always an empty object (the owner
     /// does not validate the schema, and approval cards have no fields), decline is always null; persist options are session only.
     public func submitElicitationApproval(
         route: CodexIPCApprovalRoute,

@@ -6,7 +6,7 @@ import Testing
 
 /// Discovery gate and anchor host of `OpenCodeSessionIngress` (OpenCode persistent ingress)
 ///: a live TUI exists (including one parked on the home page) → the manifest shows all
-/// unarchived sessions within the window as discovered; no TUI → the manifest builds no card (same gate as providers.md pitfall D4); anchor host =
+/// unarchived sessions within the window as discovered; no TUI → the manifest builds no card (same gate as design/agents/opencode.md "Discovery"); anchor host =
 /// the TUI currently displaying that session first, otherwise the most recently switched TUI.
 @Suite struct OpenCodeSessionIngressTests {
 
@@ -160,7 +160,7 @@ import Testing
 
     @Test
     func noTuiDiscoversNothingFromManifest() async throws {
-        // No TUI: the manifest builds no card (providers.md pitfall D4 — otherwise SlashVibe would push history sessions onto the island at launch).
+        // No TUI: the manifest builds no card (design/agents/opencode.md "Discovery" — otherwise SlashVibe would push history sessions onto the island at launch).
         let world = try await makeWorld(
             sessions: [
                 (id: "ses-a", idleMSAgo: 10_000, archived: false),

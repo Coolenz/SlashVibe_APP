@@ -3,7 +3,7 @@ import SlashVibeDomain
 import Testing
 @testable import SlashVibeApplication
 
-/// Probe signal reliability self-declaration (design/perception.md, "A2.2 End and presence contact"): the hold window
+/// Probe signal reliability self-declaration (design/perception.md, "End and presence contact"): the hold window
 /// follows the reliability declared by the bound channel, and the core reduction does not know the provider; reliability and identity type are not derived from each other.
 @Suite struct ProbeSignalReliabilityTests {
 

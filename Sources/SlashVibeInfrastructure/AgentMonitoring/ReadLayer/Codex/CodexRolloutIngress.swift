@@ -21,15 +21,15 @@ import SlashVibeDomain
 /// seen by tail, eviction = the max of the renewal value and the manifest value — load markers
 /// (session context lines such as thread_settings_applied / turn_context) do not count as activity, and a dead
 /// session cannot extend its life by a GUI reopen auto-restore. Known trade-off: a continuous long turn whose turn start falls outside the 24h window
-/// is wrongly evicted, and the session is rediscovered at the next turn start (upgrade path: widen the renewal boundary set to
-/// "boundary lines + in-turn event lines, excluding session context lines", see the known trade-offs section of design/codex.md).
+/// is wrongly evicted, and the session is rediscovered at the next turn start (design/agents/codex.md,
+/// "Known trade-offs").
 ///
 /// Business semantics:
-/// - **Admission gate** (providers.md pitfall D4): when all tools are off (no GUI ∧ no CLI window), nothing is discovered or
+/// - **Admission gate** (design/agents/codex.md "Discovery"): when all tools are off (no GUI ∧ no CLI window), nothing is discovered or
 ///   evicted — a persisted record alone cannot prove a session is alive. Below the gate there is still a session-level discovery predicate:
 ///   CLI mode (GUI off) tracks only files held by CLI windows; when the GUI is running all unarchived sessions are reachable.
 /// - **Anchor**: window holding → terminal anchor (host resolution failure = heldWithoutAnchor, still bound to the terminal);
-///   not held ∧ GUI running → GUI deep link (C2).
+///   not held ∧ GUI running → GUI deep link (design/agents/codex.md "User actions").
 /// - resume/continue and compaction rename: when the same thread delivers a new `recordPath`, tail switches to the
 ///   new file (the old file stops being read, the session is not rebuilt); when a compaction rename makes the old path vanish, tail terminates first
 ///   and wraps up, and the new manifest path is rediscovered on arrival — the resume case (new file already exists) has no flicker,
@@ -209,8 +209,8 @@ public actor CodexRolloutIngress: PersistedSessionOwner {
             return
         }
 
-        // Admission gate (D4): scan domain empty → no discovery, no eviction. Card cleanup while tools are off is left to
-        // LivenessReducer miss, and the disk side reconciles the next time it is reachable.
+        // Admission gate (design/agents/codex.md "Discovery"): scan domain empty, no discovery, no eviction. Card cleanup while
+        // tools are off is left to LivenessReducer miss, and the disk side reconciles the next time it is reachable.
         let reachability = await currentReachability()
         guard reachability.guiRunning || !reachability.windows.isEmpty else { return }
 
@@ -225,7 +225,7 @@ public actor CodexRolloutIngress: PersistedSessionOwner {
               let activity = entry.lastActivityAt,
               let recordPath = entry.recordPath else { return }
 
-        // CLI-mode scan-domain gate (providers.md pitfall D4): when the GUI is not open only files held by windows are tracked —
+        // CLI-mode scan-domain gate (design/perception.md "Display formula"): when the GUI is not open only files held by windows are tracked —
         // the most recent non-held files create no cards, otherwise they would flash at startup. When the GUI is running all unarchived sessions are reachable.
         let standardizedPath = recordPath.standardizedFileURL.path
         let operability: AgentPresenceClaim.Operability
@@ -283,8 +283,8 @@ public actor CodexRolloutIngress: PersistedSessionOwner {
     /// Stop reading over-age sessions (engine 10s wake): a tracked session whose most recent activity (the max of boundary renewal and manifest activity time)
     /// exceeds the 24h window (`SessionFreshnessPolicy.windowStale`, same source as the discovery window) → stop tail and
     /// remove from tracking. This is ingress's own resource decision and sends no event to the reduction layer: hiding sessions that left the window is handled by the
-    /// display formula's freshness term (design/perception.md A2.1 "the ingress-side discovery window and stopping tail are resource decisions").
-    /// The reachability state is fetched fresh on every eviction tick (D4: no eviction when all tools are off — a persisted record alone cannot prove a session is alive).
+    /// display formula's freshness term (design/perception.md "Display formula").
+    /// The reachability state is fetched fresh on every eviction tick (design/agents/codex.md "Discovery": no eviction when all tools are off — a persisted record alone cannot prove a session is alive).
     /// internal direct drive is covered by tests (@testable); the engine registration in Composition goes through this method.
     public func evictStaleSessions(now: Date) async {
         // The eviction tick is registered globally by the engine and does not start/stop with the plane: it must spin idle here while the gate is deactivated,

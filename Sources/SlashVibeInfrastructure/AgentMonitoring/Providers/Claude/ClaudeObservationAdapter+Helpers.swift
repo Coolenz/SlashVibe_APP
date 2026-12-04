@@ -117,7 +117,7 @@ enum ClaudeApprovalPrompt {
 
 /// The four response options of Claude `ExitPlanMode` (SlashVibe catalog, not extracted
 /// from hook events — the event has no such options; the copy uses its own style and does not mirror the provider verbatim — the native options 1/2
-/// copy itself has four context variants, see design/claude.md B2). `key` corresponds to the `RelayResponseSerializer`
+/// copy itself has four context variants, see design/agents/claude.md "Plan approval"). `key` corresponds to the `RelayResponseSerializer`
 /// mapping: auto → allow+setMode(auto), manual → allow+setMode(default),
 /// revise → deny + user feedback, reject → deny+interrupt (= GUI reject / CLI ESC).
 enum ClaudePlanApprovalOptions {

@@ -2,7 +2,7 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-/// Display gate for user-visible effects (design/perception.md A2.1 "user-visible effects are separate from bookkeeping").
+/// Display gate for user-visible effects (design/perception.md "Bookkeeping").
 ///
 /// Effects are decided by the before/after difference of the display set, independent of slot phases:
 /// - **Completion notification**: `upsertCompletion` is let through ⟺ display_after ∧ (display_before ∨ this input is a direct message).

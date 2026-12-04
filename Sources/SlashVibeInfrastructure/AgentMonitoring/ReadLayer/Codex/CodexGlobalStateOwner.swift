@@ -1,7 +1,7 @@
 import Foundation
 import SlashVibeDomain
 
-/// Codex desktop global state source (design/read-layer.md section "A6 Unified read layer"):
+/// Codex desktop global state source (design/read-layer.md section "Unified read layer"):
 /// the sole read owner of `~/.codex/.codex-global-state.json`, conforming to the viewed signal stream
 /// (`SessionViewedSource`).
 ///
@@ -10,7 +10,7 @@ import SlashVibeDomain
 /// thread id is removed from the list and the whole file rewritten immediately — the diff edge "previous round set − this round set" is
 /// the read event. The IPC `thread-stream-following-changed` broadcast cannot serve as a viewed signal:
 /// it reflects only membership changes of the GUI stream subscription set (first open / close of a session), and
-/// viewing switches between already opened sessions produce zero frames (retest of the IPC semantics in design/read-layer.md "External Fact Conclusions").
+/// viewing switches between already opened sessions produce zero frames (design/agents/codex.md "Side channels").
 ///
 /// **Baseline discipline**: the first read only builds the baseline without emitting events — viewing before SlashVibe started is meaningless for
 /// unread synthesis; newly added unread emits no event — unread establishment goes through completion notifications, and unread synthesis belongs to the subscriber.

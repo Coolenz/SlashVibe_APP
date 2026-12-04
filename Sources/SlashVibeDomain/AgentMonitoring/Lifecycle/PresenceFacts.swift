@@ -1,6 +1,6 @@
 import Foundation
 
-/// Presence facts (design/perception.md "A2.2 End and presence contact"): a session's contact,
+/// Presence facts (design/perception.md "End and presence contact"): a session's contact,
 /// source-side end, and freeze start. Only observations are recorded and no verdict is materialized — expiry and presence are the computed results of
 /// `expiry` / `isPresent` over (facts, judgment clock). Both judgment clocks are on the arrival-time axis:
 /// the probe-beat clock (checkedAt, advanced only by probes) evaluates the hold window and freeze, and the content clock

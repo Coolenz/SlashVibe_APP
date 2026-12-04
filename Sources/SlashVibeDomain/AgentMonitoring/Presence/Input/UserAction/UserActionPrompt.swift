@@ -8,7 +8,7 @@ public struct UserActionPrompt: Sendable, Equatable, Codable {
         /// Jump back to the agent's main window (MCP form / openai-form family).
         case mainWindow
 
-        /// Go to the original app to complete verification (C11 userVerification).
+        /// Go to the original app to complete verification (codex-contracts.md "Monitoring point catalog", the identity verification row).
         case nativeApp
     }
 

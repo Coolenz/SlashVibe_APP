@@ -3,7 +3,7 @@ import Testing
 import SlashVibeDomain
 import SlashVibeApplication
 
-/// `reduceActivity` gate opened (design/reduction.md, section "A4 Generic reduction invariants") + liveness process-death force-close.
+/// `reduceActivity` gate opened (design/reduction.md, section "Activity") + liveness process-death force-close.
 ///
 /// Covers:
 /// - gate opened: a late `.ended` / `.failed` for an existing tool on a terminal turn is let through

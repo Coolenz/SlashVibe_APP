@@ -1,6 +1,6 @@
 import Foundation
 
-/// Session display window across providers (Codex / Claude) — the quantified value of the A1 optimization-layer narrowing:
+/// Session display window across agents — the quantified value of the freshness narrowing (design/perception.md "Display formula"):
 /// inactive sessions outside the window do not enter the discovery window, are evicted when over-age, and must not be revived from a tombstone via `.alive`.
 /// Held by Domain: Infrastructure ingress (discovery / eviction) and Application liveness
 /// reduction (the revival gate) must take values from the same source. Provider-specific file-naming predicates are not here.

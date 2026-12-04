@@ -5,7 +5,7 @@ import SlashVibeApplication
 
 /// Reducer tests for task-list snapshots.
 ///
-/// Corresponds to design/claude.md "Task list (TodoList)":
+/// Corresponds to the to-do list rules in design/reduction.md "Turn":
 /// - Snapshot replacement: within the same turn, a snapshot with a newer occurredAt replaces the whole list; an older one is ignored
 /// - Empty items clear the list
 /// - No implicit Turn is created when there is no current Turn

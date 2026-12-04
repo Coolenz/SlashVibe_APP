@@ -2,8 +2,8 @@ import Foundation
 import SlashVibeDomain
 import Testing
 
-/// `PresenceFacts`: single ownership of presence facts and criteria (design/perception.md "A2.2 End and
-/// presence validity period"). Facts record observations only (contact, source-side end, freeze start); expiry and presence are
+/// `PresenceFacts`: single ownership of presence facts and criteria (design/perception.md "End and presence contact",
+/// the probe validity and the activity validity). Facts record observations only (contact, source-side end, freeze start); expiry and presence are
 /// computed from (facts, judgment clock) and are not persisted.
 @Suite struct PresenceFactsTests {
 

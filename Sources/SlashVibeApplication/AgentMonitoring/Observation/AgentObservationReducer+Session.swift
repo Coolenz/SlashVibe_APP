@@ -4,7 +4,7 @@ import SlashVibeDomain
 extension AgentObservationReducer {
     // MARK: - Creating content rows
 
-    /// Branch when there is no content row: content row creation rules (design/perception.md "A2.1 Bookkeeping"). An existence declaration
+    /// Branch when there is no content row: content row creation rules (design/perception.md "Bookkeeping"). An existence declaration
     /// (SessionStart bundle: started / descriptor / jumpAnchor, any evidence) and
     /// turn / activity content (any evidence) can both open a content row; opening a row is only a candidate — presence
     /// facts can only be written by the presence fold (contact / probe / sourceEnd), and persisted evidence structurally
@@ -314,7 +314,7 @@ extension AgentObservationReducer {
         )
     }
 
-    /// End bookkeeping (design/perception.md "A2.2 End and presence contact"): an end earlier than the accepted time
+    /// End bookkeeping (design/perception.md "End and presence contact"): an end earlier than the accepted time
     /// is stale; a candidate never contacted that receives a source-side end is removed without trace — the candidate was never displayed, and keeping a record would only
     /// block legitimate rediscovery later; otherwise content is sealed untouched, and `endedAt` is written by the subsequent presence fold recording
     /// sourceEnd (`ContentFold.sourceEndAt`). Completion withdrawal is re-issued by `DisplayEffectGate` according to changes in the display

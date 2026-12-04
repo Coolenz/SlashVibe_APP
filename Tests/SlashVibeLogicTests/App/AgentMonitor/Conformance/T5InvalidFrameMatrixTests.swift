@@ -3,7 +3,7 @@ import SlashVibeDomain
 import SlashVibeInfrastructure
 import Testing
 
-/// Invalid frame matrix — reject + readable diagnostics, no degrading (providers.md pitfall A5).
+/// Invalid frame matrix — reject + readable diagnostics, no degrading (design/reduction.md "Activity").
 ///
 /// Invariant: an unknown kind, a missing required field, or an undecodable payload is always **rejected as a whole frame** with a readable
 /// reason recorded (frameID + diagnostics, without the raw payload); degrading to `.described` to mask a contract error is forbidden.

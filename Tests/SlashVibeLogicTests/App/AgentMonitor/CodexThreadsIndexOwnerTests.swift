@@ -5,7 +5,7 @@ import SlashVibeDomain
 import Testing
 @testable import SlashVibeInfrastructure
 
-/// `CodexThreadsIndexOwner` (the threads persistent index source, design/read-layer.md section "A6 unified read layer"):
+/// `CodexThreadsIndexOwner` (the threads persistent index source, design/read-layer.md section "Unified read layer"):
 /// cold-start batch, TTL idempotent re-delivery, event-path diff, archived flag, child-thread filtering (subagent /
 /// guardian_review; voice_chat is a user-initiated session and must be let through), explicit termination on schema drift,
 /// stream survival on transient read failure, version parsing, row facts.

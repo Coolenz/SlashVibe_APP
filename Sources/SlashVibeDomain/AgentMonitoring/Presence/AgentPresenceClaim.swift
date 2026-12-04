@@ -12,7 +12,7 @@ import Foundation
 /// a GUI target, it goes only through `persistedJumpAnchorObservation` for the missing → present upgrade. The hook
 /// push path's SessionStart bundle is naturally paired and is not bound by this.
 ///
-/// For the admission rules see providers.md pitfall E4 (docs/modules/AgentMonitoring/providers.md).
+/// For the admission rules see design/perception.md "JumpAnchor".
 public struct AgentPresenceClaim: Equatable, Sendable {
 
     /// The actionability verdict at discovery time.

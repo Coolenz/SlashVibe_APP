@@ -3,7 +3,7 @@ import Testing
 import SlashVibeDomain
 @testable import SlashVibeApplication
 
-/// `AncestryExecutor` (design/perception.md "A2.4 Zombie-turn check"): the relay's direct parent in the ancestor chain
+/// `AncestryExecutor` (design/perception.md "Zombie-turn check"): the relay's direct parent in the ancestor chain
 /// = the agent process that invoked the hook; a chain shorter than two hops, or a hop with no start time → nil.
 @Suite struct AncestryExecutorTests {
 

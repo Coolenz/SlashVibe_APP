@@ -4,7 +4,7 @@ import SlashVibeApplication
 import SlashVibeDomain
 import SlashVibeInfrastructure
 
-/// Shared replay harness for contract test scenarios (registered in providers.md T#).
+/// Shared replay harness for contract test scenarios (the shared hook scenarios).
 ///
 /// Scenario assertions are shared across providers: they act on the adapter-normalized `AgentObservation` and do not touch
 /// schema differences in the provider's raw JSON; fixtures are encoded per provider, located at

@@ -10,7 +10,7 @@ import SlashVibeDomain
 /// the session-level discovery-domain signal is carried by the registry source (the manifest delivery of `ClaudeSessionRegistryOwner`),
 /// and this type is responsible only for the anchor.
 ///
-/// Derivation chain (see design/claude.md §JumpAnchor):
+/// Derivation chain (see design/agents/claude.md "JumpAnchor"):
 ///
 /// ```text
 /// registry entry (sessionId → pid, interactive entrypoint + live process + same process instance)

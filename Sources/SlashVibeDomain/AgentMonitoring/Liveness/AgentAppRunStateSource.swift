@@ -4,8 +4,7 @@ import Foundation
 ///
 /// `launchTime` distinguishes different instances of the same bundle id (reopening after a force-quit is always a new instance, and PID reuse
 /// is also resolved by `launchTime`): a change of the probe-bound identity = the agent program restarted, accept the rebind and
-/// trigger the zombie-turn check (design/perception.md "A2.2 End and presence contact", "A2.4 Zombie
-/// turn check").
+/// trigger the zombie-turn check (design/perception.md "End and presence contact", "Zombie-turn check").
 public struct AgentHostProcess: Sendable, Equatable {
     public let pid: Int32
     public let launchTime: Date?
@@ -29,7 +28,7 @@ public protocol AgentAppRunStateSource: Sendable {
     /// The identity of the currently running agent app host process; returns nil when the app is not running.
     ///
     /// Source of the probe-bound identity: app restart (reopen after force-quit) → new `pid` + `launchTime`,
-    /// and an identity change triggers the rebind and the zombie-turn check (A2.4). The probe port must be able to provide
+    /// and an identity change triggers the rebind and the zombie-turn check (design/perception.md "Zombie-turn check"). The probe port must be able to provide
     /// `launchTime` after every app launch (instance distinction and the rebind verdict depend on it).
     func runningHostProcess() async -> AgentHostProcess?
 }

@@ -3,7 +3,7 @@ import Testing
 import SlashVibeDomain
 import SlashVibeApplication
 
-/// Domain modeling and reducer reduction regression tests for async questions (C06).
+/// Domain modeling and reducer reduction regression tests for async questions.
 ///
 /// Core invariants:
 /// - Anchor generalization: `QuestionAnchor` determines blocking order and partial-submission semantics;

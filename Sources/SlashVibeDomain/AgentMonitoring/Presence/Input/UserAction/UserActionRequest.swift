@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Covers the two non-approval forms of MCP elicitation: a form that jumps to the main window, and original-app identity
 /// verification. Opening a link (urlAction) builds no card and only records an ignore reason (codex-contracts.md
-/// "Forms and writeback contract of MCP elicitation" C10). SlashVibe can at most cancel the request on
+/// "Monitoring point catalog", the MCP login link row). SlashVibe can at most cancel the request on
 /// the user's behalf (decline / cancel); completing the main action must go to the location indicated by
 /// destination.
 public struct UserActionRequest: Sendable, Equatable {

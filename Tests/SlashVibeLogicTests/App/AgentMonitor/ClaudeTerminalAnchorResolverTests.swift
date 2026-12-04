@@ -123,7 +123,7 @@ import SlashVibeDomain
 
     @Test
     func cliAnchorTakesPriorityOverGuiWhenBothAvailable() async throws {
-        // CLI holds + GUI also in the list -> CLI takes priority and jumps to the terminal (A2.5).
+        // CLI holds + GUI also in the list -> CLI takes priority and jumps to the terminal (design/perception.md "JumpAnchor").
         let storeDir = try Self.makeStoreDir()
         try Self.writeGuiEntry(root: storeDir, cliSessionId: "session-1", cwd: "/p")
         let dir = try Self.makeRegistryDir(entries: [(

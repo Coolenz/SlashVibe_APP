@@ -1,7 +1,7 @@
 import Foundation
 import SlashVibeDeviceProtocols
 
-/// Unified tick engine (design/read-layer.md "A6 Unified Read Layer").
+/// Unified tick engine (design/read-layer.md "Unified read layer").
 ///
 /// It has one job: register "read closure + cadence" and wake them on schedule. Registrations of the same cadence are staggered automatically
 /// (the first registration aligns to the beat immediately, and later ones insert phase offsets in registration order, avoiding an
@@ -9,7 +9,7 @@ import SlashVibeDeviceProtocols
 /// — those are in the hands of each owner and consumer.
 ///
 /// Placement: Infrastructure, **no Domain port** — the engine does not cross layers, and is registered by Composition when assembling
-/// owners; the FSEvents event source lives outside the engine and feeds into the same set of stream ports (design/read-layer.md "A6 Unified Read Layer" — the driving mode
+/// owners; the FSEvents event source lives outside the engine and feeds into the same set of stream ports (design/read-layer.md "Unified read layer" — the driving mode
 /// is decoupled from stream shape).
 ///
 /// The lifecycle is isomorphic to other resident components in the repo: `start()` is idempotent; `suspend()` is gate deactivation

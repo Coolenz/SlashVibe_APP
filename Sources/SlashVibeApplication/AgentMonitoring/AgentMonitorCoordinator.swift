@@ -18,7 +18,7 @@ public actor AgentMonitorCoordinator {
     private let writebackPort: UserInputWritebackPort
     private let jumpPort: JumpAnchorExecutionPort
 
-    /// Process start time query (design/perception.md "A2.4 Zombie-turn check"): Composition
+    /// Process start time query (design/perception.md "Zombie-turn check"): Composition
     /// injects the Infrastructure implementation (`ProcessStartTime.query`), consumed by zombie-turn death judgment.
     private let processLaunchTime: @Sendable (Int32) -> ProcessLaunchTimeQuery
 
@@ -280,7 +280,7 @@ public actor AgentMonitorCoordinator {
 
     /// userAction dismiss write-back: the action takes the request default (form→decline, original-app verification→cancel),
     /// consumed by a single UI button. On successful submission → optimistically record `.userActionDismissed` (`{ok:true}` only means
-    /// dispatched; verified by the request disappearing from the snapshot, C05 semantics).
+    /// dispatched; verified by the request disappearing from the snapshot, codex-contracts.md "Cross-channel correlation and response").
     public func submitUserActionDismissal(_ request: UserActionRequest) async throws {
         let dismissal = try UserActionDismissal(
             request: request, action: request.defaultDismissalAction

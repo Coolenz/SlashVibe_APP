@@ -8,7 +8,7 @@ import SlashVibeDeviceProtocols
 /// The reducer executes no side effects, does not call `Date()`, and holds no state; all time comes from the observation.
 /// The coordinator is responsible for calling this reducer serially, executing effects, and publishing snapshots.
 ///
-/// **Bookkeeping model** (design/perception.md A1 "display formula", "A2.1 Bookkeeping"): this reducer
+/// **Bookkeeping model** (design/perception.md "Display formula", "Bookkeeping"): this reducer
 /// only does content folding — merging an observation's content into the content table, and classifying presence facts (direct activity
 /// messages, source-side end) into `PresenceInput` for the presence fold (`PresenceReducer`) to book.
 /// Display is derived by the formula of `AgentPresenceIndex` (display = present ∧ fresh), and completion notification / withdrawal is decided by
@@ -67,7 +67,7 @@ public enum AgentObservationReducer {
         return false
     }
 
-    /// Content fold dispatch (design/perception.md "A2.1 Bookkeeping" "A2.3 End not flipped").
+    /// Content fold dispatch (design/perception.md "Bookkeeping" "Revoking an end").
     ///
     /// Disposition is driven by the presence fold's content admission judgment; this function does not read the contact ledger:
     /// - An ended record (previously contacted ∧ now not present, both computed on the fly) can be reopened (resume) only by a direct input

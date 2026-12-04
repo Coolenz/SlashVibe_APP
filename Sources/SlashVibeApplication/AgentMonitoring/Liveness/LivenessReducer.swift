@@ -1,17 +1,17 @@
 import Foundation
 import SlashVibeDomain
 
-/// Probe entry point (design/perception.md "A2.1 Bookkeeping", "A2.2 Ending and
-/// presence contact").
+/// Probe entry point (design/perception.md "Bookkeeping",
+/// "End and presence contact").
 ///
 /// All presence-side bookkeeping — binding guard, validity period, probe binding, dual judgment clocks, and the wrap-up
 /// after each probe — is centralized in `PresenceReducer.ingest(.probe)`. This type only composes:
 /// - forwards the binding fact reported by the fold to the content axis's zombie-turn check (`ZombieTurnReducer`,
-///   design/perception.md "A2.4 Zombie-turn check");
+///   design/perception.md "Zombie-turn check");
 /// - assembles the user-visible effect gate (`DisplayEffectGate`): a death judgment during hiding is not news.
 ///
 /// An alive arriving after the end is a revival — holding a contact refresh is the revival, with no dedicated branch needed.
-/// (A2.3).
+/// (design/perception.md "Revoking an end").
 public enum LivenessReducer {
 
     public static func reduce(

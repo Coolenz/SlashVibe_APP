@@ -26,7 +26,7 @@ struct ClaudeRegistryReadDiagnostics: Sendable, Equatable {
     var isEventPathSuspected: Bool
 }
 
-/// Claude registry source (design/read-layer.md "A6 Unified Read Layer"):
+/// Claude registry source (design/read-layer.md "Unified read layer"):
 /// the read owner of `~/.claude/sessions/<pid>.json`, conforming to the manifest snapshot stream
 /// (`SessionManifestSource`) — the sole signal source for CLI runtime discovery
 /// (discovery routing table: CLI (runtime) = registry FSEvents + TTL).
@@ -96,8 +96,8 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
     private var reportedDrift: Set<String> = []
 
     /// Calibrated value domain of entrypoint (extracted from the claude 2.1.308 binary: the union of the entry-mapping switch,
-    /// the attended allowlist and the resume mask set; full record in design/claude.md "Claude
-    /// → headless entry filtering"). Entries outside the domain are still let through, but an instrumentation warning is raised — value-domain drift means the filtering
+    /// the attended allowlist and the resume mask set; full record in design/agents/claude.md "Headless
+    /// entry filter"). Entries outside the domain are still let through, but an instrumentation warning is raised — value-domain drift means the filtering
     /// calibration lags upstream, and the extractor must be rerun to verify.
     private static let calibratedEntrypoints: Set<String> = [
         "cli", "claude-desktop", "claude-desktop-3p", "claude-vscode",
@@ -169,7 +169,7 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
     /// Cold-start reconciliation runs in the consumer task — it includes the `livePIDs` process probe (spawning pgrep),
     /// which must not land on the `activate()` caller thread (often the main thread). Each activation round resubscribes to the event stream:
     /// cancelling the previous consumer task only terminates its own subscription. Create the consumer task first, then
-    /// `watcher.activate()` (assembly order constraint A5: start the stream's consumer first, then activate the producer).
+    /// `watcher.activate()` (assembly-order constraint, design/mechanisms.md "Startup, pause and exit": start the stream's consumer first, then activate the producer).
     public func activate() {
         if isStopped {
             preconditionFailure("activate() after shutdown(): manifest source has terminated and cannot be revived")

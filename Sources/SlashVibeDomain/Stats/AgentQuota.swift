@@ -2,9 +2,10 @@ import Foundation
 
 /// Domain types for Agent quota observation. A source observation (host-side IPC source of truth), distinct from the embedded
 /// hardware display's projection `TokenProviderMetricSnapshot` (CDC projection, a separate concern). See
-/// `docs/modules/AgentMonitoring/design/codex.md` B1 "Agent quota observation" for details.
+/// `docs/modules/AgentMonitoring/design/agents/codex.md` "Side channels" for details.
 ///
-/// IPC push only (`account/rateLimits/updated`); no fallback, and with no data it is hidden.
+/// Read from the Codex app-server (`account/rateLimits/read`); the parser also accepts the desktop
+/// `account/rateLimits/updated` broadcast. No fallback, and with no data it is hidden.
 
 /// A single quota window (primary = 5h, secondary = weekly, Codex semantics).
 /// `windowMinutes` carries the real duration, and the UI does not hard-code 5h/weekly copy.

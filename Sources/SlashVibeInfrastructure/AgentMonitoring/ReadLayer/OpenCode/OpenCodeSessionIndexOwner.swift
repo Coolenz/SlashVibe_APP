@@ -14,7 +14,7 @@ import SQLite3
 ///   (identifies the session) and `parent_id` (distinguishes child sessions); a missing table or missing required column = drift, stop reading; the other columns
 ///   are optional, columns are assembled per `PRAGMA table_info`, and a missing column only nulls that column's field.
 /// - Only top-level sessions are delivered: child sessions (`parent_id` non-empty) belong to the parent session and do not create a separate card.
-/// - Activity time (acceptance table C10) takes `max(time_busy, time_idle)`: advanced only at turn start and end;
+/// - Activity time (design/agents/opencode.md "Discovery") takes `max(time_busy, time_idle)`: advanced only at turn start and end;
 ///   when both columns are missing the activity value is empty, and the discovery side skips it by `.skip` (the missing semantics of `OpenCodeSessionIngress.refresh()`
 ///   ). `time_updated` is advanced by renames and archiving and is not used as activity time.
 /// - Archived = `time_archived` non-empty; deleted = the whole row vanishes (no tombstone, ingress wraps up by tracked state).

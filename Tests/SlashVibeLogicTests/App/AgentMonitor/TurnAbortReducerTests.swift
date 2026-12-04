@@ -5,7 +5,7 @@ import SlashVibeApplication
 
 /// Reducer reduction tests for the abort turn outcome.
 ///
-/// Corresponds to design/perception.md "A2.6 Abort":
+/// Corresponds to design/perception.md "Abort":
 /// - A working Turn receiving `.aborted` → aborted terminal + upsertCompletion
 /// - hook Stop reports completed first (direct), and rollout turn_aborted (persisted) arrives later
 ///   → allows the completed → aborted reversal (abort-specific persisted>direct exception)

@@ -1,7 +1,7 @@
 import Foundation
 import SlashVibeDomain
 
-/// Presence table row (design/perception.md "A2.1 Bookkeeping"): the presence facts of one
+/// Presence table row (design/perception.md "Bookkeeping"): the presence facts of one
 /// Session — contact ledger and probe binding, joined to the content table by sessionID
 /// (`AgentPresenceIndex.ContentRecord`).
 ///

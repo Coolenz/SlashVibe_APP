@@ -2,7 +2,7 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-/// Read-signal outlet (design/read-layer.md "A6 Unified Read Layer"): fan-in the viewing edges of each
+/// Read-signal outlet (design/read-layer.md "Unified read layer"): fan-in the viewing edges of each
 /// provider's `SessionViewedSource`, fan-out to all consumers (the CDC
 /// device link, the Island debug synthesizer). Stateless, zero synthesis — establishing and
 /// clearing unread is managed by each consumer itself; this outlet only carries the one-shot signal "this session has been viewed by the user".
@@ -24,7 +24,7 @@ public actor SessionViewedFanout: MonitoringLifecycle {
         self.viewedSources = viewedSources
     }
 
-    /// Subscribe to all input sources (A5: consumers before producers — the viewed stream buffers
+    /// Subscribe to all input sources (design/mechanisms.md "Startup, pause and exit": consumers before producers — the viewed stream buffers
     /// `bufferingNewest(64)`, so a late subscription loses events). Idempotent; cannot be reactivated after the terminal state.
     public func activate() async {
         guard !isStarted, !isStopped else { return }

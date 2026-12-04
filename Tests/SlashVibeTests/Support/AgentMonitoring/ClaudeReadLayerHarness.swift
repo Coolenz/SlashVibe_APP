@@ -3,7 +3,7 @@ import SlashVibeDeviceProtocols
 import SlashVibeDomain
 @testable import SlashVibeInfrastructure
 
-/// Shared assembly of the Claude read-layer test world (design/read-layer.md "A6 Unified Read Layer").
+/// Shared assembly of the Claude read-layer test world (design/read-layer.md "Unified read layer").
 ///
 /// Isomorphic to the production path: a real GUI store source + registry source (temp directory, FSEvents active) + real
 /// tail pool + real ingress (consuming the manifest stream). Driving is done directly by tests, corresponding to the production engine cadence:
@@ -76,7 +76,7 @@ final class ClaudeReadLayerWorld: @unchecked Sendable {
     let recorder: ClaudeIngressBatchRecorder
     private let pump: Task<Void, Never>
 
-    /// Assembly order matches the production Runtime (A5 invariant): the ingress consumer starts first, the two sources then
+    /// Assembly order matches the production Runtime (assembly-order invariant, design/mechanisms.md "Startup, pause and exit"): the ingress consumer starts first, the two sources then
     /// start (cold-start batches enter the buffer without loss).
     static func make(
         isToolReachable: @escaping @Sendable () -> Bool = { true },

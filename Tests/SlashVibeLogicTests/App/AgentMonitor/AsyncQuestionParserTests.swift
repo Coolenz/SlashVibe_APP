@@ -4,7 +4,7 @@ import Testing
 
 /// Byte-level contract regression tests for `CodexAsyncQuestionParser`.
 ///
-/// Authority: codex-contracts.md "Lifecycle and writeback contract of async questions" (C06).
+/// Authority: codex-contracts.md "Lifecycle and write-back of the async question".
 /// The desktop compares question identity by **string equality** (answered detection + banner collapse),
 /// so the identity string must be byte-for-byte identical to the desktop's `JSON.stringify` output — compact, no space after commas.
 /// Counter-example confirmed by sampling: the probe once hand-sent an identity string with spaces (`[\"tool\", \"id\", 0]`),

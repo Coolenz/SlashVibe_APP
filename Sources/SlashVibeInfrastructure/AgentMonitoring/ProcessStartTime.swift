@@ -6,7 +6,7 @@ import SlashVibeDomain
 ///
 /// Process start-time query (macOS OS adapter).
 ///
-/// The zombie-turn death judgment (design/perception.md "A2.4 Zombie-turn check") consumes the three-valued form
+/// The zombie-turn death judgment (design/perception.md "Zombie-turn check") consumes the three-valued form
 /// `query(_:)`: whether the agent process recorded on the turn is still alive. The GUI host identity and the liveness evidence
 /// sources (CLI window /
 /// registry-held processes) share the `forPID` implementation, avoiding proc_pidinfo logic scattered in two places.
@@ -19,7 +19,7 @@ public enum ProcessStartTime {
     }
 
     /// Three-valued query (`proc_pidinfo(PROC_PIDTBSDINFO)`, one syscall; criteria in
-    /// design/perception.md "A2.4 Zombie-turn check"): complete struct = alive; on failure
+    /// design/perception.md "Zombie-turn check"): complete struct = alive; on failure
     /// errno==ESRCH = gone (no such process, which can support a death judgment); other failures = unknown (indistinguishable from
     /// nonexistent, the judge conservatively skips).
     public static func query(_ pid: Int32) -> ProcessLaunchTimeQuery {

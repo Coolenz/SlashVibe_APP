@@ -199,7 +199,7 @@ public actor CodexIPCApprovalIngress {
             if case .userInput(let existing)? = turn.activityLog.activities.first(where: { $0.id == inputID.activityID }), !existing.isPending { continue }
             guard active, epoch == generation else { return }
             // The capability is decided by the content family (approval = writeBack, userAction = dismissOnly),
-            // and route registration failure downgrades to sourceOnly — the same structure as the C01 native approval.
+            // and route registration failure downgrades to sourceOnly — the same structure as the native command approval.
             let registered = await routeRuntime.registerApprovalRoute(for: inputID, route: request.route)
             guard active, epoch == generation else { return }
             switch request.content {

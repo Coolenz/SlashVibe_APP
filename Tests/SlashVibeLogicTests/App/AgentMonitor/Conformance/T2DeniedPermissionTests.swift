@@ -4,7 +4,7 @@ import SlashVibeDomain
 import SlashVibeInfrastructure
 import Testing
 
-/// A permission denial has no terminal event (providers.md pitfall A2).
+/// A permission denial has no hook-side terminal event (design/perception.md "Abort"); the card must not hang on it.
 ///
 /// Real denial path (captured on both providers):
 /// UserPromptSubmit(turnA) → PreToolUse → PermissionRequest → the user denies on the provider side

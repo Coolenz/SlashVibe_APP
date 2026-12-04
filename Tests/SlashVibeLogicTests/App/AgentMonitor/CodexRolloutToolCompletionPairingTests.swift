@@ -11,7 +11,7 @@ import SlashVibeApplication
 /// - hook started arrives first, rollout ended later → the row is closed in place.
 /// - rollout ended arrives first (terminalsWaitingForStart stash), hook started later
 ///   → the row is built directly with the terminal state.
-/// - the item arrives after the turn already completed → the late terminal is let through (design/reduction.md "A4 General reduction invariants"), and the row is still closed.
+/// - the item arrives after the turn already completed → the late terminal is let through (design/reduction.md "Activity"), and the row is still closed.
 @Suite struct CodexRolloutToolCompletionPairingTests {
 
     private let sessionID = SessionID(product: .codex, productSessionID: "pairing-test-session")

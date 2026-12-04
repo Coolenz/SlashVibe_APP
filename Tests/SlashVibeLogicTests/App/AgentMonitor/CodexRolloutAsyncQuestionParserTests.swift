@@ -3,7 +3,7 @@ import SlashVibeDomain
 import SlashVibeInfrastructure
 import Testing
 
-/// Regression tests for `CodexRolloutParser` parsing of async questions (C06, `request_user_input_async`).
+/// Regression tests for `CodexRolloutParser` parsing of async questions (`request_user_input_async`).
 ///
 /// The fixtures come from a real-device sampling (thread 01a0c39e…, GPT-6-Astra):
 /// - Question: the `AgentMessage` of `item_completed` carries `delivery=async` + `questions`;

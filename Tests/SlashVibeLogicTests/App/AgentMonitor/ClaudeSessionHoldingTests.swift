@@ -2,8 +2,8 @@ import Testing
 @testable import SlashVibeInfrastructure
 
 /// `ClaudeSessionHolding.isInteractive`: interactive-entrypoint decision matrix (blocklist strategy:
-/// whole known non-interactive families are excluded, unknown values pass). Value domain calibration: design/claude.md, section "Claude →
-/// Headless entry filtering".
+/// whole known non-interactive families are excluded, unknown values pass). Value domain calibration: design/agents/claude.md, section "Headless
+/// entry filter".
 @Suite struct ClaudeSessionHoldingTests {
 
     /// Row = (entrypoint, kind, interactive); `"-"` means the field is missing. Four partitions (interactive entrypoints /

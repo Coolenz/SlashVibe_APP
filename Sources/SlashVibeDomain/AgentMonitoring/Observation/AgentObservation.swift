@@ -28,7 +28,7 @@ public struct AgentObservation: Sendable, Equatable, Codable {
     public let orderingStream: OrderingStream?
 
     /// The agent process that executed this turn (the direct parent of the relay in the hook frame's ancestry chain = the process that launched the frame;
-    /// design/perception.md "A2.4 Zombie-turn check"). nil = no record (ancestry unavailable
+    /// design/perception.md "Zombie-turn check"). nil = no record (ancestry unavailable
     /// or a non-hook source), and death verdicts do not apply to turns with no record. A runtime fact, not part of Codable
     /// (replay batches have no such record, same as the "replay batches carry no credentials" principle).
     public let executor: AncestorProcess?

@@ -2,7 +2,7 @@ import CoreServices
 import Foundation
 import SlashVibeDeviceProtocols
 
-/// FSEvents wrapper (design/read-layer.md "A6 Unified Read Layer"): it only answers "which paths in the directory tree changed",
+/// FSEvents wrapper (design/read-layer.md "Unified read layer"): it only answers "which paths in the directory tree changed",
 /// without reading content or parsing — after receiving an event the owner re-reads files itself and delivers an entry snapshot (the driving mode
 /// only decides when to read, and the stream shape decides what to deliver).
 ///

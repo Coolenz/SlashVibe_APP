@@ -5,7 +5,7 @@ import SlashVibeApplication
 
 /// `LivenessReducer`: scan domain = tool-reachable domain.
 ///
-/// Corresponds to design/perception.md "A2 Derivation rules" liveness reduction:
+/// Corresponds to design/perception.md "Derivation rules" liveness reduction:
 /// - First report creates the binding: alive refreshes the hold window (= (tolerated absences + 1) × probe tick)
 /// - Afterwards: alive refreshes the hold window again; when the window expires (bestEffort 9s / authoritative 6s) → ended
 ///   phase (`endedAt` = expiry time computed on the spot, not persisted) + the display gate re-emits the card withdrawal

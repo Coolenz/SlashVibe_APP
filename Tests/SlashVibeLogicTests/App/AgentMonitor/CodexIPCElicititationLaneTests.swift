@@ -4,7 +4,7 @@ import SlashVibeApplication
 @testable import SlashVibeInfrastructure
 import Testing
 
-/// Parsing and ingestion regression tests for the MCP elicitation lane (C08 tool approval + C09 form).
+/// Parsing and ingestion regression tests for the MCP elicitation lane (MCP tool approval + MCP form).
 ///
 /// The fixture shapes come from a real-device capture: verbatim params of the form node and the `mcp_tool_call` approval node.
 /// Coverage: classification rules (kind marker first, then schema empty/non-empty, not by method name),

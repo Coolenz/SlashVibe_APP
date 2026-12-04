@@ -8,7 +8,7 @@ import SlashVibeApplication
 ///
 /// After a session ends (source-side end / contact expiry) and is then resumed: a direct
 /// event delivered by the hook relay (SessionStart / UserPromptSubmit) that is not earlier than the expiry → the ended record is reset
-/// and rebuilt as a whole (old presence discarded). Direct events are distinguished by type (A2.1):
+/// and rebuilt as a whole (old presence discarded). Direct events are distinguished by type (design/perception.md "Bookkeeping"):
 /// SessionStart (.session) only builds a candidate (phantom gate), and probe .alive moves it to present;
 /// non-SessionStart direct (.turn/.activity) is proof of real activity → transitions straight to present.
 /// Persisted evidence (rollout rediscovery / directory-page synthesized started) must not reopen, and a repeated
@@ -112,7 +112,7 @@ import SlashVibeApplication
             in: registry)
 
         // Non-SessionStart direct (.turn = UserPromptSubmit) is proof of real activity → transitions
-        // straight to present (A2.1). Turn content is reduced into the present session as usual.
+        // straight to present (design/perception.md "Bookkeeping"). Turn content is reduced into the present session as usual.
         // Reset semantics: the old turn does not revive, and the new turn starts.
         guard case .present(let presence, _) = reduction.registry.sessions[sessionID] else {
             Issue.record("expected re-founded present phase after direct turn revival")

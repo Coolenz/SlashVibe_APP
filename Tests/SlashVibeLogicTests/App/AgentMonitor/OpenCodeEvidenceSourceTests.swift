@@ -122,7 +122,7 @@ import Testing
                 return
             }
         case .serviceDown:
-            // Acceptance table D2: when the service is absent, everything is authoritatively absent.
+            // design/agents/opencode.md "Perception": when the service is absent, everything is authoritatively absent.
             guard case .absent(.authoritative)? = batch.first?.liveness else {
                 Issue.record("expected absent(authoritative), got \(String(describing: batch.first?.liveness))")
                 return

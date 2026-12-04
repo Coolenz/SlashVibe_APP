@@ -8,8 +8,8 @@ public struct ClaudeSessionRegistryEntry: Sendable, Equatable {
     public let productSessionID: String
     /// Entry-lineage marker self-reported by the process (entry `entrypoint`; the writer passes the environment variable
     /// `CLAUDE_CODE_ENTRYPOINT` through verbatim — terminal interactive `"cli"`, desktop `"claude-desktop(-3p)"`,
-    /// the SDK one-shot `"sdk-cli"` family, etc.; for the full calibrated value domain see design/claude.md "Claude →
-    /// headless entry filtering"). Basis for headless filtering; unknown values are let through (blacklist policy, to avoid wrongly killing
+    /// the SDK one-shot `"sdk-cli"` family, etc.; for the full calibrated value domain see design/agents/claude.md "Headless entry
+    /// filter"). Basis for headless filtering; unknown values are let through (blacklist policy, to avoid wrongly killing
     /// future legitimate entries).
     public let entrypoint: String?
     /// Session kind self-declared by the upstream (entry `kind`): `interactive` / `bg` (background task) /

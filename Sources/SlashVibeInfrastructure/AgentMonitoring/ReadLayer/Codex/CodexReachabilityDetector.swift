@@ -1,7 +1,7 @@
 import Foundation
 import SlashVibeDomain
 
-/// Codex reachability probe memo (design/read-layer.md section "A6 Unified read layer").
+/// Codex reachability probe memo (design/read-layer.md section "Unified read layer").
 ///
 /// Liveness evidence and the ingress reachability gate share the same set of process probes (lsof CLI windows + GUI
 /// host process). This type is the sole owner of these probes: within the TTL

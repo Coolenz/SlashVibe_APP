@@ -4,7 +4,7 @@ import SQLite3
 import SlashVibeDomain
 @testable import SlashVibeInfrastructure
 
-/// Shared assembly of the Codex read-layer test world (design/read-layer.md section "A6 Unified read layer").
+/// Shared assembly of the Codex read-layer test world (design/read-layer.md section "Unified read layer").
 ///
 /// Isomorphic to the production path: a real threads persistent index source (a temp `~/.codex`-shaped directory, FSEvents
 /// active) + a real tail pool + real ingress (consuming the manifest stream). Driving is done directly by tests, corresponding to the production
@@ -34,7 +34,7 @@ final class CodexReadLayerWorld: @unchecked Sendable {
     let clockBox: ClockBox
     private let pump: Task<Void, Never>
 
-    /// Assembly order matches the production Runtime (A5 invariant): the ingress consumer starts first, the source
+    /// Assembly order matches the production Runtime (assembly-order invariant, design/mechanisms.md "Startup, pause and exit"): the ingress consumer starts first, the source
     /// starts afterwards (cold-start batches enter the buffer without loss).
     static func make(
         appRunning: any AgentAppRunStateSource,

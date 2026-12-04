@@ -1,6 +1,6 @@
 import Foundation
 
-/// Three-valued result of a process launch-time query (design/perception.md "A2.4 Zombie-turn check"):
+/// Three-valued result of a process launch-time query (design/perception.md "Zombie-turn check"):
 ///
 /// `gone` and `unknown` must be distinguishable: the former is the positive fact "the process does not exist" and can support
 /// a death verdict; the latter is a failure of the query itself (permissions etc.), and the judge must conservatively skip.

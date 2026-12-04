@@ -4,8 +4,8 @@ import SlashVibeDomain
 import SlashVibeApplication
 
 /// `PresenceReducer`: the single reduction entry of the presence axis — binding guard, per-record bookkeeping, decision clock
-/// (arrival timeline), tick-level wrap-up (design/perception.md "A2.1 Bookkeeping" "A2.2 Ending and
-/// presence validity").
+/// (arrival timeline), tick-level wrap-up (design/perception.md "Bookkeeping"
+/// "End and presence contact").
 @Suite struct PresenceReducerTests {
 
     private let sessionID = SessionID(product: .codex, productSessionID: "presence-reducer-session")

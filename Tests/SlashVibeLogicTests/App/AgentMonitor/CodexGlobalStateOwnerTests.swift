@@ -4,7 +4,7 @@ import SlashVibeDomain
 @testable import SlashVibeInfrastructure
 import Testing
 
-/// Codex global state source (design/read-layer.md section "A6 Unified Read Layer"): unread-list diff -> view event.
+/// Codex global state source (design/read-layer.md section "Unified read layer"): unread-list diff -> view event.
 /// The first read builds the baseline silently, the disappearing edge produces an event, the appearing edge is silent, a parse failure keeps the baseline, a vanished file clears the baseline,
 /// gate disabled keeps the baseline, termination ends the stream; driven by real files via FSEvents.
 @Suite struct CodexGlobalStateOwnerTests {

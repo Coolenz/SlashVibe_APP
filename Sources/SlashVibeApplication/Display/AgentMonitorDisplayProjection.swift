@@ -41,7 +41,7 @@ public struct AgentMonitorDisplayProjection: Sendable {
     ) -> TaskBoardSnapshot {
         let presences = snapshot.presences.values
             .filter { $0.currentMainTurn != nil }
-            // Device dashboard v1 does not show OpenCode sessions (providers.md onboarding profile);
+            // Device dashboard v1 does not show OpenCode sessions (design/agents/opencode.md "Presentation");
             // the entry excludes them explicitly, and an OpenCode that leaks into makeCard crashes in provider(for:) to expose it.
             .filter { $0.id.product != .openCode }
         // First order all sessions by the chosen policy, then take the first maximumTaskCount (cutting before ordering would cut off fresh-group members).

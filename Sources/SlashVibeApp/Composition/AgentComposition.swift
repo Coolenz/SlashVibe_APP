@@ -82,7 +82,7 @@ enum AgentComposition {
         let agentMonitorIngress = AgentMonitorBridgeIngress(
             routeRuntime: agentMonitorRouteRuntime,
             lanes: [
-                // Claude does not yield (B4: yielding is a Codex-only policy).
+                // Claude declares no yield rule (design/reduction.md "Hook lane yielding").
                 .claudeCode: HookLaneConfiguration(
                     adapter: ClaudeObservationAdapter.self,
                     pairingMechanisms: [.toolPermission, .elicitationBatch]
@@ -101,8 +101,8 @@ enum AgentComposition {
                     pairingMechanisms: []
                 )
             ],
-            // Sender-process calibration corpus: one lineage line per frame (design/reduction.md "Link and Observation · sender
-            // process ancestor chain"); exporting a window with `log show` gives the calibration corpus.
+            // Sender-process calibration corpus: one lineage line per frame (design/reduction.md "Sender process
+            // ancestor chain"); exporting a window with `log show` gives the calibration corpus.
             ancestryLog: { provider, frameID, ancestry in
                 SlashVibeLog.log(
                     "hookLane.ancestry provider=\(provider) frame=\(frameID) "
@@ -169,12 +169,12 @@ enum AgentComposition {
         )
         let agentQuotaCoordinator = AgentQuotaCoordinator(sources: [codexQuotaSource, claudeQuotaSource])
 
-        // Read-layer viewed signal (design/read-layer.md "A6 Unified Read Layer"): the Codex GUI unread list is persisted in
+        // Read-layer viewed signal (design/read-layer.md "Unified read layer"): the Codex GUI unread list is persisted in
         // `~/.codex/.codex-global-state.json`; diffing the "disappearing edge" is the viewed event.
         // Unread synthesis belongs to the subscriber (device level 0x18/V5); the host level does not synthesize hasUnread;
         // this port is the device level's subscription point.
         let codexGlobalStateOwner = CodexGlobalStateOwner()
-        // Read-signal outlet (design/read-layer.md "A6 Unified Read Layer"): fan-in the two providers'
+        // Read-signal outlet (design/read-layer.md "Unified read layer"): fan-in the two providers'
         // viewed edges → fan-out to consumers (Island debug synthesizer, CDC device link).
         // Stateless, best-effort; establishing and clearing unread is managed by each consumer, not this layer.
         var claudeViewedSources: [any SessionViewedSource] = [codexGlobalStateOwner]
@@ -528,7 +528,7 @@ enum AgentComposition {
             slashvibeVersion: Self.appVersion()
         )
 
-        // Token usage derivation consumer (design/read-layer.md "A6 Unified Read Layer"): three manifest streams +
+        // Token usage derivation consumer (design/read-layer.md "Unified read layer"): every manifest stream +
         // the tails of two tail pools follow-read and count only new lines; DB writes go through the injected stats store, and physical reads all belong to the owner.
         var claudeManifests: [any SessionManifestSource] = claudeGuiSessionStoreOwners
         claudeManifests.append(claudeSessionRegistrySource)

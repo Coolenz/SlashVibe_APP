@@ -2,7 +2,7 @@ import Foundation
 @testable import SlashVibeInfrastructure
 import Testing
 
-/// Unified tick engine (design/read-layer.md "A6 Unified Read Layer"): lifecycle semantics of activation/deactivation/terminal state.
+/// Unified tick engine (design/read-layer.md "Unified read layer"): lifecycle semantics of activation/deactivation/terminal state.
 @Suite struct AgentReadTickEngineTests {
 
     @Test

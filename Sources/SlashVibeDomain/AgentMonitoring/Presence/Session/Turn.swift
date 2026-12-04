@@ -17,7 +17,7 @@ public struct Turn: Sendable, Equatable, Identifiable {
 
     public let startedAt: Date
 
-    /// The agent process that executed this turn (design/perception.md "A2.4 Zombie-turn check"):
+    /// The agent process that executed this turn (design/perception.md "Zombie-turn check"):
     /// the process record carried by the turn-start observation (the relay's direct parent in the ancestry chain, pid + launch time). nil =
     /// no record (non-hook source or ancestry unavailable), and death verdicts do not apply to turns with no record.
     public let executor: AncestorProcess?

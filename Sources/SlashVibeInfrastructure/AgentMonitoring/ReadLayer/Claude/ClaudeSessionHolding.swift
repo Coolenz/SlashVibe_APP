@@ -10,8 +10,8 @@ enum ClaudeSessionHolding {
     static let pidReuseSlack: TimeInterval = 60
 
     /// SDK direct-connection entry family (headless `claude -p` / TS / Python SDK one-shot
-    /// sessions in a clean environment); the holding judgment excludes the whole family. For value-domain calibration see design/claude.md "Claude → headless entry
-    /// filtering".
+    /// sessions in a clean environment); the holding judgment excludes the whole family. For value-domain calibration see design/agents/claude.md "Headless entry
+    /// filter".
     static let sdkEntrypoints: Set<String> = ["sdk-cli", "sdk-ts", "sdk-py"]
 
     /// Non-interactive session kinds self-declared by the upstream registry (background task / daemon / daemon worker),

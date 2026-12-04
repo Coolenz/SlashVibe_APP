@@ -4,7 +4,7 @@ import SlashVibeDomain
 @testable import SlashVibeInfrastructure
 import Testing
 
-/// Registry source (design/read-layer.md, section "A6 unified read layer"): CLI runtime discovery. The hold verdict (interactive entry ∧ live pid ∧
+/// Registry source (design/read-layer.md, section "Unified read layer"): CLI runtime discovery. The hold verdict (interactive entry ∧ live pid ∧
 /// same process instance) is completed inside the source; only live CLI sessions enter the manifest stream; recordPath is derived via cwd munge.
 @Suite struct ClaudeSessionRegistryOwnerTests {
 

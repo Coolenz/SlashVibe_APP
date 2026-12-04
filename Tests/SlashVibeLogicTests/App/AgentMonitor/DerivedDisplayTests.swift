@@ -3,7 +3,7 @@ import Testing
 import SlashVibeDomain
 import SlashVibeApplication
 
-/// Derived display (design/perception.md A1, "Display formula"): snapshot reads `shownPresences`
+/// Derived display (design/perception.md "Display formula"): snapshot reads `shownPresences`
 /// (display = present ∧ fresh, `now` is the index logical clock), and user-visible effects are gated by the before/after diff of the display set
 /// (completion notification / completion retraction).
 @Suite struct DerivedDisplayTests {

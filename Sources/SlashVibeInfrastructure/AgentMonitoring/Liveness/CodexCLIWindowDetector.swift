@@ -4,13 +4,13 @@ import SlashVibeDomain
 
 /// Probes the rollout files held by "CLI window" codex processes (activity signal).
 ///
-/// The process signal for activity judgment must distinguish TTY (design/perception.md "A2 Derivation rules"):
+/// The process signal for activity judgment must distinguish TTY (design/agents/codex.md "Perception"):
 /// - A `codex` process attached to a TTY (`TT != ??` in `ps`) = CLI window → active / idle signal.
 /// - A TTY-less resident `app-server` (child process of Codex.app) = resource cache, not counted as active.
 ///
 /// The same `lsof -c codex -F pfn` output also provides the tty device (`n/dev/ttys<N>`) and the rollout
 /// path — one probe yields both the liveness signal and the primary terminal signal needed to rebuild the jump anchor
-/// (see design/perception.md "A2.5 JumpAnchor").
+/// (see design/perception.md "JumpAnchor").
 ///
 /// Implementation: one `lsof -c codex -F pfn` fetches all codex-related fds (measured ~0.02s, negligible cost),
 /// and after parsing the "process ↔ open rollout path" mapping, only TTY-attached processes are kept.
@@ -147,7 +147,7 @@ public struct CodexCLIWindowDetector: Sendable {
         return nil
     }
 
-    /// Build a `JumpAnchor` from rebuild signals (host + tty) (see design/perception.md "A2.5 JumpAnchor").
+    /// Build a `JumpAnchor` from rebuild signals (host + tty) (see design/perception.md "JumpAnchor").
     /// Aligned with the semantics of the hook path `TerminalContextAnchor`;
     /// returns nil for an unknown host, and no dead anchor is constructed.
     public static func reconstructJumpAnchor(host: TerminalHost?, tty: String?) -> JumpAnchor? {

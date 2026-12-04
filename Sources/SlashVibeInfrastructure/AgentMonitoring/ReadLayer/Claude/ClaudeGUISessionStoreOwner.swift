@@ -2,7 +2,7 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-/// Claude GUI store source (design/read-layer.md "A6 Unified Read Layer"):
+/// Claude GUI store source (design/read-layer.md "Unified read layer"):
 /// the sole read owner of `~/Library/Application Support/Claude-3p/claude-code-sessions`,
 /// conforming to the manifest snapshot stream (`SessionManifestSource`) + viewed signal stream
 /// (`SessionViewedSource`) — the landing point of one physical read, many derivations.
@@ -128,7 +128,7 @@ public actor ClaudeGUISessionStoreOwner: SessionManifestSourceOwner, SessionView
     /// Idempotent; cannot be started again after the terminal state. Cold-start reconciliation runs in the consumer task — the full disk read and
     /// transcript existence check do not land on the caller thread. Each activation round resubscribes to the event stream: cancelling the previous
     /// consumer task only terminates its own subscription. Create the consumer task first, then `watcher.activate()`
-    /// (assembly order constraint A5: start the stream's consumer first, then activate the producer).
+    /// (assembly-order constraint, design/mechanisms.md "Startup, pause and exit": start the stream's consumer first, then activate the producer).
     public func activate() {
         if isStopped {
             preconditionFailure("activate() after shutdown(): manifest source has terminated and cannot be revived")

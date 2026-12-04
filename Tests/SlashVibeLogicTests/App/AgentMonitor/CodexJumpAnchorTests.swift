@@ -121,7 +121,7 @@ import Testing
 
     @Test
     func manifestDiscoveryEmitsGuiDeepLinkWhenSessionNotHeldByCliWindow() async throws {
-        // lsof has no output → no CLI window holds it → give a deep link when the GUI is reachable (C2).
+        // lsof has no output → no CLI window holds it → give a deep link when the GUI is reachable (design/agents/codex.md "User actions").
         let id = "aaaaaaaa-0000-0000-0000-000000000002"
         let world = try await CodexReadLayerWorld.make(
             appRunning: AlwaysRunningAppStub(),

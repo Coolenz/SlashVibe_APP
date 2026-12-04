@@ -2,7 +2,7 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 
-/// Tail pool implementation of `FileTailSource` (shared by Claude/Codex, design/read-layer.md "A6 Unified Read Layer").
+/// Tail pool implementation of `FileTailSource` (shared by Claude/Codex, design/read-layer.md "Unified read layer").
 ///
 /// Pooling responsibilities (all inside the pool; consumers see only lines):
 /// - **One physical read, many derivations**: the same path is read only once per tick, and line increments are dispatched per
