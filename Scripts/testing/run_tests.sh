@@ -176,7 +176,7 @@ LOGIC_TEST_TARGET="SlashVibeLogicTests"
 # Test builds have no team to sign with on a clean checkout; signing.zsh decides and names the choice
 # (ad-hoc when the project names no team, the project's own settings otherwise).
 source "$ROOT_DIR/Scripts/lib/signing.zsh"
-set_test_signing_overrides "$PROJECT_PATH"
+set_test_signing_overrides "$PROJECT_PATH/project.pbxproj"
 if [[ -z "${SLASHVIBE_TEST_CHILD:-}" ]]; then
     print -r -- "test signing: $TEST_SIGNING_DESCRIPTION"
 fi

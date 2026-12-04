@@ -159,7 +159,7 @@ fi
 # Test builds have no team to sign with on a clean checkout; signing.zsh decides and names the choice,
 # the same way run_tests.sh does (ad-hoc when the project names no team).
 source "$ROOT_DIR/Scripts/lib/signing.zsh"
-set_test_signing_overrides "$PROJECT_PATH"
+set_test_signing_overrides "$PROJECT_PATH/project.pbxproj"
 typeset -a PHASE_LABELS
 typeset -A PHASE_BUNDLES PHASE_LOGS PHASE_EXITS PHASE_HOST_READY PHASE_ELAPSED
 TEST_RUN_LABEL="single-${ACTION}"
