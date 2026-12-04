@@ -1,118 +1,82 @@
----
-doc_type: architecture
-status: accepted
-project: slashvibe
-scope: module
-module: AgentMonitoring
-tags:
-  - agent-monitor
-  - domain
----
+# System collaboration
 
-# Part C System collaboration and end-to-end flow
+Agent Monitor spans five targets: `SlashVibeAgentBridge`, `SlashVibeDomain`, `SlashVibeInfrastructure`, `SlashVibeApplication` and `SlashVibeApp`. The business source of truth is the `AgentPresenceIndex` held by `AgentMonitorCoordinator` (an actor); every mutation publishes one consolidated `AgentMonitorSnapshot`.
 
-## Current implementation
+## Module responsibility table
 
-Agent Monitor works across four targets. The business source of truth is the `AgentPresenceIndex` held by
-`AgentMonitorCoordinator` (actor); every mutation publishes a consolidated
-`AgentMonitorSnapshot`.
+Paths are relative to `Sources/`; a row that starts with `AgentMonitoring/` is under `SlashVibeInfrastructure/`.
 
 | Module | Responsibility |
-|------|------|
-| `SlashVibeAgentBridge` | Hook helper executable: stdin JSON → Unix socket; Permission/Question block until resolution |
-| `SlashVibeInfrastructure/AgentMonitoring/Transport` | `HookTransport`, `HookJSON` frame parsing |
-| `.../Providers/{Claude,Codex}` | Payload parsing, redaction, identity normalization → `AgentObservation` |
-| `.../Hooks` | Hook installation, health checks, relay deployment |
-| `.../ReadLayer` | Persistent ingress for Codex rollout / Claude transcript and probe evidence sources (`Codex/`, `Claude/` = owner + ingress + `CodexEvidenceSource` / `ClaudeEvidenceSource`); the root = shared primitives such as the tail pool and manifest readers |
-| `.../Navigation` | `JumpAnchorExecutor` — the platform implementation of `JumpAnchorExecutionPort` (NSWorkspace / Process / osascript) |
-| `.../IPC` | Codex IPC reply client and snapshot / approval / question parsing |
-| `.../Liveness` | `*AppRunningDetector` — the platform implementation of `AgentAppRunStateSource` (`NSRunningApplication` GUI-open signal + host process identity) |
-| `SlashVibeApplication/AgentMonitoring` | `Ingress/` (bridge ingress, hook lane assembly), `Observation/` (`AgentObservationReducer`, etc.), `Liveness/` (`SessionLivenessScanner` + `LivenessReducer`), `Registry/` (`AgentPresenceIndex` and session bookkeeping), `Projection/` (display gating, snapshots), `Writeback/` |
-| `SlashVibeApp/Overlays/AgentIsland` | Island UI and snapshot projection |
-
-Assembly entry: [`AgentComposition.swift`](../../../../Sources/SlashVibeApp/Composition/AgentComposition.swift).
+|---|---|
+| `SlashVibeAgentBridge` | The hook relay (product `agent-hook-bridge`, deployed as `hook-relay`): stdin JSON → Unix socket; a frame that needs a decision blocks until the reply |
+| `SlashVibeDomain/AgentMonitoring` | The observation and presence model and the ports; the cross-frame pairing (`HookToolPermissionBinder`, `HookElicitationPairer`); the async-question envelope parser (`CodexAsyncQuestionParser`) |
+| `AgentMonitoring/Transport` | `HookTransport` and the hook frame types |
+| `AgentMonitoring/Providers/{Claude,Codex,OpenCode}` | Payload parsing, validation and identity normalization → `AgentObservation`. Text is trimmed and cut to 1,200 characters (`HookText.sanitized`); nothing is redacted |
+| `AgentMonitoring/Hooks` | Hook installation, health checks, relay deployment |
+| `AgentMonitoring/ReadLayer` | Persisted ingress for the Codex rollout, the Claude transcript, the OpenCode database and the Grok cache, plus the evidence sources. The root holds the shared primitives: the tail pool, `RolloutFileLocator`, the directory watchers and the tick engine |
+| `AgentMonitoring/Navigation` | `JumpAnchorExecutor`, the platform implementation of `JumpAnchorExecutionPort` (NSWorkspace / Process / osascript) |
+| `AgentMonitoring/IPC` | The Codex IPC reply client and the snapshot, approval and elicitation parsers |
+| `AgentMonitoring/Liveness` | The `*AppRunningDetector` types, the platform implementation of `AgentAppRunStateSource` (the `NSRunningApplication` GUI-open signal and the host process identity), and `CodexCLIWindowDetector` |
+| `SlashVibeApplication/AgentMonitoring` | `Ingress/`, `Observation/` (the reducers), `Presence/`, `Liveness/`, `Registry/` (`AgentPresenceIndex`), `Projection/`, `Writeback/` |
+| `SlashVibeApp/Composition` | Assembly: `AgentComposition`, `AgentMonitoringRuntime`, `AppDependencies` |
+| `SlashVibeApp/Overlays/AgentIsland` | The Agent Island and its snapshot projection |
 
 ## Bridge ingress (live hook)
 
 ```text
-Provider CLI/IDE hook
+Provider hook (CLI or IDE)
         ↓
-agent-hook-bridge (SlashVibeAgentBridge)
+hook-relay (SlashVibeAgentBridge)
         ↓
-HookTransport → *ObservationAdapter
+HookTransport (Infrastructure) → HookIngestFrame stream
         ↓
-(if any) register response route
+AgentMonitorBridgeIngress (Application):
+    lane validation → provider adapter → approval yield → cross-frame pairing → route registration
         ↓
-AgentMonitorBridgeIngress → AgentMonitorCoordinator
-        ↓
-AgentObservationReducer → AgentPresenceIndex
+AgentMonitorCoordinator.ingest → AgentObservationReducer → AgentPresenceIndex
 ```
 
-The adapter is a pure-function boundary: parse, validate, redact, normalize identity; it does **not** hold Session business state.
-The Permission→Tool binding is done at the adapter layer (see [A4 Activity](reduction.md#activity)).
+- The adapter (`HookObservationAdapter`) is a pure function that the bridge ingress calls. It parses, validates and normalizes identity, and holds no session state.
+- The Permission → Tool binding runs in the bridge ingress through `HookToolPermissionBinder` (see [Activity](reduction.md#activity)).
+- A blocking frame that the bridge ingress rejects, or that carries no write-back request, releases its connection (see [the data plane](data-plane.md)).
 
 ## Persisted ingress (Codex rollout / Claude transcript)
 
-For implementation details see [B1](codex.md) / [B2](claude.md). When persisted and live conflict:
-a direct event takes precedence over persisted; at the same level failed takes precedence over completed.
+The agent details are in [codex.md](agents/codex.md) and [claude.md](agents/claude.md). For the same field, the observation with the newer `occurredAt` wins; at equal times a direct event wins over a persisted record (`ObservationPriority`). A terminal turn accepts no second outcome, except the rejudge from `.completed` to `.aborted` (see [Abort](perception.md#abort)).
 
 ## Outbound (writeback / jump / completion)
 
 ```text
-User Approval / Question submission
+The user submits a decision (approval, answer, plan approval or reminder dismissal)
         ↓
-UserInputWritebackPort (Writeback coordinator)
+AgentMonitorCoordinator.submit → AgentWritebackCoordinator → UserInputWritebackPort
         ↓
-Infrastructure writes back to the Agent (hook relay / Codex IPC follower)
+Infrastructure writes back (hook relay reply / Codex IPC follower method)
         ↓
-writeback succeeds → reducer records resolution → snapshot commit
-
-JumpAnchorExecutionPort → precise jump to terminal / IDE / Codex.app
-CompletionNotifier → completion card upsert / remove (user has handled it)
+success → the coordinator records the resolution on the request → one snapshot
 ```
 
-- A Codex CLI question: with no response route it is `.sourceOnly` from first display.
-  A Codex.app question can be upgraded to `.writeBack` via the IPC lane
-  (see [B1](codex.md)).
-- The `decision.updatedInput` of Claude AskUserQuestion is a full tool input replacement:
-  the relay echoes the original `tool_input.questions`, then merges `answers`; returning only answers is
-  rejected by the Claude schema.
-- When Writeback returns `.routeUnavailable`, the Application revokes the writeback capability
-  within the same user action and publishes a consolidated snapshot.
+- A Codex native desktop approval is resolved by the source: a successful submit only records that the decision was sent, and the request closes when the desktop snapshot no longer lists it (see [codex-contracts.md](agents/codex-contracts.md)).
+- A Codex CLI question has no response route and is `.sourceOnly` from its first display; a Codex desktop question can be upgraded to `.writeBack` by the IPC lane.
+- For a Claude `AskUserQuestion`, the hook reply carries the whole tool input: the relay echoes the original `tool_input.questions` and merges the answers in, because Claude rejects the answers alone.
+- When a write-back returns `.routeUnavailable`, Application revokes the write-back capability within the same user action and publishes one consolidated snapshot.
+- `JumpAnchorExecutionPort` jumps to a terminal tab or pane, a VS Code window, Codex.app, Claude Desktop, the Grok Bot app or an OpenCode TUI (see [JumpAnchor](perception.md#jumpanchor)).
+- Completion notifications are one-way: `CompletionNotificationAdapter` feeds `IslandUnreadTracker`. `removeCompletion` is produced when a new main turn replaces the old one, or when a session whose turn is terminal leaves the display set.
 
 ## Quota and usage observation (side channel)
 
-Quota and token usage do not enter `AgentMonitorSnapshot`; they are a separate side channel; the source of truth in code is
-`Sources/**/Stats/` and `Device/Application/Display/`.
+Quota and token usage stay out of `AgentMonitorSnapshot`. The types are in `SlashVibeDomain/Stats/` and `SlashVibeApplication/Display/`, the sources in `SlashVibeInfrastructure/Stats/`, the token-usage counter in `AgentMonitoring/ReadLayer/SessionTokenUsageTracker.swift`, and the hardware projection types in `SlashVibeDeviceProtocols/Display/`.
 
-- **Shared reduction**: `AgentQuotaCoordinator` (actor) keeps the latest `observedAt` per agentId;
-  out-of-order older values do not overwrite; one ingest, one consolidated publish. Domain shapes
-  (`SlashVibeDomain/Stats/AgentQuota.swift`): `AgentQuotaWindow` (usedPercent +
-  windowMinutes / resetsAt — the UI does not hardcode 5h/weekly copy), `AgentQuotaSource`
-  (push protocol, failure = stream termination) + `AgentQuotaError`.
-- **Sources**: Codex = app-server `account/rateLimits/read` ([B1](codex.md));
-  Claude = statusLine push + Desktop cache ([B2](claude.md)). Failure = all nil, unavailable;
-  no balance is fabricated.
-- **Island card header row**: the end of the session card's header path row shows the account quota (remaining-balance semantics); data is
-  looked up in the quota map by provider, and a snapshot with no main window = the row does not appear (silent contract; the desktop has no prior slot).
-- **Embedded projection**: `TokenProviderMetricSnapshot` (`Device/Domain`) is the projection data for the CDC hardware
-  display, converted from `AgentQuotaSnapshot` by `AgentQuotaTokenMetricsProjection`,
-  so the app-server process and protocol details do not enter the embedded domain. A brief disconnect gets
-  stale-while-revalidate at the projection boundary: on failure the old values are still sent, only `isStale` is set (grayed on the screen), and recovery
-  clears it automatically; the cache is not written to disk.
-- **Runtime-state selection of the two top slots**: `TokenWidgetRuntimeCoordinator` checks run signals every 3s through the unified read
-  engine — both running → show both accounts' quotas in turn; only one → its quota
-  in the first slot and its monthly usage in the second; neither running → show both monthly usages in turn and hide the brand icons.
-  Effective running condition = consent on ∧ process running (either Claude Desktop or CLI counts;
-  Codex reuses GUI/CLI detection); a consent change immediately removes the corresponding provider and voids in-flight probes.
-  Usage reads only the local statistics that are allowed to be kept and does not activate Session collection.
+- **Shared reduction.** `AgentQuotaCoordinator` (an actor) keeps the latest `observedAt` per agent id; an older value does not overwrite, and one ingest publishes once. `AgentQuotaWindow` carries `usedPercent`, `windowMinutes` and `resetsAt`, so the UI hardcodes no 5-hour or weekly copy.
+- **Sources.** Codex reads the app-server `account/rateLimits/read`; Claude uses the statusLine push plus the Desktop cache. A failed read does not end the stream. Codex yields a windowless snapshot, which reads as unavailable; Claude keeps its unexpired windows and writes its cache to `claude-quota-cache.json`. The two chains are in [codex.md](agents/codex.md) and [claude.md](agents/claude.md).
+- **Agent Island card header.** The end of a card's header row shows the account quota, looked up in the quota map by agent.
+- **Device projection.** `AgentQuotaTokenMetricsProjection` converts `AgentQuotaSnapshot` into `TokenProviderMetricSnapshot` (`SlashVibeDeviceProtocols`), the data the hardware display shows, so the app-server process and its protocol stay out of the embedded domain. When Codex yields a windowless snapshot, the projection keeps sending the last quota with `isStale` set and clears it on recovery; a windowless Claude snapshot is an authoritative unavailable and is shown as such.
+- **The two top slots.** `TokenWidgetRuntimeCoordinator` reads the run signals every 3 seconds through the tick engine and picks what the two slots show. Both agents running: the two accounts' quotas in turn. One running: its quota in the first slot and its monthly usage in the second. Neither running: the two monthly usages in turn, and the brand icons are hidden. Running means consent on and the process running (for Claude, Desktop or CLI; Codex reuses the GUI/CLI detection). A consent change removes that agent at once and voids in-flight probes. Usage reads only the local statistics and starts no session collection.
 
 ## Current constraints
 
-- Domain does not read raw JSON, socket offsets, or provider-specific field names.
-- Heartbeat / collector health is not disguised as a Session business observation.
-- The bridge **must not** auto-deny a Permission because of a timeout.
-- When a terminal jump target is invalid, it must not silently fall back to just opening the app.
+- Heartbeat and collector health are not disguised as a session observation: `SessionObservation` has only `started`, `descriptor`, `jumpAnchor`, `surface`, `approvalPolicy` and `ended`.
+- The bridge never auto-denies a permission because of a timeout: a blocking frame waits for the reply and exits without one after 24 hours.
 
 ## Related
 

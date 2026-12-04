@@ -30,10 +30,10 @@ Stating a runtime ordering constraint is a good comment. Stating the order of de
 
 ## Citing a source
 
-Give the file and the section name, and state the conclusion itself. An internal catalog number (`C10`, `E2`, `T11`) may only follow a name the reader can search for.
+Give the file and the section name, and state the conclusion itself. A number that is part of a code name, such as the `T1` in `T1ParallelPermissionRequestTests`, may follow the name; a number that exists only in a document is not a source.
 
-- No: `/// Claude GUI store source (design.md §A6 o9, T-007 ②)`
-- Yes: `/// Claude GUI sessions are read from the repository files directly, without the registry; see docs/modules/AgentMonitoring/design/read-layer.md`
+- No: `/// Claude GUI store source (read-layer.md §2.3, row 9)`
+- Yes: `/// Claude GUI sessions are read from the repository files directly, without the registry; see docs/modules/AgentMonitoring/design/agents/claude.md, section "Discovery"`
 
 ## Checklist
 

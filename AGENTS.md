@@ -61,7 +61,7 @@ When a change involves a trade-off, these decide it.
 | change the Mac ↔ firmware wire format | [Wire protocols](docs/modules/Device/wire-protocols.md) and the shared vectors in [Tests/Fixtures/DeviceProtocols](Tests/Fixtures/DeviceProtocols/README.md); the contract tests of both ends pass before merge |
 | touch the device link, settings, or firmware update | [Device overview](docs/modules/Device/overview.md); for firmware, [Device firmware update](docs/modules/Device/device-firmware-update.md) |
 | touch the plugin host or plugin protocols | [Plugins overview](docs/modules/Plugins/overview.md); for author-facing SDK changes, [sdk/README.md](sdk/README.md) → [sdk/AGENTS.md](sdk/AGENTS.md) |
-| touch Agent Monitor | [AgentMonitoring overview](docs/modules/AgentMonitoring/overview.md) → [design.md](docs/modules/AgentMonitoring/design.md), the sole authority → [providers](docs/modules/AgentMonitoring/providers.md) |
+| touch Agent Monitor | [AgentMonitoring overview](docs/modules/AgentMonitoring/overview.md) → [the process](docs/modules/AgentMonitoring/design/process.md): twelve steps, at each what is shared and what the agent supplies → [design.md](docs/modules/AgentMonitoring/design.md), the sole authority → the agent's chapter under `docs/modules/AgentMonitoring/design/agents/` and the [agent matrix](docs/modules/AgentMonitoring/agent-matrix.md) |
 | touch microphone routing or audio capture | [Audio capture](docs/modules/VoiceInput/audio-capture.md) |
 | touch how text is pasted into the target app | [Text delivery](docs/modules/VoiceInput/text-delivery.md) |
 | touch dictation records | [Dictation records](docs/modules/VoiceInput/dictation-records.md) |

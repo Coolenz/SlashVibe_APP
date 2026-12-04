@@ -66,7 +66,7 @@ The words in the table below have fixed meanings in this repository; use a new n
 `Device` contains `Screen`; the two are parent and child.
 
 > [!NOTE]
-> **`Owner` stops being the right word when the resource gains a second consumer**: access then sinks into a shared mechanism word (`FileTailPool`, `DirectoryEventWatcher`), and the original owner slims down to "subscribe and publish" under the `Source` suffix. The per-provider vocabulary is in [read-layer.md, Owner Vocabulary](../modules/AgentMonitoring/design/read-layer.md#owner-vocabulary-naming).
+> **`Owner` stops being the right word when the resource gains a second consumer**: access then sinks into a shared mechanism word (`FileTailPool`, `DirectoryEventWatcher`), and the original owner slims down to "subscribe and publish" under the `Source` suffix. The read-layer owner vocabulary is in [read-layer.md, Owner Vocabulary](../modules/AgentMonitoring/design/read-layer.md#owner-vocabulary-naming).
 
 > [!NOTE]
 > **`Store` has another established use**: the UI state objects in the App layer are also called `…Store` (`RecordingStore`). They are SwiftUI state objects, a different kind of thing from the persistence protocol `UsageStatsStore`.

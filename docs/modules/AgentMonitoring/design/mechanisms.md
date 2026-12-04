@@ -1,139 +1,95 @@
----
-doc_type: architecture
-status: accepted
-project: slashvibe
-scope: module
-module: AgentMonitoring
-tags:
-  - agent-monitor
-  - domain
----
+# Shared implementation mechanisms
 
-# Part A5 Common implementation mechanisms (provider-agnostic, reuse, do not rewrite)
+Engineering means and numeric constants that every agent reuses. An agent does not rewrite them.
 
-## A5 Common implementation mechanisms (shared engineering techniques, reuse, do not rewrite)
+## File read abstraction (two layers)
 
-### File read abstraction (two layers)
+Reading an append-only session file is built as two layers, so that each consumer writes none of its own. An agent whose session record is such a file uses both layers; each agent's chapter says whether it does.
 
-> Scanning / reading persisted files is not exclusive to ingress; the future memory layer and history backtracking
-> will also consume the same "enumerate → locate → parse → streaming read". It is built as a **two-layer abstraction** so that each consumer does not write its own:
+- **Layer 1, pure file primitives** (agent-agnostic, at the root of `ReadLayer/`): `FileTailPool` for incremental reads and `RolloutFileLocator` for reverse location.
+  - Reverse location scans backwards from the end of the file to the last line that starts a turn and returns that line's starting offset (`RolloutFileLocator.lastMatchingLineStart`). The caller supplies the predicate that recognizes such a line. Abort correctness (the current turn's key) and "replay only the latest turn" share this one primitive.
+  - An incremental read compares the file size with the tracked offset and reads only what is new; it buffers incomplete lines and resets on truncation. All state is in memory.
+- **Layer 2, the agent's own reader** (under `ReadLayer/<Agent>/`): its parser and its ingress. They consume the layer-1 primitives and the manifest stream.
+- **Boundary**: layer 1 recognizes no file-name prefix, parses no JSON and knows no agent. An agent's native index is not layered: its owner reads the on-disk format directly, as the [unified read layer](read-layer.md) requires.
 
-- **Layer 1: pure file primitives (provider-agnostic; after the [unified read layer](read-layer.md) = `FileTailPool` +
-  `RolloutFileLocator`; placed at the root of `ReadLayer/`, at the same level as `TailedFile`)**
-  - Directory enumeration paging is not in this layer -- manifest snapshots are delivered by each owner source ([unified read layer](read-layer.md)).
-  - Reverse location: scan **backwards from the end of the file to the last `task_started`/`turn_context` line**
-    and return the starting offset of that line -- abort correctness (the current turn's turnKey) and the "read only the latest turn" optimization share
-    this one primitive (`RolloutFileLocator.lastMatchingLineStart`).
-  - stat-first incremental reads, line buffering, truncation reset. All in-memory state + no persistence; no atime writes.
-- **Layer 2: provider-specific adapters** (Codex `CodexRolloutIngress`/`Parser`,
-  Claude `ClaudeTranscriptParser`/`Ingress`) -- consume the layer-1 primitives and the manifest stream;
-  placed per provider under `ReadLayer/{Claude,Codex}/` (owner source + parsing + ingress + disk evidence).
-- **Boundary**: layer 1 does not recognize the `rollout-` prefix, does not parse JSON and does not know the provider; layer 2 does not touch
-  directory enumeration / offsets / line buffering. **No third layer is introduced** (turnKey state and questionCallIDs
-  are orchestration semantics and stay in their respective consumers).
+## Disk write amplification control
 
-### Disk write amplification control
+APFS has strict atime: reading a file updates atime, which is a metadata write. The goal is that SlashVibe writes no data of its own and reads file data only when a file has grown.
 
-> Constraint source: APFS has strict atime -- **reading a file updates atime, which produces a metadata write**
-> (confirmed by measurement). The goal is **zero self-writes + reads happen only when a change is known**.
+- **Read only what grew**: the tail pool reads file data only when the size has passed the tracked offset.
+- **Bounded delivery**: each owner bounds what it delivers on the side that reads (the manifest limit clause in the [unified read layer](read-layer.md#unified-admission-and-lifecycle)), so the full on-disk set never enters the process.
+- **One process probe per round**: when several consumers need the same process fact, the fact is read once per round through a short-lived memo, so the admission gate and the liveness evidence never probe the same process twice.
 
-- **stat-first**: each poll round first compares `(mtime, size)` with `stat`, and with no change it **does not read**;
-  only with a change does it `readDataToEndOfFile`.
-- **Bounded manifest**: discovery goes through each owner's manifest source (FSEvents + TTL, manifest top-24, see
-  [unified read layer](read-layer.md)), the full set on disk does not enter the process; there is no resident recursion over a directory tree.
-- **Process detection consolidated once**: Codex running detection goes through a shared memo (`CodexReachabilityDetector`,
-  1s TTL), and the ingress's agent-program running gate and the liveness evidence share **one**
-  `lsof` in the same probe round (limited to the relevant PIDs); GUI mode does not run lsof (running or not is decided by whether the application process exists).
+## Hook installation
 
-### Startup, pause and exit mechanism
+- **The event list is data.** `HookConfigInstaller` holds each agent's managed events as `[ManagedHookEvent]`, and only an event that needs an answer is `blocking`. An observe-only event made blocking stalls the agent on every step.
+- **Install and uninstall boundaries.** An installed hook stays; the relay is atomically overwritten from the app bundle each time; sanitize/uninstall matches the `# slashvibe-` marker prefix across all generations (so legacy entries do not linger or double-deliver) and deletes only our own entries. When a third-party tool registers hooks on the same events, decisions combine as any-deny-wins — disable the other tool before reproducing approval or yield behavior. Configuration is written atomically.
+- **The relay is replaced, never merged.** `RelayBinaryDeployer` copies the relay from the app bundle at every launch, atomically and always overwriting.
+- **One backup per configuration file.** `<config>.slashvibe-backup` is overwritten, not accumulated.
+- **A conflict is refused.** A plugin file of the same name that carries no marker makes the installer fail with `pluginFileConflict`; it does not replace a file it did not write.
+- **Self-check and patrol.** `startupHealthCheck` installs what is missing for the agents the user consented to. A health patrol runs every 60 seconds and repairs drift. `HookHealthScanStrikes` counts the consecutive unhealthy rounds per agent; at the second, that agent's switch is turned off, once, and the other agents are not affected. An agent whose CLI is not installed is the normal steady state: hooks are installed once its configuration directory appears.
 
-> Exit writes nothing to disk; the only semantics is the "clean stop".
+## Startup, pause and exit
 
-- **Lifecycle order is a cross-layer invariant**: startup / resume first prepare the downstream consumers and the Coordinator,
-  then start the upstream producers; pause / exit run in reverse, first stopping the producers and waiting for their current tasks to exit,
-  then pausing or terminating the downstream. The Coordinator must not be made to reject first and rollout / transcript stopped afterwards, otherwise
-  Infrastructure's tracked / offset has advanced while the Registry has not booked it, and after resume a
-  descriptor or JumpAnchor is permanently missing.
-- **A recoverable pause does not lose observations**: gating deactivation (`MonitoringLifecycle.deactivate`,
-  the runtime orchestration entry is `AgentMonitoringRuntime.suspend()`) only stops new active
-  history expansion; the coordinator and the long-lived source consumers stay alive, and batches already yielded / buffered continue to
-  be reduced into the Registry. On resume the same source iterator and Registry are reused.
-- **exit = orderly shutdown → stop and finish sources → drain consumers →
-  `reply(toApplicationShouldTerminate: true)`**. No checkpoint writes to disk, no periodic flush.
-- `AgentMonitorCoordinator.shutdown()`: first rejects new attach / expansion requests; after the upstream source stream
-  has finished, it does not cancel `sourceTasks` but waits for the iterator to naturally finish reading the buffered batches, then enters
-  terminal and ends the snapshot / writeback streams.
-- Assembly order: `ingress.shutdown() / transport.shutdown()` (infrastructure stops first, producing no new batches)
-  → source stream `finish()` → Coordinator drain / shutdown → `NSApp.reply(...)`.
-  Duplicate-start protection keeps a single instance through `AppSingletonGate.prepareForLaunch`: when `app-runtime.lock` cannot be acquired, the already running instance is activated and this launch creates no runtime.
-- **No general reconciler is introduced**: the evidence source + the shared scanner are the producer of `SessionLivenessEvent`;
-  the reducer's general semantics (process identity binding, wrap-up on validity expiry) are kept.
+Exit writes nothing to disk; the only meaning of exit is a clean stop.
 
-### Liveness evidence source protocol (determination reduction)
+- **Lifecycle order is a cross-layer invariant.** Startup and resume first prepare the downstream consumers and the coordinator, then start the upstream producers. Pause and exit keep the reverse order, which loses no data. The other order does: the reader's offset advances while the registry has not booked the lines, and after a resume a descriptor or a jump anchor is missing for good.
+- **A pause keeps the registry.** `AgentMonitoringRuntime.suspend()` runs in this order:
+  1. It hides the presentation: the Agent Island and its unread tracker. They only read snapshots, so hiding them first affects no draining.
+  2. It stops each agent's plane in reverse order: the producer, then the manifest sources, then the ingress that consumes them.
+  3. It stops the tick engine and the hook transport.
+  4. It stops the bridge ingress, which releases its write-back routes, and downgrades the pending write-back requests to `.sourceOnly`.
 
-Liveness determination has two halves: **evidence production** (varies by provider: process / registry / GUI list) and
-the **determination rules** (shared: the merge pure function `ProbeMerge` is called by the evidence source at its exit; validity bookkeeping, wrap-up, revival and zombie-turn death determination are in the shared consumer layer). Determination
-rules must not be reimplemented per provider — drift shows up as zombie cards / cold-start flashes / READY frozen —
-so they are reduced by an abstract criterion into a protocol: `SessionLivenessEvidenceSource` (Domain) only answers "what is the merged determination
-of this session for this probe", the shared `SessionLivenessScanner` (Application, only stamps the probe time on delivery) + `LivenessReducer` (probe entry: binding guard and validity bookkeeping and wrap-up are in
-`PresenceReducer`, and binding facts are forwarded to the content-axis zombie-turn check `ZombieTurnReducer`) --
-a new provider does not rewrite the determination.
+  Batches that a persisted ingress already yielded are still reduced; probe batches and hook frames that arrive during the pause are dropped. Resume reuses the registry and the coordinator's iterators, and the manifest and tail consumers subscribe again.
+- **Turning an agent off ends its sessions.** `applyConsent` stops that agent's plane and ends its shown sessions with a source-side end, which drains their routes.
+- **Exit order.** `AgentMonitoringRuntime.shutdown()` first suspends. It then finishes every plane, the tick engine and the hook transport, and only then the long-lived consumers: the quota coordinator, the bridge ingress, the monitor coordinator, the viewed outlet and the token tracker.
+- **The coordinator drains before it terminates.** `AgentMonitorCoordinator.shutdown()` first rejects new `attach` calls. After the upstream stream finishes it lets the iterators read the buffered batches to the end, then ends the snapshot and write-back streams.
+- **One instance per machine.** `AppSingletonGate.prepareForLaunch` acquires `app-runtime.lock`. When it cannot, the already running instance is activated and this launch creates no runtime.
 
-- **Shape-encoded invariant**: evidence is bounded per session (`SessionLivenessEvidence` is keyed by
-  `SessionID`, with the payload = the merged determination `MergedLiveness`)
-  -- a global broadcast of "any process starts → all sessions alive" is structurally inexpressible.
-- **Omission = silence**: a session the evidence source omits gets no update this round
-  (neither admitted nor evicted) -- the minimal unit of narrowed semantics for a single channel weakening (registry unavailable, list shape changed).
-- **Whole source unavailable = whole round silent**: when the evidence source throws `LivenessEvidenceSourceError
-  .sourceUnavailable`, the shared layer broadcasts nothing for the whole round.
+## Liveness evidence source protocol
 
-**Probe merging (three-valued channel vocabulary)**: multi-channel evidence is merged at the evidence source's exit by `ProbeMerge`
-(a Domain pure function) -- each session gets exactly one `MergedLiveness` per probe, and the scanner and
-reducer never face multi-source disagreement. The channel vocabulary is three-valued (`ProbeResult`): `held(
-AgentProcessIdentity, reliability)` = I looked and it is held (identity = pid + launchTime + kind;
-kind and reliability are declared by each channel and not derived from each other); `absent(reliability)` = I looked
-and there is none; `silent` = this probe did not cover it (explicit self-report, not expressed by omission within a batch). Merge rules:
+Liveness has two halves. Evidence production varies by agent (process, registry, GUI list). The determination rules are shared and are not reimplemented per agent: drift shows up as zombie cards, cold-start flashes or a session frozen at READY. The rules are therefore reduced to a protocol.
 
-- Any held → alive: the bound identity = the first held in channel order, and reliability follows the bound channel;
-  the channel order = the dual-holding preference declared by the provider profile (the Claude registry hold comes first -- binding
-  the agent process that executes that turn makes the zombie-turn check more accurate; Codex GUI comes first -- opening the GUI means everything is present, and the CLI hold
-  does not fight with it).
-- Fully covered (none of the relevant channels in this probe is silent) and all absent → absent: reliability takes the most conservative
-  (the longest holding window).
-- With a silent and no held → frozen: produces an explicit `.frozen` evidence entry (the lifecycle layer
-  books by freeze semantics: does not decide death, and consecutive overruns count as absence, [A2.2](perception.md#a22-end-and-presence-contact-reliability-declared-by-the-evidence-source)). Omission within a batch = the session is not in this
-  source's coverage domain. The narrowed semantics of a single-channel weakening are thereby unified -- when the Claude registry is unavailable,
-  the CLI channel self-reports silent on each probe, GUI-held sessions still produce evidence as usual, and the rest are frozen.
+- `SessionLivenessEvidenceSource` (Domain) answers only "what is the merged verdict of this session for this probe".
+- `SessionLivenessScanner` (Application) only stamps the probe time and delivers.
+- `LivenessReducer` is the probe entry. The binding guard, the bookkeeping and the wrap-up live in `PresenceReducer`, and the binding fact is forwarded to the content axis's zombie-turn check (`ZombieTurnReducer`).
 
-The merged determination is directly the evidence payload: `SessionLivenessEvidence.liveness: MergedLiveness`,
-the scanner stamps `checkedAt` and delivers it unchanged (`SessionLivenessEvent` has the same payload), and the alive determination
-has no second vocabulary. Death determination is decoupled from the binding host -- the agent process recorded on a turn is taken from the hook frame ancestor chain
-(`Turn.executor`), CLI and GUI are isomorphic, and cross-holding scenarios (GUI binding + CLI execution) are structurally
-correct; a future third channel (such as a kernel liveness emitter heartbeat, authoritative ∧
-rebind on pid change) is expressed in the channel declaration and needs no new vocabulary.
+Three rules carry the narrowing semantics:
 
-### Parameters
+- **Bounded per session.** `SessionLivenessEvidence` is keyed by `sessionID` and carries one `MergedLiveness`, so a global broadcast of "any process starts → all sessions alive" cannot be expressed.
+- **Omitted means out of scope.** A session the source omits gets no update that round: this source neither admits nor evicts it. Its contacts still decay with the global probe clock.
+- **A whole source unavailable means a silent round.** The stream does not throw, and no batch reaches the consumer. `LivenessEvidenceSourceError` names this boundary failure; no adapter reports it today.
 
-- Active scan cadence: **determine the visible session set about every 3 seconds** (GUI application process existence / CLI probe);
-  probe validity = (tolerated absences + 1) × probe interval ([A2.2](perception.md#a22-end-and-presence-contact-reliability-declared-by-the-evidence-source)).
-- Activity validity window: **5 minutes** (`AgentMonitorConstants.activityWindow`) --
-  the presence window after a real-time activity event, so a probe gap does not cause a flicker ([A2.2](perception.md#a22-end-and-presence-contact-reliability-declared-by-the-evidence-source)).
-- **Keep the idle state** (an unarchived session while the GUI is open / the CLI parked window = open and waiting for input).
-- The boundedness of the session list is provided by the manifest limit (`manifestLimit=24` / provider, see
-  [unified admission and lifecycle](read-layer.md#unified-admission-and-lifecycle)).
-- Scan window: **the latest 24h** (`AgentMonitorConstants.recentSessionWindow` -- the ingress
-  discovery window and the reduction layer's freshness share one source, see [A1](perception.md#a1-first-principle-the-visible-session-set);
-  Debug internal testing relaxes it to 7 days). For the details of stopping reads on over-age (all tracked states, activity value convention, a missing value does not stop reading)
-  see [unified admission and lifecycle](read-layer.md#unified-admission-and-lifecycle).
+**Probe merging.** Each agent merges its channels at its exit with `ProbeMerge`, a Domain pure function, so each session gets exactly one `MergedLiveness` per probe and the scanner and the reducer never see a disagreement between sources. A channel reports one of three values (`ProbeResult`):
 
-### Persistence: disk is the source of truth
+- `held(AgentProcessIdentity, reliability)`: I looked and it is held. The identity is pid, launch time and kind; kind and reliability are declared by the channel and do not derive from each other.
+- `absent(reliability)`: I looked and it is not held.
+- `silent`: this probe did not cover the session.
 
-- Restart = the manifest source re-delivers + tail-reading from the end of the file, with no replay of history; the persisted file itself is
-  the source of truth, and exit writes nothing to disk.
+Merge rules:
+
+- Any channel held → `alive`. The bound identity and the reliability follow the first held channel in the order the agent declares.
+- No channel silent and all absent → `absent`, with the most conservative reliability (the longest hold validity).
+- Some channel silent and none held → `frozen`. The lifecycle layer books it with freeze semantics (see [End and presence contact](perception.md#end-and-presence-contact)).
+
+The verdict needs no second vocabulary: `SessionLivenessEvidence.liveness` is the `MergedLiveness`, the scanner stamps `checkedAt`, and `SessionLivenessEvent` carries the same payload. Death is judged apart from the bound host: the agent process recorded on a turn comes from the hook frame's ancestor chain (`Turn.executor`), so a session bound by a GUI channel but executed in a terminal is handled correctly.
+
+## Parameters
+
+- **Probe cadence: 3 seconds** (`AgentMonitorConstants.probeInterval`). The visible session set is determined about every 3 seconds. Probe validity is (tolerated absences + 1) × probe interval (see [End and presence contact](perception.md#end-and-presence-contact)).
+- **Activity validity: 5 minutes** (`AgentMonitorConstants.activityWindow`): how long a session stays present after a live activity event, so a gap between probes causes no flicker.
+- **Keep the idle state**: an unarchived session is present while the GUI is open or a CLI window is parked, even when it only waits for input.
+- **Manifest limit**: `AgentMonitorConstants.manifestLimit` (24) is the default cap a list source puts on what it delivers. An agent whose index needs another bound states it in its own chapter (see [unified read layer](read-layer.md#unified-admission-and-lifecycle)).
+- **Scan window: the latest 24 hours** (`AgentMonitorConstants.recentSessionWindow`; DEBUG builds relax it to 7 days). The discovery window and the freshness term share this one source (see [Display formula](perception.md#display-formula)). Stopping reads on over-age sessions is in the [unified read layer](read-layer.md#unified-admission-and-lifecycle).
+
+## Persistence: disk is the source of truth
+
+A restart is the manifest source re-delivering and each ingress replaying the latest turn of every discovered session from the file. SlashVibe persists nothing of its own, and exit writes nothing to disk.
 
 ## Related
 
 - Related: [[modules/AgentMonitoring/design]]
+- Related: [[modules/AgentMonitoring/design/process]]
 - Implemented by: `Sources/SlashVibeDomain/AgentMonitoring/Liveness/`
 - Implemented by: `Sources/SlashVibeApplication/AgentMonitoring/Liveness/`
 - Implemented by: `Sources/SlashVibeInfrastructure/AgentMonitoring/ReadLayer/`

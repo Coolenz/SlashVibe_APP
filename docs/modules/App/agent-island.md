@@ -39,6 +39,13 @@ Agent Island is one floating `NSPanel` with two surfaces, a collapsed orb and an
 - **Never resize the panel inside a `@Published` `willSet`.** `$renderState` emits before the value is stored, so its re-layout is deferred to the next run-loop pass and reads the current state. A window resize nested in SwiftUI's change notification drops the update right after it: after a close the orb handle is never mounted again, and the orb stays as its last frame, ignoring clicks and drags.
 - **A gesture owns the panel.** While `isDragging` or `isResizing` is true, no surface transition starts: `AgentIslandView.synchronizeMotion` returns early and re-syncs when the gesture ends, so the handle that received mouseDown stays mounted until mouseUp. A handle that leaves the view tree ends its own gesture.
 
+## Card content and order
+
+- A card that has a prompt carries a `you:` row with it, collapsed and expanded alike (`IslandCompactSummary.userRow`). The prompt is `taskPrompt` passed through the display rule of its agent (`AgentUserPromptDisplay`): Codex drops everything before a request marker confirmed from real captures (`## My request:` or `## My request for Codex:`) and shows what follows; the other agents show the raw text. A new agent joins that switch with the raw text and gets a stripping rule only after a capture confirms its wrapper. Stripping happens at render time; Domain and the registry keep the raw text.
+- A session card has one agent row below it (`IslandCompactSummary.sessionAgentRow`): the reply when completed, the error when failed, and the latest progress narration while working.
+- In the collapsed state of a working card that has a task list, a step line sits below the summary: the completed count, the total, and the current item, which is the first item in progress or else the first pending one (`IslandSessionCard.todoListSummaryLine`).
+- The list is ordered by the time of the user's most recent prompt, newest first, whatever the state of the card: the start time of the main turn, else the last activity time (`AgentIslandModel.userPromptRecency`). The agent's own activity does not raise a card. Ties are broken by the last activity time and then by session id, so two cards with the same key keep their places between snapshots.
+
 ## Card expansion
 
 - Collapsed and expanded are the same body tree. The agent message is the same `Text`, and the full-text layout is mounted only while hovered or expanded.

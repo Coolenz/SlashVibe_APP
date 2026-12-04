@@ -34,12 +34,12 @@ The same Claude.app version uses different directories under different login for
 ## Rules
 
 - **Probe multiple candidate roots for any Claude Desktop file shared across login forms.** Always include both canonical roots (`Claude` and `Claude-3p`, whether or not they exist at launch — missing roots recover via the owner's TTL once created) plus all existing `Claude*` directories (covering dev variants). Implementation: `AgentMonitorPaths.claudeGuiSessionStoreDirectoryURLs` creates one `ClaudeGUISessionStoreOwner` per root and deduplicates entries across roots by `cliSessionID`.
-- **Pin a single root explicitly when the data exists in only one form.** `ClaudeDesktopUsageCacheReader` (official quota cache) reads only the official `Claude` root: `custom-3p` requests go to a third-party endpoint and produce no `claude.ai` usage responses under `Claude-3p` (contract in [design/claude.md, Quota observation](../modules/AgentMonitoring/design/claude.md#quota-observation-claude-statusline)).
+- **Pin a single root explicitly when the data exists in only one form.** `ClaudeDesktopUsageCacheReader` (official quota cache) reads only the official `Claude` root: `custom-3p` requests go to a third-party endpoint and produce no `claude.ai` usage responses under `Claude-3p` (contract in [design/agents/claude.md, Quota observation](../modules/AgentMonitoring/design/agents/claude.md#quota-observation-claude-statusline)).
 
 ## Related
 
-- Related: [[modules/AgentMonitoring/providers]]
-- Related: [[modules/AgentMonitoring/design/claude]]
+- Related: [[modules/AgentMonitoring/agent-matrix]]
+- Related: [[modules/AgentMonitoring/design/agents/claude]]
 - Implemented by: `Sources/SlashVibeInfrastructure/AgentMonitoring/AgentMonitorPaths.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/AgentMonitoring/ReadLayer/Claude/ClaudeGUISessionStoreOwner.swift`
 - Implemented by: `Sources/SlashVibeInfrastructure/Stats/ClaudeDesktopUsageCacheReader.swift`

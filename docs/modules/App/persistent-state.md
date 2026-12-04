@@ -19,7 +19,7 @@ For the governance rules of preference keys and the full key registry, see [Pref
 | `permissions.accessibility.promptRequested` | One-time accessibility-permission prompt flag; if not cleared, the prompt is not shown again | `AccessibilityPermissionManager` (Infrastructure) |
 | `credentials.com.slashvibe.desktop.slashvibe-access-token` / `-refresh-token` | Login state (JWT) | `LocalCredentialStore` (Infrastructure) |
 | `slashvibe.auth.username` / `slashvibe.auth.displayName` | Logged-in user profile | `SlashVibeAuthSession` (Infrastructure) |
-| `agentIntegration.enabledProviders` | Set of providers that agreed to install hooks (string array) | `HookIntegrationStore` |
+| `agentIntegration.enabledProviders` | Set of agents that agreed to install hooks (string array) | `HookIntegrationStore` |
 | `device.firmware.versionRecord.v1` | Cache of firmware versions actually read from the three endpoints; input for background update-reminder decisions (single-key JSON; a corrupt record is cleared and treated as a miss) | `UserDefaultsDeviceFirmwareVersionCache` (Composition) |
 | Other UI / settings keys (language, audio device, voice config, etc.) | See the key list in [Preference key governance](preferences.md) | Each store |
 
@@ -39,7 +39,7 @@ so deleting the whole standard domain clears everything. Checking for leftover d
 | `~/Library/Application Support/SlashVibe/slashvibe.sqlite` (+`-wal`/`-shm`) | The only business database: dictation records, task/voice/token statistics, scene debugging, dictionary entries | `AppSQLiteDatabase` |
 | `…/SlashVibe/DictationRecords/` | Dictation WAV audio | `DictationRecordPaths` |
 | `…/SlashVibe/hook-relay` + `hook-manifest.json` | Deployed `agent-hook-bridge` binary + hook installation self-record | `RelayBinaryDeployer`, `AgentMonitorPaths` |
-| `…/SlashVibe/AgentMonitor/state/` | Per-provider Unix sockets (`claude-code.sock`, `codex-cli.sock`, `opencode.sock`, `claude-quota.sock`), `claude-quota-cache.json`, `opencode-viewers/` | `AgentMonitorPaths` |
+| `…/SlashVibe/AgentMonitor/state/` | Per-agent Unix sockets (`claude-code.sock`, `codex-cli.sock`, `opencode.sock`, `claude-quota.sock`), `claude-quota-cache.json`, `opencode-viewers/` | `AgentMonitorPaths` |
 | `…/SlashVibe/Runtime/` | Single-instance lock `app-runtime.lock`, `screen-ota.sock`/`.lock`, `screen-debug.sock`/`.lock` | `AppSingletonGate`, `ScreenFirmwareUpdateComposition`, `SlashVibeDeviceRuntime` |
 | `…/SlashVibe/FirmwareUpdate/` | OTA activation journals (`screen-activation.json`, `mic-activation.json`) and `Archived/` | `ScreenFirmwareUpdateComposition`, `FirmwareActivationArchive` |
 | `…/SlashVibe/keymap.json` | User keymap bindings | `FileKeymapStore` |
@@ -114,7 +114,7 @@ The sequence above is codified in `Scripts/dev/reset_first_launch.sh`: `--snapsh
 `~/.slashvibe/plugin-state.json` are cleared with the on-disk state, and the user-dropped `~/.slashvibe/plugins/`
 is preserved (user content). Hook config cleanup sanitizes by marker namespace,
 consistent with the semantics of `HookConfigInstaller.uninstallConfig`; `~/.codex/config.toml` is left alone
-(with no hook entries, the trust entries and `hooks = true` are inert leftovers, and the in-app per-provider switch remains the authoritative uninstall entry).
+(with no hook entries, the trust entries and `hooks = true` are inert leftovers, and the in-app per-agent switch remains the authoritative uninstall entry).
 
 Note: the `onboarding.*` key literals live in `OnboardingStateStore`, and `device.firmware.versionRecord.v1`
 lives in `SoftwareUpdateComposition`; neither is in the `AppPreferenceKeys` registry (the key values are in the

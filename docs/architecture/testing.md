@@ -81,8 +81,8 @@ A fake for something we do not control answers in the counterpart's real format.
 
 - Hostless `Tests/SlashVibeLogicTests/` by default, keeping the feature-domain path. Hosted `Tests/SlashVibeTests/` only for tests that need `SlashVibeApp`, `Bundle.main`, or an AppKit or packaged-helper contract. Device and embedded suites sit in the `Device/` folder of either.
 - Shared doubles live in `Tests/SlashVibeTests/Support/`, which both targets compile.
-- Synthetic, provider-independent data fixtures live under `Tests/Fixtures/<feature>/`. Replays of real captures contain user session content and stay under `lab/`.
-- A data fixture never sits in a directory covered by an Xcode synced group, such as under `Tests/SlashVibeLogicTests/`: the synced group copies non-source files into the test bundle, same-named fixtures from different providers collide, and tests resolve fixtures from the repository checkout through `#filePath` anyway.
+- Synthetic, agent-independent data fixtures live under `Tests/Fixtures/<feature>/`. Replays of real captures contain user session content and stay under `lab/`.
+- A data fixture never sits in a directory covered by an Xcode synced group, such as under `Tests/SlashVibeLogicTests/`: the synced group copies non-source files into the test bundle, same-named fixtures from different agents collide, and tests resolve fixtures from the repository checkout through `#filePath` anyway.
 - Test assets are in English — JSON and JSONL under `Tests/Fixtures/`, inline protocol samples, fixture READMEs — because they are shared across ends: the firmware and the plugin SDK. Chinese stays in test code comments, `#expect` messages, and product copy that simulates user speech. No absolute development-machine paths; write `/Users/example`.
 
 ## Running
