@@ -49,7 +49,7 @@ struct BrowserSignInStateTests {
         fixture.service.reopenBrowserSignIn()
         try await fixture.until { fixture.service.signIn.status == .waitingForBrowser }
         await fixture.flow.complete(.success(()))
-        try await fixture.until { fixture.service.isLoggedIn }
+        try await fixture.untilSignedIn()
         #expect(fixture.service.signIn.status == .idle)
     }
 
@@ -85,7 +85,7 @@ struct BrowserSignInStateTests {
         defer { fixture.cleanup() }
         fixture.service.beginBrowserSignIn()
         await fixture.flow.complete(.success(()))
-        try await fixture.until { fixture.service.isLoggedIn }
+        try await fixture.untilSignedIn()
 
         #expect(fixture.service.signIn == BrowserSignInSnapshot())
         #expect(fixture.openedMainWindow == 1)
@@ -156,7 +156,7 @@ struct BrowserSignInStateTests {
         fixture.service.beginBrowserSignIn()
         #expect(fixture.service.signIn.sessionExpired)
         await fixture.flow.complete(.success(()))
-        try await fixture.until { fixture.service.isLoggedIn }
+        try await fixture.untilSignedIn()
         #expect(!fixture.service.signIn.sessionExpired)
     }
 
@@ -227,6 +227,12 @@ struct BrowserSignInStateTests {
                 try? await Task.sleep(for: .milliseconds(10))
                 return self.service.signIn.sessionExpired
             }
+        }
+
+        /// Waits for a successful sign-in to settle. The sign-in port stores the tokens before the service writes its snapshot, so `isLoggedIn` alone already
+        /// holds while `signIn` still shows the attempt in progress; the predicate includes the snapshot the assertions read.
+        func untilSignedIn() async throws {
+            try await until { self.service.isLoggedIn && self.service.signIn.status == .idle }
         }
 
         func until(_ condition: @MainActor () async -> Bool) async throws {
