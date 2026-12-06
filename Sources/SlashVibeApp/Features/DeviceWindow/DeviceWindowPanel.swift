@@ -233,6 +233,7 @@ final class DeviceWindowPanel {
         state.setVoiceKey(pressed: false)
         // Reset the mirror session first, then announce the window as not visible: the dashboard the Settings preview pushes afterward must land on the JSON channel.
         device?.releaseRenderer()
+        state.builtinFrame.discard()
         host.panel.orderOut(nil)
         presence.isVisible = false
         syncSimulatedPresence()
@@ -367,7 +368,8 @@ private struct DeviceWindowBuiltinScreen: View {
 
     var body: some View {
         if let renderer = DeviceFirmwareRenderer.shared, let device = state.device {
-            DeviceWindowScreen(renderer: renderer, device: device, isSimulatorActive: state.isSimulatorActive)
+            DeviceWindowScreen(renderer: renderer, device: device, builtinFrame: state.builtinFrame,
+                               isSimulatorActive: state.isSimulatorActive)
         } else {
             DeviceWindowUnavailableScreen(explainsMissingLibrary: DeviceFirmwareRenderer.shared == nil)
         }

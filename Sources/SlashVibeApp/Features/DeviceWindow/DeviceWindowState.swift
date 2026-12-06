@@ -9,6 +9,8 @@ import SwiftUI
 final class DeviceWindowState: ObservableObject {
     /// Simulated device: the keys and joystick in the window go through it as the device's upstream input.
     var device: SimulatedDevice?
+    /// The most recent picture of the built-in source.
+    let builtinFrame = DeviceWindowBuiltinFrame()
     /// Plugin state: the plugin channel shows the picture of the plugin on the device slot.
     @Published var plugins: DevicePluginStore?
     /// Device availability: whether the simulated device is present is arbitrated by it, and the current endpoint is subscribed from it.

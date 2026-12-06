@@ -8,11 +8,12 @@ import SwiftUI
 struct DeviceWindowScreen: NSViewRepresentable {
     let renderer: DeviceFirmwareRenderer
     let device: SimulatedDevice
+    let builtinFrame: DeviceWindowBuiltinFrame
     /// Whether the simulated device is currently taking over the device service: only then does the firmware's cue sound come out of its speaker.
     var isSimulatorActive: Bool
 
     func makeNSView(context: Context) -> ScreenView {
-        ScreenView(renderer: renderer, device: device)
+        ScreenView(renderer: renderer, device: device, builtinFrame: builtinFrame)
     }
 
     func updateNSView(_ view: ScreenView, context: Context) {
@@ -23,6 +24,7 @@ struct DeviceWindowScreen: NSViewRepresentable {
     final class ScreenView: NSView {
         private let renderer: DeviceFirmwareRenderer
         private let device: SimulatedDevice
+        private let builtinFrame: DeviceWindowBuiltinFrame
         private var timer: Timer?
         private var image: CGImage?
         private var isSimulatorActive = false
@@ -31,9 +33,10 @@ struct DeviceWindowScreen: NSViewRepresentable {
 
         override var isFlipped: Bool { true }
 
-        init(renderer: DeviceFirmwareRenderer, device: SimulatedDevice) {
+        init(renderer: DeviceFirmwareRenderer, device: SimulatedDevice, builtinFrame: DeviceWindowBuiltinFrame) {
             self.renderer = renderer
             self.device = device
+            self.builtinFrame = builtinFrame
             super.init(frame: .zero)
             setAccessibilityElement(true)
             setAccessibilityRole(.image)
@@ -51,6 +54,9 @@ struct DeviceWindowScreen: NSViewRepresentable {
             timer?.invalidate()
             timer = nil
             guard let window else { return }
+            if let next = builtinFrame.imageOnAppear(takeFrame: currentFrame) {
+                show(next)
+            }
             timer = Timer.scheduledTimer(withTimeInterval: Self.frameInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick() }
             }
@@ -60,13 +66,23 @@ struct DeviceWindowScreen: NSViewRepresentable {
         private func tick() {
             // Do not render when the window is fully covered, minimized, or on another desktop.
             guard let window, window.isVisible, window.occlusionState.contains(.visible) else { return }
-            if let next = renderer.currentFrame(keepIntents: true) {
-                image = next
-                needsDisplay = true
+            if let next = currentFrame() {
+                show(next)
             }
             device.pollRenderer()
             // Sound only when the simulated device has taken over the device service: after yielding to the real device, cue sounds are played by the real device itself.
             DeviceWindowSound.shared.poll(speaker: isSimulatorActive ? device.speaker : nil)
+        }
+
+        private func currentFrame() -> CGImage? {
+            renderer.currentFrame(keepIntents: true)
+        }
+
+        /// Shows a picture and keeps it: when the rendering library redraws nothing, the kept picture is what the screen shows.
+        private func show(_ next: CGImage) {
+            image = next
+            builtinFrame.keep(next)
+            needsDisplay = true
         }
 
         override func draw(_ dirtyRect: NSRect) {
