@@ -1,7 +1,7 @@
 # A speech recognition plugin
 
 A `speech-recognition` plugin connects SlashVibe's voice input to a
-recognition service of your choice: a cloud service such as Doubao, OpenAI,
+recognition service of your choice: a cloud service such as OpenAI,
 Groq or Deepgram, or a model running on the user's Mac. SlashVibe records the
 audio, hands it to your adapter, and types the text that comes back.
 
@@ -193,5 +193,5 @@ the adapter wrote to standard error.
 
 In the repository, the complete protocol is
 `docs/modules/Plugins/speech-adapter-protocol-v1.md`, and
-three ready-made adapters (Doubao, an OpenAI-compatible service, a local
+two ready-made adapters (an OpenAI-compatible service and a local
 whisper.cpp) are under `Examples/speech-plugins/`.
