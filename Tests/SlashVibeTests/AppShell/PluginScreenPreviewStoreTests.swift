@@ -34,7 +34,8 @@ struct PluginScreenPreviewStoreTests {
     }
 
     /// The simulated device window follows the plugin like the real device: every frame is shown as it arrives, with no fixed wait between frames.
-    @Test
+    @Test(.bug(id: "simulated-device-frames-throttled-to-preview-rate",
+               "The simulated device window shares the preview store's 100 ms decode interval, so a plugin animating at 30 fps shows at about 8 fps, 100 ms behind"))
     func liveViewerShowsEveryFrameWithoutWaiting() throws {
         let store = PluginScreenPreviewStore()
         store.beginViewing(live: true)
