@@ -10,7 +10,7 @@ tags:
 
 # Speech recognition adapter protocol v1
 
-SlashVibe does not connect directly to any recognition provider. The App is responsible for: capturing audio (the Mac microphone or the device microphone), streaming the audio out while recording, writing the recognition result to the current input location or the clipboard, and saving records and retrying. **Recognition itself is handed to an "adapter" that you write**. An adapter can run a model locally, or connect to any cloud service (Doubao, Deepgram, OpenAI and so on); which one to use and how to connect are entirely up to you.
+SlashVibe does not connect directly to any recognition provider. The App is responsible for: capturing audio (the Mac microphone or the device microphone), streaming the audio out while recording, writing the recognition result to the current input location or the clipboard, and saving records and retrying. **Recognition itself is handed to an "adapter" that you write**. An adapter can run a model locally, or connect to any cloud service (Deepgram, OpenAI and so on); which one to use and how to connect are entirely up to you.
 
 Voice input is by nature "audio streams out continuously, text streams back". This protocol defines only that one message flow, and the differences among providers' wire protocols are handled by the adapter itself. The SlashVibe Cloud built into the official App does not go through this protocol.
 
@@ -123,6 +123,5 @@ The examples are all in [`Examples/speech-plugins/`](../../../Examples/speech-pl
 
 | Folder | What it connects to | How it adapts |
 |--------|------------|----------|
-| `doubao` | Doubao (Volcano Engine) large-model streaming recognition, representing a third-party streaming cloud service | Ships a minimal WebSocket client and sends and receives at the same time following Volcano Engine's binary frame protocol. The config item `model` is the route (`standard` or `agent-plan`, chosen from a dropdown), and `endpoint` can override the route address. When `contextPlanned` is `true`, the first frame waits up to 600 ms for `context`, and once received puts the screen text into Doubao's `dialog_ctx` |
 | `openai-compatible` | OpenAI-compatible `/v1/audio/transcriptions` (OpenAI, Groq, a local whisper.cpp server and so on), representing a whole-utterance cloud service | Buffers audio first, and on each `pause` or `finish` packs the buffered segment into a WAV, uploads it to `endpoint`, then replies with one `final` |
 | `whisper-cpp` | The local `whisper-cli`, fully offline | Segments the same way, calling the local command once per segment; the `whisper-cli` path is the custom config item `whisperCli`, read from `SLASHVIBE_PLUGIN_CONFIG` |

@@ -10,7 +10,6 @@ Setup walkthrough (Chinese): [`custom-speech-guide.md`](../../docs/modules/Voice
 
 | Plugin | Service | Settings |
 |--------|---------|----------|
-| `doubao/` | Doubao (Volcengine) streaming ASR; uses screen context as `dialog_ctx` | API key (X-Api-Key), route `standard` / `agent-plan`, optional endpoint |
 | `openai-compatible/` | OpenAI-compatible `/v1/audio/transcriptions` (OpenAI, Groq, whisper.cpp server…) | API key (empty for local servers), model, API base URL |
 | `whisper-cpp/` | local `whisper-cli`, offline | ggml model path, whisper-cli path |
 
@@ -20,13 +19,13 @@ Setup walkthrough (Chinese): [`custom-speech-guide.md`](../../docs/modules/Voice
    copied; the source stays where it is). Or package it first and import the zip:
 
    ```bash
-   ./Scripts/build/package_plugin.sh Examples/speech-plugins/doubao
+   ./Scripts/build/package_plugin.sh Examples/speech-plugins/openai-compatible
    ```
 
 2. Fill in its settings in **Plugins** or in **Settings › Voice** (same values either way).
 3. Choose it under **Settings › Voice › Recognition service**.
 
-All three use only the Python 3.9 standard library. The manifest declares
+Both use only the Python 3.9 standard library. The manifest declares
 `"engine": {"type": "python", "version": "3.9"}`, so SlashVibe runs the adapter with a Python it
 finds on your Mac (your login-shell `PATH`, then common install locations, then
 `/usr/bin/python3`, which needs the Xcode Command Line Tools: `xcode-select --install`).

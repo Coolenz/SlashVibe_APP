@@ -9,14 +9,10 @@ Not part of the App test suite: the examples are samples, not App contracts.
 
 import ast
 import base64
-import gzip
-import hashlib
 import http.server
 import json
 import math
 import os
-import socket
-import socketserver
 import stat
 import struct
 import subprocess
@@ -27,7 +23,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGINS = os.path.dirname(HERE)
-PLUGIN_FOLDERS = ["doubao", "openai-compatible", "whisper-cpp"]
+PLUGIN_FOLDERS = ["openai-compatible", "whisper-cpp"]
 SAMPLE_RATE = 16000
 
 
@@ -55,111 +51,6 @@ def run_adapter(plugin, start, audio, env, pauses_after=(), context=None):
     payload = "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines).encode()
     stdout, stderr = process.communicate(payload, timeout=30)
     return [json.loads(line) for line in stdout.decode().splitlines() if line.strip()], stderr.decode()
-
-
-# --- fake Doubao -------------------------------------------------------------------
-
-
-class FakeDoubao(socketserver.ThreadingTCPServer):
-    allow_reuse_address = True
-    daemon_threads = True
-
-    def __init__(self, reply_text="\u4f60\u597d \u4e16\u754c", status=101):  # Chinese test data, escaped
-        super().__init__(("127.0.0.1", 0), FakeDoubaoHandler)
-        self.reply_text = reply_text
-        self.status = status
-        self.config = None
-        self.headers = {}
-        self.audio_bytes = 0
-        self.final_sequence = None
-
-
-class FakeDoubaoHandler(socketserver.BaseRequestHandler):
-    def read(self, count):
-        data = b""
-        while len(data) < count:
-            chunk = self.request.recv(count - len(data))
-            if not chunk:
-                raise ConnectionError
-            data += chunk
-        return data
-
-    def read_frame(self):
-        first, second = self.read(2)
-        length = second & 0x7F
-        if length == 126:
-            length = struct.unpack(">H", self.read(2))[0]
-        elif length == 127:
-            length = struct.unpack(">Q", self.read(8))[0]
-        mask = self.read(4)
-        return bytes(b ^ mask[i % 4] for i, b in enumerate(self.read(length)))
-
-    def send_frame(self, payload):
-        header = bytes([0x82]) + (bytes([len(payload)]) if len(payload) < 126 else bytes([126]) + struct.pack(">H", len(payload)))
-        self.request.sendall(header + payload)
-
-    def handle(self):
-        server = self.server
-        request = b""
-        while b"\r\n\r\n" not in request:
-            request += self.request.recv(4096)
-        head = request.split(b"\r\n\r\n")[0].decode().split("\r\n")
-        server.headers = dict(line.split(": ", 1) for line in head[1:])
-        if server.status != 101:
-            self.request.sendall(("HTTP/1.1 %d Nope\r\nContent-Length: 0\r\n\r\n" % server.status).encode())
-            return
-        accept = base64.b64encode(hashlib.sha1((server.headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
-        self.request.sendall(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                              "Sec-WebSocket-Accept: %s\r\n\r\n" % accept).encode())
-        while True:
-            frame = self.read_frame()
-            kind = frame[1] >> 4
-            sequence, size = struct.unpack(">iI", frame[4:12])
-            body = gzip.decompress(frame[12:12 + size])
-            if kind == 1:
-                server.config = json.loads(body)
-                continue
-            server.audio_bytes += len(body)
-            if sequence < 0:
-                server.final_sequence = sequence
-                result = gzip.compress(json.dumps({"result": {"text": server.reply_text}}, ensure_ascii=False).encode())
-                self.send_frame(bytes([0x11, 0x93, 0x11, 0]) + struct.pack(">iI", sequence, len(result)) + result)
-                return
-
-
-class DoubaoAdapterTests(unittest.TestCase):
-    def serve(self, **kwargs):
-        server = FakeDoubao(**kwargs)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        self.endpoint = {"endpoint": "ws://127.0.0.1:%d/api/v3/sauc/bigmodel_async" % server.server_address[1]}
-        return server, {"SLASHVIBE_API_KEY": "test-key"}
-
-    def test_streams_audio_with_context_and_returns_formatted_final(self):
-        server, env = self.serve()
-        audio = pcm(1.0)
-        messages, _ = run_adapter("doubao", self.endpoint, audio, env, context=["\u5c4f\u5e55\u7b2c\u4e00\u884c", "\u7b2c\u4e8c\u884c"])  # Chinese test data, escaped
-
-        self.assertEqual(messages[0], {"type": "ready"})
-        self.assertEqual(messages[-2:], [{"type": "final", "text": "\u4f60\u597d\u4e16\u754c"}, {"type": "done"}])  # Chinese test data, escaped
-        self.assertEqual(server.headers["X-Api-Key"], "test-key")
-        self.assertEqual(server.headers["X-Api-Resource-Id"], "volc.seedasr.sauc.duration")
-        corpus = json.loads(server.config["request"]["corpus"]["context"])
-        self.assertEqual(corpus["hotwords"], [{"word": "\u659c\u6760"}])  # Chinese test data, escaped
-        self.assertEqual(corpus["context_data"], [{"text": "\u5c4f\u5e55\u7b2c\u4e00\u884c"}, {"text": "\u7b2c\u4e8c\u884c"}])  # Chinese test data, escaped
-        self.assertEqual(server.audio_bytes, len(audio))
-        self.assertLess(server.final_sequence, 0)
-
-    def test_rejected_key_is_unauthorized(self):
-        _, env = self.serve(status=401)
-        messages, _ = run_adapter("doubao", self.endpoint, pcm(0.3), env)
-        self.assertEqual(messages[-1]["type"], "error")
-        self.assertEqual(messages[-1]["code"], "unauthorized")
-
-    def test_unknown_route_is_not_configured(self):
-        messages, _ = run_adapter("doubao", {"model": "nowhere"}, pcm(0.3), {"SLASHVIBE_API_KEY": "k"})
-        self.assertEqual(messages[-1]["code"], "not-configured")
 
 
 # --- fake OpenAI-compatible service ----------------------------------------------------

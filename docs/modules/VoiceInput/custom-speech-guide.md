@@ -1,6 +1,6 @@
 # Connect your own speech recognition service
 
-SlashVibe bundles no third-party recognition service. Recognition is handed to a **speech recognition plugin**: a plugin folder containing a `manifest.json` and a small program (called an "adapter"). The adapter hands the audio SlashVibe records to any recognition service — a cloud service such as Doubao, OpenAI, Groq or Deepgram, or a model running directly on this machine. SlashVibe handles recording and writes the recognition result where you are typing.
+SlashVibe bundles no third-party recognition service. Recognition is handed to a **speech recognition plugin**: a plugin folder containing a `manifest.json` and a small program (called an "adapter"). The adapter hands the audio SlashVibe records to any recognition service — a cloud service such as OpenAI, Groq or Deepgram, or a model running directly on this machine. SlashVibe handles recording and writes the recognition result where you are typing.
 
 Entry points:
 
@@ -13,17 +13,16 @@ The dropdown also has "SlashVibe Cloud", which is built in and not a plugin, ava
 
 ## Fastest start: use the ready-made examples
 
-The repo's `Examples/speech-plugins/` has three example plugins, using only the Python 3.9 standard library and needing no `pip`.
+The repo's `Examples/speech-plugins/` has two example plugins, using only the Python 3.9 standard library and needing no `pip`.
 
 | Example folder | Used to connect | Config to fill in |
 |------------|--------|------------|
-| `doubao` | Doubao (Volcengine) streaming recognition | API Key (Volcengine's X-Api-Key); choose route `standard`, or `agent-plan` for Ark Agent Plan accounts |
 | `openai-compatible` | OpenAI or other services compatible with `/v1/audio/transcriptions` (Groq, whisper.cpp server, etc.) | API Key (may be left empty for a local service); model name, default `whisper-1`; API address, default `https://api.openai.com/v1` |
 | `whisper-cpp` | Local whisper.cpp, fully offline | Path of the ggml model file; path of whisper-cli, defaulting to the self-built location `~/whisper.cpp/build/bin/whisper-cli` |
 
 Steps:
 
-1. **Plugin Management › Import plugin**, and select the example folder (for example `Examples/speech-plugins/doubao`). SlashVibe copies it into the plugin directory and leaves the original folder untouched.
+1. **Plugin Management › Import plugin**, and select the example folder (for example `Examples/speech-plugins/openai-compatible`). SlashVibe copies it into the plugin directory and leaves the original folder untouched.
 2. Select it under **Settings › Voice › Recognition service**, and fill in the config per the table above.
 3. Say a sentence to try it. If an error occurs, first see "What you see on errors" below; the adapter's errors are written to this plugin's "Output" and "Logs" in Plugin Management.
 

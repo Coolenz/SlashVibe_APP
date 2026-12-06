@@ -31,7 +31,7 @@ struct SpeechSettingsSnapshotTests {
     @Test(arguments: [
         (nil, SpeechEngine.slashVibeCloud),
         ("slashvibe-cloud", .slashVibeCloud),
-        ("plugin:example.doubao", .plugin(id: "example.doubao")),
+        ("plugin:example.whisper-cpp", .plugin(id: "example.whisper-cpp")),
         ("", .slashVibeCloud),
         ("local-command", .slashVibeCloud),
         ("deepgram", .slashVibeCloud),
