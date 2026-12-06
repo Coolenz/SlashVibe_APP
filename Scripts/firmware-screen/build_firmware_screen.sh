@@ -28,9 +28,18 @@ fetch_archive() {
 fetch_archive lvgl https://codeload.github.com/lvgl/lvgl/tar.gz/refs/tags/v9.4.0 932c864de98431b38c5758a87f1de12bbee7b76943b8312bcf13d2f29ac14627
 fetch_archive sdl https://codeload.github.com/libsdl-org/SDL/tar.gz/fa24d868ac2f8fd558e4e914c9863411245db8fd d42659685433a84f8b93f6f317a327c6599e190d910081615933abc96c1ebcb6
 export PATH="$TOOLS:$PATH"
-cmake -S "$ROOT/Scripts/firmware-screen" -B "$ROOT/.build/firmware-screen" -G Ninja \
+BUILD="$ROOT/.build/firmware-screen"
+SOURCE="$ROOT/Scripts/firmware-screen"
+# CMake refuses a build tree whose cache names a different source directory. The cache outlives a move of this
+# directory, so a cache from the old location is discarded and the tree is generated again; only the cache goes,
+# the fetched sources under .build/firmware-deps stay.
+CACHE_FILE="$BUILD/CMakeCache.txt"
+if [[ -f "$CACHE_FILE" ]] && ! grep -qx "CMAKE_HOME_DIRECTORY:INTERNAL=$SOURCE" "$CACHE_FILE"; then
+    rm -f "$CACHE_FILE"
+fi
+cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
     -DSLASHVIBE_SCREEN_SOURCE_ROOT="$CACHE/screen-$SCREEN_REVISION" \
     -DSLASHVIBE_LVGL_SOURCE_ROOT="$CACHE/lvgl" \
     -DFETCHCONTENT_SOURCE_DIR_SDL2="$CACHE/sdl" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
-cmake --build "$ROOT/.build/firmware-screen" --target SlashVibeFirmwareScreen -j 6
+cmake --build "$BUILD" --target SlashVibeFirmwareScreen -j 6
