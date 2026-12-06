@@ -632,12 +632,16 @@ struct DevicePluginCoordinatorTests {
         await environment.coordinator.stop()
     }
 
-    @Test
+    @Test(.bug(id: "stop-left-a-late-log-line-behind",
+               "A log line written while stop() runs, such as the SIGKILL note of the stop timeout, lands in the buffer after it was cleared"))
     func stopClearsPluginLogs() async throws {
         let environment = makeEnvironment()
         await environment.manifests.setOutcomes([.loaded(makePlugin(id: "a.alpha", folder: "alpha"))])
 
         await environment.coordinator.start()
+        // The plugin is a running process, so stop() has a process to end: the stub never exits by itself, so stop() ends it by the stop
+        // timeout, which writes a note into the log while stop() is still running.
+        try await waitUntil { await environment.processHost.launchCount() == 1 }
         await environment.processHost.simulateOutput(DevicePluginOutputEvent(pluginID: "a.alpha", stream: .standardOutput, lines: ["line"]))
         try await waitUntil { await environment.coordinator.pluginLogLines(for: "a.alpha").count == 1 }
 

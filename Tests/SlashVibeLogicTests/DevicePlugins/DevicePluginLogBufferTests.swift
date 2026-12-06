@@ -73,4 +73,33 @@ struct DevicePluginLogBufferTests {
         #expect(await buffer.lines("a.alpha").isEmpty)
         try await waitUntil { await counter.value > changesBeforeClear }
     }
+
+    /// The host has exited: what is written from now on does not enter the buffer, and nothing is published for it.
+    @Test
+    func discardAllKeepsTheBufferEmptyAgainstLaterWrites() async throws {
+        let buffer = DevicePluginLogBuffer()
+        let counter = ChangeCounter()
+        let changeStream = await buffer.makeChangeStream()
+        let changes = Task {
+            for await _ in changeStream {
+                await counter.increment()
+            }
+        }
+        defer { changes.cancel() }
+
+        await buffer.appendHostNote("a.alpha", "one")
+        try await waitUntil { await counter.value >= 1 }
+
+        await buffer.discardAll()
+        // Discarding publishes the now empty buffer; a refused write publishes nothing, so the count stays where that one leaves it.
+        try await waitUntil { await counter.value >= 2 }
+        let changesAfterDiscard = await counter.value
+        // Plugin output and host notes enter through the same append; a host note is written synchronously, so it is known to be handled on return.
+        await buffer.appendHostNote("a.alpha", "[SlashVibe] late note")
+        await buffer.appendHostNote("b.beta", "late note")
+
+        #expect(await buffer.lines("a.alpha").isEmpty)
+        #expect(await buffer.lines("b.beta").isEmpty)
+        #expect(await counter.value == changesAfterDiscard)
+    }
 }

@@ -11,6 +11,9 @@ public actor DevicePluginLogBuffer {
     private var linesByPlugin: [String: [DevicePluginLogLine]] = [:]
     private var changeContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
     private var outputTask: Task<Void, Never>?
+    /// Set by `discardAll`: the host has exited, and every later write is refused. Writers reach this actor from tasks nobody waits for
+    /// (the output consumer, the host notes of process management), so a clear alone cannot promise an empty buffer.
+    private var isDiscarded = false
 
     public init(capacityPerPlugin: Int = 1000) {
         self.capacityPerPlugin = capacityPerPlugin
@@ -52,8 +55,9 @@ public actor DevicePluginLogBuffer {
         notifyChange()
     }
 
-    /// Clears all buffers on host exit.
+    /// Clears all buffers on host exit and refuses every later write: once it returns the buffer stays empty.
     public func discardAll() {
+        isDiscarded = true
         guard !linesByPlugin.isEmpty else { return }
         linesByPlugin.removeAll()
         notifyChange()
@@ -64,6 +68,7 @@ public actor DevicePluginLogBuffer {
     }
 
     private func append(_ event: DevicePluginOutputEvent) {
+        guard !isDiscarded else { return }
         var lines = linesByPlugin[event.pluginID] ?? []
         lines.append(contentsOf: event.lines.map {
             DevicePluginLogLine(text: $0, isError: event.stream == .standardError)
