@@ -30,11 +30,3 @@ public struct SessionViewedEvent: Sendable, Equatable {
 public protocol SessionViewedSource: Sendable {
     var viewed: AsyncStream<SessionViewedEvent> { get }
 }
-
-/// Boundary failure vocabulary (the Infra adapter maps at the boundary; the stream does not throw).
-public enum SessionViewedError: Error, Sendable, Equatable {
-    /// The viewed-signal source is unavailable (GUI state file missing / read failed).
-    case sourceUnavailable
-    /// The source state structure is unrecognizable (GUI on-disk schema drift; the diff cannot be computed).
-    case stateMalformed
-}

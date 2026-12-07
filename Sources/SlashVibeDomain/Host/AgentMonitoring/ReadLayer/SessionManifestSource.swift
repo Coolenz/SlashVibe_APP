@@ -61,18 +61,11 @@ public struct SessionManifestEntry: Sendable, Equatable {
 /// (ingress, derived trackers) resubscribe on every activation, and deactivation only cancels their own subscription.
 /// Follow the actor owner model (`CodexThreadsIndexOwner`); for stream fan-out rules across layers,
 /// see docs/architecture/layer-guidance.md, section 6, "Stream shape".
+///
+/// The stream does not throw: an index that cannot be read, or whose schema has drifted, delivers nothing until it can be read
+/// again, and the owner records the cause in the log.
 public protocol SessionManifestSource: Sendable {
     func makeEntriesStream() async -> AsyncStream<SessionManifestEntry>
-}
-
-/// Boundary failure vocabulary (the Infra adapter maps at the boundary; the stream does not throw; failure = stream termination + diagnostics).
-/// Schema drift is validated and explicitly thrown when the owner opens (visible on the startup path), and encountering drift again at runtime
-/// terminates the stream — neither path silently degrades.
-public enum SessionManifestError: Error, Sendable, Equatable {
-    /// Persistent index schema drift (threads table column missing / meaning changed).
-    case schemaDrift(detail: String)
-    /// The index file is unreadable / corrupt (session_index.jsonl, registry, GUI repo).
-    case indexUnavailable(detail: String)
 }
 
 /// Discovery owner: 1..N per provider, the only place entitled to directly read that provider's on-disk format.

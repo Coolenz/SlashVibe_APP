@@ -33,7 +33,8 @@ Import checks enforce framework imports mechanically; review enforces the semant
 
 Infrastructure translates external failures into typed Domain errors at the boundary; underlying error types stay inside Infrastructure.
 
-- Pair each Domain port with a domain error enum (e.g. `SpeechCapabilitiesError`, `SpeechSessionStartError`, `AuthTokenError`).
+- A port method that can fail throws the Domain error enum paired with its port (e.g. `SpeechCapabilitiesError`, `SpeechSessionStartError`, `AuthTokenError`).
+- A stream port does not throw and declares no error enum. Its failure is carried in the stream's own vocabulary, such as a `silent` probe result or a stream that ends, and the adapter logs the cause at the boundary.
 - Log the original error (`URLError`, HTTP status, decode or storage error) at the adapter catch point, then throw the domain error.
 - Application maps domain errors to user-facing failures or copy (e.g. `SpeechFailure`) and never casts (`as?`) concrete adapter error types.
 - Map session-invalidation errors (e.g. `AUTH_REFRESH_INVALID`) explicitly to "re-login required" rather than generic internal or connection errors.
@@ -42,7 +43,7 @@ Infrastructure translates external failures into typed Domain errors at the boun
 
 Cross-layer ports live in `SlashVibeDomain`; intra-layer interfaces stay in the layer that both implements and consumes them.
 
-- Declare cross-layer ports (implemented in Infrastructure, consumed by Application or App) in `SlashVibeDomain`, paired with a domain error enum ([section 3](#3-domain-error-rules)).
+- Declare cross-layer ports (implemented in Infrastructure, consumed by Application or App) in `SlashVibeDomain`; a port that throws pairs with a domain error enum ([section 3](#3-domain-error-rules)).
 - Keep intra-layer interfaces in their own layer and name them after their role; reserve the `Port` suffix for cross-layer ports (precedents in `SlashVibeApplication`: `CompletionNotifier`, `UserInputRouteDrain`).
 - Naming principles, word order, and cross-layer contract suffixes (`Source`, `Port`, `Owner`, etc.) live in [Naming Principles](naming.md).
 

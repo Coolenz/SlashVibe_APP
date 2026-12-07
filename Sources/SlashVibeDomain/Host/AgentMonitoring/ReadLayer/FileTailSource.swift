@@ -24,6 +24,8 @@ public struct FileLineIncrement: Sendable, Equatable {
 /// handle reuse, and multiple subscribers of the same file share one read, all inside the pool; consumers see only lines.
 /// Driving cadence is dispatched by the unified tick engine (the engine does not know file semantics and only wakes the read closure).
 /// See `docs/modules/AgentMonitoring/design/read-layer.md` for details.
+///
+/// The stream does not throw: a file that disappears ends the subscription (see `FileLineIncrement`), and the pool logs it.
 public protocol FileTailSource: Sendable {
     /// Subscribe to the subsequent new lines of a file starting from `offset`.
     /// `offset` is decided by the consumer: 0 = from the start, or a backward lookup of the start of the most recent turn
@@ -43,10 +45,4 @@ public protocol FileTailSource: Sendable {
 /// the end is the pool's physical access.
 public enum FileTailStart {
     public static let joinAtEnd: UInt64 = .max
-}
-
-/// Boundary failure vocabulary (the Infra adapter maps at the boundary; the stream does not throw; failure = stream termination + diagnostics).
-public enum FileTailError: Error, Sendable, Equatable {
-    /// The file is persistently unreadable (permissions / corruption; occasional absence goes through subscription termination, not here).
-    case unreadable(detail: String)
 }

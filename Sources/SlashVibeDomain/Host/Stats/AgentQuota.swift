@@ -68,10 +68,3 @@ public struct AgentQuotaSnapshotMap: Sendable, Equatable {
 public protocol AgentQuotaSource: Sendable {
     var snapshots: AsyncStream<AgentQuotaSnapshot> { get }
 }
-
-/// Boundary failure vocabulary (the Infra adapter maps connection/decoding failures at the boundary for diagnostics; the stream does not throw).
-public enum AgentQuotaError: Error, Sendable, Equatable {
-    case connectionLost
-    case decodeFailed
-    case authRequired
-}
