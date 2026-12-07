@@ -32,7 +32,7 @@ enum AgentMonitoringRuntimeComposition {
         let livenessEvidenceOwners = monitor.registrations.map(\.plane.evidenceOwner)
         let islandModel = AgentIslandModel(
             coordinator: monitor.coordinator,
-            defaults: .standard,
+            defaults: AppPreferenceStore.current,
             quota: monitor.quotaCoordinator,
             unread: islandUnreadTracker,
             onPeekOpen: {
@@ -47,7 +47,7 @@ enum AgentMonitoringRuntimeComposition {
                 }
             }
         )
-        let islandOverlay = AgentIslandOverlayController(model: islandModel, defaults: .standard)
+        let islandOverlay = AgentIslandOverlayController(model: islandModel, defaults: AppPreferenceStore.current)
 
         // Provider data plane component bundle: the monitoring switch (consent) starts and stops each bundle as a whole.
         let agentMonitoring = AgentMonitoringRuntime(

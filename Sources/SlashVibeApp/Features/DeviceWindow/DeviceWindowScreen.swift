@@ -64,8 +64,15 @@ struct DeviceWindowScreen: NSViewRepresentable {
         }
 
         private func tick() {
-            // Do not render when the window is fully covered, minimized, or on another desktop.
-            guard let window, window.isVisible, window.occlusionState.contains(.visible) else { return }
+            // Do not render when the window is fully covered, minimized, or on another desktop. A launch that takes the debug keys
+            // from standard input is the exception: nobody is at its window, and the firmware runs only while frames are rendered.
+            guard let window, window.isVisible else { return }
+            #if DEBUG
+            let debugInput = DebugDeviceInputComposition.isEnabled
+            #else
+            let debugInput = false
+            #endif
+            guard debugInput || window.occlusionState.contains(.visible) else { return }
             if let next = currentFrame() {
                 show(next)
             }

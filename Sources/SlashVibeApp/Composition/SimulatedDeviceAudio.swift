@@ -14,7 +14,7 @@ struct SimulatedDeviceAudio {
                 guard let uid = Self.selectedDevice(AppPreferenceKeys.DeviceWindow.speakerUID) else { return nil }
                 return SlashVibeUACDeviceCatalog.availableOutputDevices().first { $0.uid == uid }
             },
-            volumeProvider: { SpeakerVolume.gain(from: .standard) })
+            volumeProvider: { SpeakerVolume.gain(from: AppPreferenceStore.current) })
     }
 
     /// Open one more device microphone path. Plugin dispatch and dictation each open the selected input device, which, like the real device's two UAC captures,
@@ -34,7 +34,7 @@ struct SimulatedDeviceAudio {
 
     /// UID of the selected device; nil if none has been selected.
     private static func selectedDevice(_ key: String) -> String? {
-        guard let uid = UserDefaults.standard.string(forKey: key), !uid.isEmpty else { return nil }
+        guard let uid = AppPreferenceStore.current.string(forKey: key), !uid.isEmpty else { return nil }
         return uid
     }
 }

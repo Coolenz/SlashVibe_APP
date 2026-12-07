@@ -16,7 +16,7 @@ struct DashboardPageView: View {
     let onNavigate: (NavItemID) -> Void
     var onViewRecord: (UUID) -> Void = { _ in }
     @StateObject private var permissions = OnboardingPermissionMonitor()
-    @AppStorage(AppPreferenceKeys.Dashboard.reviewDays) private var savedReviewDays = 7
+    @AppStorage(AppPreferenceKeys.Dashboard.reviewDays, store: AppPreferenceStore.current) private var savedReviewDays = 7
     private var days: Int { [7, 14, 30].contains(savedReviewDays) ? savedReviewDays : 7 }
     @State private var loadFailed = false
     @State private var hasLoaded = false

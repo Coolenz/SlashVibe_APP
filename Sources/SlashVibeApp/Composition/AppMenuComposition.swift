@@ -2,6 +2,6 @@ import Foundation
 
 enum AppMenuComposition {
     static func configureSystemMenus() {
-        UserDefaults.standard.register(defaults: ["NSDisabledDictationMenuItem": true])
+        AppPreferenceStore.current.register(defaults: ["NSDisabledDictationMenuItem": true])
     }
 }

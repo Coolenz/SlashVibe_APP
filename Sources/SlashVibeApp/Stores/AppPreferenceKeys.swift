@@ -4,11 +4,13 @@ import Foundation
 ///
 /// Rules (guarded by the preference hygiene check in `Scripts/checks/check-layer-boundaries.sh`):
 /// - New App-layer preference keys must be declared here; business code only references the constants, and scattered string literals are forbidden.
-/// - Production code must not use the UserDefaults standard singleton directly; Composition injects it explicitly.
-///   The only exceptions are listed in the script's DEFAULTS_STANDARD_ALLOWLIST (AppLocale startup bootstrap read,
-///   the one-time popup flag of Infrastructure's AccessibilityPermissionManager).
+/// - Production code names the UserDefaults standard singleton in one place only, `AppPreferenceStore` in Composition,
+///   and everything else is injected that store. The one exception outside it is listed in the script's
+///   DEFAULTS_STANDARD_ALLOWLIST (the one-time popup flag of Infrastructure's AccessibilityPermissionManager).
 /// - Creating an independent defaults suite with suiteName is a test-only technique
-///   (see Tests/SlashVibeTests/Support/EphemeralDefaults.swift) and must not appear in Sources/.
+///   (see Tests/SlashVibeTests/Support/EphemeralDefaults.swift) and must not appear in Sources/, with one exception:
+///   `AppPreferenceStore` opens the domain a Debug launch names (`SLASHVIBE_DEBUG_PREFERENCES_DOMAIN`), the disposable
+///   preferences of the end-to-end run. A release build never reads that variable.
 ///
 /// Keys owned by `SlashVibeInfrastructure` live in its own registry, `InfrastructureStorageKeys`: they are the storage
 /// schema of its adapters, and App code uses the adapter APIs rather than these names.

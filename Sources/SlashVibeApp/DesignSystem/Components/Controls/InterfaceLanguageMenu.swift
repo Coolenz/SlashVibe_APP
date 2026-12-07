@@ -3,7 +3,7 @@ import SwiftUI
 struct InterfaceLanguageMenu: View {
 
     @Environment(\.locale) private var interfaceLocale
-    @AppStorage(AppLocale.preferenceKey) private var selection = ""
+    @AppStorage(AppLocale.preferenceKey, store: AppPreferenceStore.current) private var selection = ""
     var body: some View {
         let _ = interfaceLocale
         let current = AppLocale.resolvedIdentifier

@@ -34,14 +34,14 @@ enum SpeechComposition {
     ) -> Result {
         let slashVibeMembershipCredentialProvider = LocalCredentialStore(
             account: "slashvibe-access-token",
-            defaults: .standard
+            defaults: AppPreferenceStore.current
         )
         let slashVibeRefreshTokenCredentialProvider = LocalCredentialStore(
             account: "slashvibe-refresh-token",
-            defaults: .standard
+            defaults: AppPreferenceStore.current
         )
 
-        let speechSettingsStore = SpeechSettingsStore(defaults: .standard)
+        let speechSettingsStore = SpeechSettingsStore(defaults: AppPreferenceStore.current)
 
         let authSession = SlashVibeAuthSession(
             accessTokenProvider: slashVibeMembershipCredentialProvider,
@@ -85,17 +85,17 @@ enum SpeechComposition {
                     capabilities: pluginCapabilities
                 )
             },
-            engine: { SpeechSettingsSnapshot.load(from: .standard).speechEngine }
+            engine: { SpeechSettingsSnapshot.load(from: AppPreferenceStore.current).speechEngine }
         )
 
         // When a speech recognition plugin is selected, its context switches are merged in: Screen context and OCR take "global AND plugin", while hot words look only at the plugin.
         // Live dictation and record retry read the same copy.
         let voiceInputSettings: @Sendable () -> VoiceInputSettings = {
-            SpeechSettingsSnapshot.load(from: .standard).effectiveVoiceInputSettings
+            SpeechSettingsSnapshot.load(from: AppPreferenceStore.current).effectiveVoiceInputSettings
         }
         let dictionaryHotWords = hotWordsProvider
         let hotWordsProvider: @Sendable () async -> [String] = {
-            guard SpeechSettingsSnapshot.load(from: .standard).sendsHotWords else { return [] }
+            guard SpeechSettingsSnapshot.load(from: AppPreferenceStore.current).sendsHotWords else { return [] }
             return await dictionaryHotWords()
         }
 
@@ -119,7 +119,7 @@ enum SpeechComposition {
         let focusedTextTranscriptPublisher = FocusedTextTranscriptPublisher(
             applicationTracker: applicationTracker,
             keepsTranscriptInClipboardHistory: {
-                SpeechSettingsSnapshot.load(from: .standard).keepsTranscriptInClipboardHistory
+                SpeechSettingsSnapshot.load(from: AppPreferenceStore.current).keepsTranscriptInClipboardHistory
             }
         )
         let sceneEnvironmentCapturer = SceneEnvironmentCaptureAdapter(
@@ -136,7 +136,7 @@ enum SpeechComposition {
             base: focusedTextTranscriptPublisher,
             observer: AXDictationEditObserver(),
             isEnabled: {
-                UserDefaults.standard.object(forKey: AppPreferenceKeys.Dictionary.autoLearnEnabled) as? Bool ?? true
+                AppPreferenceStore.current.object(forKey: AppPreferenceKeys.Dictionary.autoLearnEnabled) as? Bool ?? true
             },
             learn: learnFromCorrection)
         let coordinator = VoiceSessionCoordinator(

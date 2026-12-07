@@ -144,6 +144,10 @@ private struct HomeAutoOpener: View {
                 // Skip during XCTest runs: the test host launches the full app, which would
                 // auto-open the home window and perturb shell/activation-policy tests.
                 guard AppLaunchContext.launchRole == .production else { return }
+                #if DEBUG
+                // Skip under a debug input launch: it is driven from outside, and nobody is at the app's windows.
+                guard !DebugDeviceInputComposition.isEnabled else { return }
+                #endif
                 NSApp.activate(ignoringOtherApps: true)
                 openWindow(id: AppWindowID.home)
             }

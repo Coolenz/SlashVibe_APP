@@ -16,7 +16,7 @@ struct DictionaryPageView: View {
     @State private var searchText = ""
     /// Visible height of the word list scroll area: the empty state is visually centered against it.
     @State private var bodyViewportHeight: CGFloat = 0
-    @AppStorage(AppPreferenceKeys.Dictionary.autoLearnEnabled) private var autoLearnEnabled = true
+    @AppStorage(AppPreferenceKeys.Dictionary.autoLearnEnabled, store: AppPreferenceStore.current) private var autoLearnEnabled = true
     @State private var sourceFilter = DictionarySourceFilter.all
     @State private var selectedWordID: Int64?
     @State private var deleteCandidate: UserDictionaryEntry?

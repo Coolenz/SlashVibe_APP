@@ -118,7 +118,7 @@ enum AgentMonitorComposition {
             providers: AgentProduct.allCases.compactMap(\.hookSpec),
             slashvibeVersion: Self.appVersion()
         )
-        let hookIntegration = HookIntegrationStore(defaults: .standard, installer: hookInstaller)
+        let hookIntegration = HookIntegrationStore(defaults: AppPreferenceStore.current, installer: hookInstaller)
 
         let context = AgentRegistrationContext(
             tickEngine: agentReadTickEngine,

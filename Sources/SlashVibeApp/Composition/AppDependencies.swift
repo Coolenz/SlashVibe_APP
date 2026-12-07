@@ -118,7 +118,7 @@ struct AppDependencies {
                 guard route.usbRegistryID == nil || route.usbRegistryID == outputUSBRegistryID else { return nil }
                 switch route.gainOwner {
                 case .unknown: return nil
-                case .host: return SpeakerVolume.gain(from: .standard)
+                case .host: return SpeakerVolume.gain(from: AppPreferenceStore.current)
                 case .screen: return outputUSBRegistryID == nil ? nil : 1
                 }
             }),
@@ -191,7 +191,7 @@ struct AppDependencies {
             waveformReader: records.audioWaveformReader
         )
         Task { [recordsPageModel] in
-            await recordsPageModel.applyRetention(days: UserDefaults.standard.integer(forKey: AppPreferenceKeys.Records.retentionDays))
+            await recordsPageModel.applyRetention(days: AppPreferenceStore.current.integer(forKey: AppPreferenceKeys.Records.retentionDays))
         }
         let agent = AgentComposition.make(
             voiceCoordinator: speech.coordinator,
@@ -238,7 +238,7 @@ struct AppDependencies {
             display: agent.displayCoordinator,
             availability: devicePlugins.availability,
             device: simulatedDevice,
-            defaults: .standard,
+            defaults: AppPreferenceStore.current,
             plugins: devicePluginStore
         )
         speech.coordinator.setPhysicalControlEventInterceptor {
@@ -311,7 +311,7 @@ struct AppDependencies {
         self.hookInstaller = monitor.hookInstaller
         self.completionAdapter = monitor.completionAdapter
 
-        let onboardingState = OnboardingStateStore(defaults: .standard)
+        let onboardingState = OnboardingStateStore(defaults: AppPreferenceStore.current)
         self.onboardingState = onboardingState
 
         let browserSignIn = BrowserSignInFlow(
@@ -354,7 +354,7 @@ struct AppDependencies {
         self.activationGate = activationGate
 
         let loginItem = LoginItemController()
-        LaunchAtLoginDefault.apply(loginItem, defaults: .standard)
+        LaunchAtLoginDefault.apply(loginItem, defaults: AppPreferenceStore.current)
         self.appServices = AppServices(
             recording: recordingService,
             credentials: credentialService,
@@ -437,7 +437,7 @@ struct AppDependencies {
         )
 
         self.appServices.pluginNoticeFeed?.isDeveloperMode = {
-            UserDefaults.standard.bool(forKey: AppPreferenceKeys.Developer.mode)
+            AppPreferenceStore.current.bool(forKey: AppPreferenceKeys.Developer.mode)
         }
         self.applicationShell = ApplicationShell(appServices: self.appServices)
         // Software update "Restart now" goes through AppRelauncher; AppServices is created before the shell,

@@ -11,9 +11,9 @@ struct SettingsContinuousView: View {
 
     @Environment(\.locale) private var interfaceLocale
     @EnvironmentObject private var appServices: AppServices
-    @AppStorage(AppPreferenceKeys.Developer.mode) private var developerMode = false
+    @AppStorage(AppPreferenceKeys.Developer.mode, store: AppPreferenceStore.current) private var developerMode = false
     @ObservedObject private var deviceWindow = DeviceWindowPresence.shared
-    @AppStorage(AppPreferenceKeys.AgentIsland.enabled) private var islandDebugEnabled = false
+    @AppStorage(AppPreferenceKeys.AgentIsland.enabled, store: AppPreferenceStore.current) private var islandDebugEnabled = false
     let initialChapter: SettingsChapter
     let onBack: () -> Void
     @State private var selected = SettingsChapter.landing
@@ -25,11 +25,11 @@ struct SettingsContinuousView: View {
     @State private var connectionHelpPresented = false
     @State private var pendingKeymapImport: KeymapImportReview?
     @State private var keymapScriptEdit: KeymapScriptEdit?
-    @AppStorage(AppPreferenceKeys.Records.retentionDays) private var recordsRetentionDays = 0
+    @AppStorage(AppPreferenceKeys.Records.retentionDays, store: AppPreferenceStore.current) private var recordsRetentionDays = 0
     @State private var loginItemStatus: LoginItemController.Status?
     @State private var loginItemFailed = false
-    @AppStorage(AppPreferenceKeys.AgentSessions.ordering) private var sessionOrdering = AgentSessionOrdering.default.rawValue
-    @AppStorage(AppLocale.preferenceKey) private var language = ""
+    @AppStorage(AppPreferenceKeys.AgentSessions.ordering, store: AppPreferenceStore.current) private var sessionOrdering = AgentSessionOrdering.default.rawValue
+    @AppStorage(AppLocale.preferenceKey, store: AppPreferenceStore.current) private var language = ""
     @StateObject private var permissions = OnboardingPermissionMonitor()
 
     /// When a full-page overlay is open, freeze the scroll linkage and hit testing underneath.

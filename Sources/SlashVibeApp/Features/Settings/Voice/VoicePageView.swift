@@ -14,7 +14,7 @@ struct VoicePageView: View {
     @ObservedObject private var pluginStore: DevicePluginStore
     @StateObject private var model: VoicePageModel
     @StateObject private var pluginConfig: SpeechPluginConfigModel
-    @AppStorage(AppPreferenceKeys.Dictionary.autoLearnEnabled) private var autoLearnEnabled = true
+    @AppStorage(AppPreferenceKeys.Dictionary.autoLearnEnabled, store: AppPreferenceStore.current) private var autoLearnEnabled = true
 
     init(
         usageStatsStore: any UsageStatsStore,

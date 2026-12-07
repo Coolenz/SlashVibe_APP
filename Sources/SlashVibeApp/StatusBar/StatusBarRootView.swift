@@ -4,7 +4,7 @@ import SlashVibeApplication
 import SwiftUI
 
 struct StatusBarRootView: View {
-    @AppStorage(AppLocale.preferenceKey) private var language = ""
+    @AppStorage(AppLocale.preferenceKey, store: AppPreferenceStore.current) private var language = ""
     @State private var showsHelp = false
     @ObservedObject var power: TXPowerCoordinator
     let navigate: (AppMenuNavigation.Destination) -> Void

@@ -7,7 +7,7 @@ struct UpdateNoticeOverlay: View {
 
     @Environment(\.locale) private var interfaceLocale
     @EnvironmentObject private var appServices: AppServices
-    @AppStorage(AppPreferenceKeys.Update.snoozedNoticeIdentity) private var snoozedNoticeIdentity = ""
+    @AppStorage(AppPreferenceKeys.Update.snoozedNoticeIdentity, store: AppPreferenceStore.current) private var snoozedNoticeIdentity = ""
 
     var onUpdate: (UpdateBadgeKind) -> Void
 

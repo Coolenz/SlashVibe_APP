@@ -35,11 +35,11 @@ enum PhysicalControlComposition {
             rightCommandSource,
             rotaryTestSource
         ])
-        let audioInputSettingsStore = AudioInputSettingsStore(defaults: .standard)
+        let audioInputSettingsStore = AudioInputSettingsStore(defaults: AppPreferenceStore.current)
         let audioInputRoutingDiagnosticsStore = AudioInputRoutingDiagnosticsStore()
         let uacAudioInputSource = UACAudioInputSource(
             targetSampleRateProvider: {
-                SpeechSettingsSnapshot.storedSampleRate(from: .standard)
+                SpeechSettingsSnapshot.storedSampleRate(from: AppPreferenceStore.current)
             }
         )
         // The simulated device mirror's beam amplitude follows the device microphone: every block captured by dictation is copied on a side path, and the dictation chain is unchanged.
@@ -50,12 +50,12 @@ enum PhysicalControlComposition {
         uacAudioInputSource.setPCMObserver(voiceLevelObserver)
         let simulatedDeviceMicrophone = simulatedAudio?.makeMicrophone(
             outputSampleRateProvider: {
-                SpeechSettingsSnapshot.storedSampleRate(from: .standard)
+                SpeechSettingsSnapshot.storedSampleRate(from: AppPreferenceStore.current)
             })
         simulatedDeviceMicrophone?.setPCMObserver(voiceLevelObserver)
         let systemAudioInputSource = SystemMicCaptureSource(
             preferredDeviceUIDProvider: {
-                guard let selectedUID = AudioInputSettingsStore.preferredDeviceUID(from: .standard) else {
+                guard let selectedUID = AudioInputSettingsStore.preferredDeviceUID(from: AppPreferenceStore.current) else {
                     return nil
                 }
                 // A failed UAC session must fall back to the system/default input,
@@ -68,7 +68,7 @@ enum PhysicalControlComposition {
             },
             targetSampleRateProvider: {
                 // Synced with voice settings: session.start declares the same source, avoiding a mismatch between byte rate and declared rate
-                SpeechSettingsSnapshot.storedSampleRate(from: .standard)
+                SpeechSettingsSnapshot.storedSampleRate(from: AppPreferenceStore.current)
             }
         )
         // The dictation device microphone follows the endpoint: for the real device it is its UAC microphone, for the simulated device the selected input device.
@@ -80,11 +80,11 @@ enum PhysicalControlComposition {
             systemAudioInputSource: systemAudioInputSource,
             uacAudioInputSource: deviceMicrophone,
             prefersUACProvider: {
-                if AudioInputSettingsStore.microphonePolicy(from: .standard).usesDeviceMicrophoneForMacTriggers {
+                if AudioInputSettingsStore.microphonePolicy(from: AppPreferenceStore.current).usesDeviceMicrophoneForMacTriggers {
                     return true
                 }
                 // A device identifier that names the device's own USB microphone means the device microphone.
-                guard let selectedUID = AudioInputSettingsStore.preferredDeviceUID(from: .standard),
+                guard let selectedUID = AudioInputSettingsStore.preferredDeviceUID(from: AppPreferenceStore.current),
                       let uacDevice = SlashVibeUACDeviceCatalog.slashVibeUACDevice()
                 else {
                     return false
@@ -92,7 +92,7 @@ enum PhysicalControlComposition {
                 return selectedUID == uacDevice.uid
             },
             forcesDeviceMicrophoneForScreenKeyProvider: {
-                AudioInputSettingsStore.microphonePolicy(from: .standard).letsDeviceKeyChooseMicrophone
+                AudioInputSettingsStore.microphonePolicy(from: AppPreferenceStore.current).letsDeviceKeyChooseMicrophone
             },
             isUACAvailableProvider: {
                 SlashVibeUACDeviceCatalog.slashVibeUACDevice() != nil
@@ -101,10 +101,10 @@ enum PhysicalControlComposition {
                 SlashVibeUACDeviceCatalog.slashVibeUACDevice()?.uid
             },
             systemDeviceUIDProvider: {
-                AudioInputSettingsStore.preferredDeviceUID(from: .standard)
+                AudioInputSettingsStore.preferredDeviceUID(from: AppPreferenceStore.current)
             },
             outputSampleRateProvider: {
-                SpeechSettingsSnapshot.storedSampleRate(from: .standard)
+                SpeechSettingsSnapshot.storedSampleRate(from: AppPreferenceStore.current)
             },
             diagnosticsSink: { [audioInputRoutingDiagnosticsStore] snapshot in
                 Task { @MainActor in

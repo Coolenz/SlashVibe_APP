@@ -96,16 +96,16 @@ private struct UserDefaultsDeviceFirmwareVersionCache: DeviceFirmwareVersionCach
     private let key = AppPreferenceKeys.SoftwareUpdate.firmwareVersionRecord
 
     func load() -> DeviceFirmwareVersionRecord? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        guard let data = AppPreferenceStore.current.data(forKey: key) else { return nil }
         do { return try JSONDecoder().decode(DeviceFirmwareVersionRecord.self, from: data) }
         catch {
-            UserDefaults.standard.removeObject(forKey: key)
+            AppPreferenceStore.current.removeObject(forKey: key)
             return nil
         }
     }
 
     func store(_ record: DeviceFirmwareVersionRecord) {
         guard let data = try? JSONEncoder().encode(record) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+        AppPreferenceStore.current.set(data, forKey: key)
     }
 }

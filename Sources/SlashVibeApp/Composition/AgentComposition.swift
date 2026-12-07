@@ -55,6 +55,10 @@ enum AgentComposition {
         let deviceEndpoint = ActiveDeviceEndpoint(
             transport: runtimePort, projectionPublisher: projectionPublisher, diagnostics: inputDiagnostics,
             pluginInput: pluginInput, simulated: simulatedDevice)
+        #if DEBUG
+        // Debug builds: the device's debug keys from standard input, when the environment asks for them (the end-to-end run).
+        DebugDeviceInputComposition.startIfEnabled(endpoint: deviceEndpoint)
+        #endif
         let deviceVoice = ScreenVoiceInputCoordinator(
             capture: voiceCoordinator,
             voiceState: voiceCoordinator,
@@ -112,7 +116,7 @@ enum AgentComposition {
                 SlashVibeLog.log(message, category: .display, level: level)
             },
             sessionOrdering: {
-                UserDefaults.standard.string(forKey: AppPreferenceKeys.AgentSessions.ordering)
+                AppPreferenceStore.current.string(forKey: AppPreferenceKeys.AgentSessions.ordering)
                     .flatMap(AgentSessionOrdering.init(rawValue:)) ?? .default
             },
             keymap: { keymapCoordinator.snapshot.keymap },
@@ -127,15 +131,15 @@ enum AgentComposition {
                 // A missing key falls back to the default brightness; out-of-range stored values are clamped back to 20…100 (protocol quantization).
                 load: {
                     let key = AppPreferenceKeys.DeviceScreen.brightness
-                    guard UserDefaults.standard.object(forKey: key) != nil else {
+                    guard AppPreferenceStore.current.object(forKey: key) != nil else {
                         return AppPreferenceKeys.DeviceScreen.defaultBrightness
                     }
-                    let stored = UserDefaults.standard.integer(forKey: key)
+                    let stored = AppPreferenceStore.current.integer(forKey: key)
                     return UInt8(min(max(stored, 20), 100))
                 },
-                persist: { UserDefaults.standard.set(Int($0), forKey: AppPreferenceKeys.DeviceScreen.brightness) }),
+                persist: { AppPreferenceStore.current.set(Int($0), forKey: AppPreferenceKeys.DeviceScreen.brightness) }),
             legacyHostGainBasisPoints: {
-                UInt16((SpeakerVolume.gain(from: .standard) *
+                UInt16((SpeakerVolume.gain(from: AppPreferenceStore.current) *
                         Double(ScreenSpeakerVolumeReading.maximumBasisPoints)).rounded())
             },
             speakerRouteChanged: speakerRouteChanged,

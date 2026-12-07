@@ -14,7 +14,7 @@ struct AccountMenuPopover: View {
     var signIn = BrowserSignInSnapshot()
     var signInActions = BrowserSignInActions()
     let onSignOut: () -> Void
-    @AppStorage(AppAppearance.preferenceKey) private var appearance = AppAppearance.Selection.dark.rawValue
+    @AppStorage(AppAppearance.preferenceKey, store: AppPreferenceStore.current) private var appearance = AppAppearance.Selection.dark.rawValue
     @Environment(\.popoverPresentation) private var presentation
 
     /// Default inner padding of `SVPopoverSurface`; the outer layer aligns the header to the sidebar account row according to it.

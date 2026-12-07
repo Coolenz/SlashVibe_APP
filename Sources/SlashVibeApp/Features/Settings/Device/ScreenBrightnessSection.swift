@@ -8,7 +8,7 @@ struct ScreenBrightnessSection: View {
 
     @Environment(\.locale) private var interfaceLocale
     @StateObject private var model: ScreenSettingsModel
-    @AppStorage(AppPreferenceKeys.DeviceScreen.brightness) private var brightness = Int(AppPreferenceKeys.DeviceScreen.defaultBrightness)
+    @AppStorage(AppPreferenceKeys.DeviceScreen.brightness, store: AppPreferenceStore.current) private var brightness = Int(AppPreferenceKeys.DeviceScreen.defaultBrightness)
     /// Continuous value while dragging: slider rendering follows it by hand, and the quantized integer is committed only when crossing an integer boundary,
     /// to avoid rounding write-back and read-back making the thumb bounce between two integers.
     @State private var draggingBrightness: Double?

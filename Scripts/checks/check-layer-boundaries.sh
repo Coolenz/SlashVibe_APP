@@ -153,13 +153,17 @@ PY
 # ── UserDefaults preference hygiene ──
 # Registries: Sources/SlashVibeApp/Stores/AppPreferenceKeys.swift (App layer) and
 # Sources/SlashVibeInfrastructure/Storage/InfrastructureStorageKeys.swift (Infrastructure adapters).
-# 1. `.standard` (including UserDefaults.standard) is allowed only at the Composition injection point and the allowlist below;
+# 1. `.standard` (including UserDefaults.standard) is allowed only where the app's preference store is chosen —
+#    `SlashVibeApp/Composition/AppPreferenceStore.swift` — and in the allowlist below; everything else is injected that store;
 # 2. `UserDefaults(suiteName:)` is a test-only technique (Tests/SlashVibeTests/Support/EphemeralDefaults.swift)
-#    and is forbidden in Sources/.
+#    and is forbidden in Sources/, except in `AppPreferenceStore`, inside `#if DEBUG`: the end-to-end run names a
+#    disposable preferences domain there, and a release build must never read that variable.
 DEFAULTS_STANDARD_ALLOWLIST=(
-  "SlashVibeApp/Composition/"
-  "SlashVibeApp/Localization/AppLocale.swift"
+  "SlashVibeApp/Composition/AppPreferenceStore.swift"
   "SlashVibeInfrastructure/HostEnvironment/AccessibilityPermissionManager.swift"
+)
+DEFAULTS_SUITE_ALLOWLIST=(
+  "SlashVibeApp/Composition/AppPreferenceStore.swift"
 )
 
 defaults_standard_is_allowed() {
@@ -170,8 +174,25 @@ defaults_standard_is_allowed() {
   return 1
 }
 
+defaults_suite_is_allowed() {
+  local rel="$1" file="$2" entry line_no open close
+  for entry in "${DEFAULTS_SUITE_ALLOWLIST[@]}"; do
+    [[ "$rel" == "$entry"* ]] || continue
+    # The suite creation must sit inside `#if DEBUG` … `#endif`: a release build never opens the debug domain.
+    line_no=$(grep -n 'UserDefaults\(\.init\)\?(suiteName:' "$file" | head -1 | cut -d: -f1)
+    [[ -n "$line_no" ]] || return 1
+    open=$(head -n "$line_no" "$file" | grep -n '^ *#if DEBUG' | tail -1 | cut -d: -f1)
+    [[ -n "$open" ]] || return 1
+    close=$(tail -n +"$open" "$file" | grep -n '^ *#endif' | head -1 | cut -d: -f1)
+    [[ -n "$close" && $(( open + close - 1 )) -ge $line_no ]] || return 1
+    return 0
+  done
+  return 1
+}
+
 check_defaults_hygiene() {
   local dir="$1" line file rel
+  local suite_re='UserDefaults(\.init)?\(suiteName:'
   if [[ ! -d "$dir" ]]; then
     echo "defaults hygiene violation: configured source directory does not exist: $dir" >&2
     violations=$((violations + 1))
@@ -182,16 +203,18 @@ check_defaults_hygiene() {
     file="${line%%:*}"
     rel="${file#"$dir"/}"
 
-    if [[ "$line" =~ UserDefaults\(suiteName: ]]; then
-      echo "defaults hygiene violation: Sources/$rel creates a UserDefaults suite (test-only technique)" >&2
-      violations=$((violations + 1))
+    if [[ "$line" =~ $suite_re ]]; then
+      if ! defaults_suite_is_allowed "$rel" "$file"; then
+        echo "defaults hygiene violation: Sources/$rel creates a UserDefaults suite (test-only technique; the one exception is AppPreferenceStore inside #if DEBUG)" >&2
+        violations=$((violations + 1))
+      fi
     elif [[ "$line" =~ \.standard ]]; then
       if ! defaults_standard_is_allowed "$rel"; then
-        echo "defaults hygiene violation: Sources/$rel references .standard outside Composition injection points" >&2
+        echo "defaults hygiene violation: Sources/$rel references .standard outside the app's preference store (AppPreferenceStore)" >&2
         violations=$((violations + 1))
       fi
     fi
-  done < <(grep -REn '\.standard\b|UserDefaults\(suiteName:' "$dir" --include='*.swift' 2>/dev/null || true)
+  done < <(grep -REn '\.standard\b|UserDefaults(\.init)?\(suiteName:' "$dir" --include='*.swift' 2>/dev/null || true)
 }
 
 # ── Device runtime reference surface on the test side ──

@@ -7,7 +7,7 @@ struct AppRootView: View {
     @ObserveDebugUIHotReload private var uiHotReload
     @EnvironmentObject private var appServices: AppServices
     @ObservedObject private var menuNavigation = AppMenuNavigation.shared
-    @AppStorage(AppLocale.preferenceKey) private var language = ""
+    @AppStorage(AppLocale.preferenceKey, store: AppPreferenceStore.current) private var language = ""
     /// Holds it without subscribing: toggling the overlay must not redraw the whole window root view.
     @State private var nextRouter = ShellRouter()
 

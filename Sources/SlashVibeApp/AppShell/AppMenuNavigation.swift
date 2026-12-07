@@ -23,7 +23,7 @@ final class AppMenuNavigation: ObservableObject {
 }
 
 struct AppMenuCommands: Commands {
-    @AppStorage(AppLocale.preferenceKey) private var language = ""
+    @AppStorage(AppLocale.preferenceKey, store: AppPreferenceStore.current) private var language = ""
     @ObservedObject private var deviceWindow = DeviceWindowPresence.shared
 
     var body: some Commands {

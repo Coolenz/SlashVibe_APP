@@ -9,7 +9,7 @@ struct SpeakerVolumeSection: View {
         Double(ScreenSpeakerVolumeReading.maximumBasisPoints) / maximumPercentage
 
     @Environment(\.locale) private var interfaceLocale
-    @AppStorage(AppPreferenceKeys.DeviceSpeaker.volume) private var hostVolume = SpeakerVolume.defaultValue
+    @AppStorage(AppPreferenceKeys.DeviceSpeaker.volume, store: AppPreferenceStore.current) private var hostVolume = SpeakerVolume.defaultValue
     @StateObject private var model: ScreenSettingsModel
     @ObservedObject var device: DisplayCoordinator
     @State private var isEditing = false

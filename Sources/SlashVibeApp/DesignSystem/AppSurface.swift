@@ -23,8 +23,8 @@ extension View {
 /// A single presentation boundary for every SwiftUI surface. Changing language
 /// invalidates the environment without rebuilding tutorial/runtime ownership.
 private struct AppAppearanceModifier: ViewModifier {
-    @AppStorage(AppLocale.preferenceKey) private var language = ""
-    @AppStorage(AppAppearance.preferenceKey) private var appearance = "dark"
+    @AppStorage(AppLocale.preferenceKey, store: AppPreferenceStore.current) private var language = ""
+    @AppStorage(AppAppearance.preferenceKey, store: AppPreferenceStore.current) private var appearance = "dark"
 
     func body(content: Content) -> some View {
         let _ = language

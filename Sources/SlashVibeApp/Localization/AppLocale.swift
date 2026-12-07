@@ -15,11 +15,11 @@ enum AppLocale {
     static let preferenceKey = AppPreferenceKeys.Locale.selection
 
     static var resolvedIdentifier: String {
-        if let selection = UserDefaults.standard.string(forKey: preferenceKey),
+        if let selection = AppPreferenceStore.current.string(forKey: preferenceKey),
            ["en", "zh-Hans"].contains(selection) {
             return selection
         }
-        if UserDefaults.standard.string(forKey: preferenceKey) == "zh" { return "zh-Hans" }
+        if AppPreferenceStore.current.string(forKey: preferenceKey) == "zh" { return "zh-Hans" }
         return systemIdentifier
     }
 

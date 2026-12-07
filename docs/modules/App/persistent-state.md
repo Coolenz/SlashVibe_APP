@@ -30,7 +30,7 @@ Keychain (login keychain, generic password items):
 |----|------|------|
 | `com.slashvibe.desktop` / `speech.custom.<protocol>.apiKey` | API keys written by speech-recognition adapters and removed platform protocols (`local-command`, `openai-compatible`, `elevenlabs-scribe`, `deepgram`). The app does not read them and does not delete them proactively (the recognition plugin's key lives in the plugin-managed config); `reset_first_launch.sh` clears them | None (unused entries) |
 
-All keys go through `UserDefaults.standard` (injected by Composition) with **no custom suite**, so deleting the whole standard domain clears everything.
+All keys go through one store, `AppPreferenceStore.current` — the standard domain, handed out by Composition — with **no custom suite** in the product, so deleting the whole standard domain clears everything. A Debug build opens another domain instead when `SLASHVIBE_DEBUG_PREFERENCES_DOMAIN` names one: the end-to-end run uses `com.slashvibe.desktop.e2e` for that and deletes it when it is done.
 
 ## Known dead keys
 
