@@ -3,6 +3,12 @@ import SlashVibeDomain
 import SlashVibeDeviceProtocols
 
 public actor ScreenSettingsCoordinator {
+    public enum SpeakerGainOwner: Sendable, Equatable {
+        case unknown
+        case host
+        case screen
+    }
+
     private struct SpeakerVolumeIntent: Sendable, Equatable {
         let basisPoints: UInt16
         var isMigration = false
@@ -14,6 +20,8 @@ public actor ScreenSettingsCoordinator {
         let kind: ScreenSettingsCommandKind
         var speakerVolume: SpeakerVolumeIntent?
         var isSpeakerVolumeReadback = false
+
+        var isSpeakerVolumeRequest: Bool { speakerVolume != nil || isSpeakerVolumeReadback }
     }
 
     private static let speakerVolumeReadbackLimit = 6
@@ -37,8 +45,10 @@ public actor ScreenSettingsCoordinator {
     private let maximumSendAttempts: Int
     private let retryBackoff: Duration
     private let brightnessStore: BrightnessStore
-    private let legacySpeakerVolume: @Sendable () -> UInt16?
-    private let setDeviceSpeakerVolumeUSBRegistryID: @Sendable (UInt64?) -> Void
+    private let legacyHostGainBasisPoints: @Sendable () -> UInt16?
+    private let speakerRouteChanged: @Sendable (UInt64?, SpeakerGainOwner) -> Void
+    private let speakerVolumeReadbackDelay: Duration
+    private let log: @Sendable (String, LogLevel) -> Void
     private var connectionTask: Task<Void, Never>?
     private var responseTask: Task<Void, Never>?
     private var timeoutTask: Task<Void, Never>?
@@ -51,6 +61,7 @@ public actor ScreenSettingsCoordinator {
     private var activeBindingGeneration: EndpointBindingGeneration?
     private var activePhysicalUSBRegistryID: UInt64?
     private var hasUncertainPatch = false
+    private var deferredSettingsSave: ScreenSettingsValues?
     private var pendingSpeakerVolume: SpeakerVolumeIntent?
     private var speakerVolumeConfirmation: UInt16?
     private var speakerVolumeReadbackTask: Task<Void, Never>?
@@ -65,16 +76,20 @@ public actor ScreenSettingsCoordinator {
         maximumSendAttempts: Int = 3,
         retryBackoff: Duration = .milliseconds(100),
         brightnessStore: BrightnessStore = .none,
-        legacySpeakerVolume: @escaping @Sendable () -> UInt16? = { nil },
-        setDeviceSpeakerVolumeUSBRegistryID: @escaping @Sendable (UInt64?) -> Void = { _ in }
+        legacyHostGainBasisPoints: @escaping @Sendable () -> UInt16? = { nil },
+        speakerRouteChanged: @escaping @Sendable (UInt64?, SpeakerGainOwner) -> Void = { _, _ in },
+        speakerVolumeReadbackDelay: Duration = .milliseconds(250),
+        log: @escaping @Sendable (String, LogLevel) -> Void = { _, _ in }
     ) {
         self.transport = transport
         self.responseTimeout = responseTimeout
         self.maximumSendAttempts = max(1, maximumSendAttempts)
         self.retryBackoff = retryBackoff
         self.brightnessStore = brightnessStore
-        self.legacySpeakerVolume = legacySpeakerVolume
-        self.setDeviceSpeakerVolumeUSBRegistryID = setDeviceSpeakerVolumeUSBRegistryID
+        self.legacyHostGainBasisPoints = legacyHostGainBasisPoints
+        self.speakerRouteChanged = speakerRouteChanged
+        self.speakerVolumeReadbackDelay = speakerVolumeReadbackDelay
+        self.log = log
         if let stored = brightnessStore.load(), Self.isValidBrightness(stored) {
             desiredBrightness = stored
             hasPendingBrightnessDelivery = true
@@ -114,10 +129,12 @@ public actor ScreenSettingsCoordinator {
         responseTask = nil
         timeoutTask = nil
         pendingRequest = nil
+        deferredSettingsSave = nil
         isReady = false
         supportsConfig = false
         activeBindingGeneration = nil
         resetSpeakerVolumeBinding()
+        speakerRouteChanged(nil, .unknown)
         publish(currentSnapshot)
     }
 
@@ -158,7 +175,21 @@ public actor ScreenSettingsCoordinator {
 
     public func save() async {
         guard let draft = currentSnapshot.draft else { return }
+        if pendingRequest?.isSpeakerVolumeRequest == true {
+            deferredSettingsSave = draft
+            return
+        }
         await save(draft)
+    }
+
+    private func drainSettingsWrites() async {
+        guard isReady, pendingRequest == nil, !hasUncertainPatch else { return }
+        if let draft = deferredSettingsSave {
+            deferredSettingsSave = nil
+            await save(draft)
+        }
+        await flushBrightness()
+        await flushSpeakerVolume()
     }
 
     /// P4 cue sound switch entry, with no UI dependency. Only modifies soundEffects and does not change settings such as the startup sound.
@@ -218,14 +249,14 @@ public actor ScreenSettingsCoordinator {
     public func setSpeakerVolume(_ basisPoints: UInt16, bindingGeneration: EndpointBindingGeneration) async {
         let isReconcilingVolume = pendingRequest?.isSpeakerVolumeReadback == true && speakerVolumeConfirmation != nil
         guard isReady, activeBindingGeneration == bindingGeneration, speakerVolumeRead || isReconcilingVolume,
-              basisPoints <= EmbeddedScreenSpeakerVolume.maximumBasisPoints,
+              basisPoints <= ScreenSpeakerVolumeReading.maximumBasisPoints,
               let volume = currentSnapshot.authoritative?.speakerVolume,
               volume.state != .unavailable else { return }
         pendingSpeakerVolume = SpeakerVolumeIntent(basisPoints: basisPoints)
         speakerVolumeReadsRemaining = Self.speakerVolumeReadbackLimit
         speakerVolumeFailed = false
         publish(currentSnapshot)
-        _ = await flushSpeakerVolume()
+        await drainSettingsWrites()
     }
 
     private func resetSpeakerVolumeBinding() {
@@ -238,51 +269,51 @@ public actor ScreenSettingsCoordinator {
         speakerVolumeFailed = false
         triedSpeakerVolumeMigration = false
         activePhysicalUSBRegistryID = nil
-        setDeviceSpeakerVolumeUSBRegistryID(nil)
     }
 
-    private func observeSpeakerVolume(_ volume: EmbeddedScreenSpeakerVolume?) {
+    private func observeSpeakerVolume(_ volume: ScreenSpeakerVolumeReading?) {
         speakerVolumeRead = true
-        let appliesDeviceGain = volume?.state == .set
-        setDeviceSpeakerVolumeUSBRegistryID(appliesDeviceGain ? activePhysicalUSBRegistryID : nil)
-        if volume?.persistence == .stored, let target = speakerVolumeConfirmation {
-            speakerVolumeFailed = volume?.state != .set || volume?.basisPoints != target
-            speakerVolumeConfirmation = nil
-        }
-    }
-
-    private func flushSpeakerVolume() async -> Bool {
-        guard isReady, pendingRequest == nil, speakerVolumeRead, let activeBindingGeneration,
-              let authoritative = currentSnapshot.authoritative,
-              let volume = authoritative.speakerVolume, volume.state != .unavailable else { return false }
-        if !triedSpeakerVolumeMigration, volume.state == .unset,
-           volume.persistence == .stored, pendingSpeakerVolume == nil,
-           let legacy = legacySpeakerVolume(),
-           legacy <= EmbeddedScreenSpeakerVolume.maximumBasisPoints {
+        let gainOwner: SpeakerGainOwner = volume == nil || volume?.state == .unset ? .host : .screen
+        speakerRouteChanged(activePhysicalUSBRegistryID, gainOwner)
+        if !triedSpeakerVolumeMigration, volume?.state == .unset, volume?.persistence == .stored,
+           pendingSpeakerVolume == nil, let legacy = legacyHostGainBasisPoints(),
+           legacy <= ScreenSpeakerVolumeReading.maximumBasisPoints {
             triedSpeakerVolumeMigration = true
             pendingSpeakerVolume = SpeakerVolumeIntent(basisPoints: legacy, isMigration: true)
         }
-        if volume.persistence != .stored {
-            if speakerVolumeReadsRemaining == 0 {
-                speakerVolumeFailed = true
-                pendingSpeakerVolume = nil
-                publish(currentSnapshot)
-                return false
-            }
-            scheduleSpeakerVolumeReadback()
-            return true
+        if volume?.persistence == .stored, let target = speakerVolumeConfirmation {
+            speakerVolumeFailed = volume?.state != .set || volume?.basisPoints != target
+            speakerVolumeConfirmation = nil
+            if speakerVolumeFailed { log("Screen did not confirm the requested speaker volume", .warning) }
         }
-        guard volume.persistence == .stored, let intent = pendingSpeakerVolume else { return false }
+    }
+
+    private var hasSpeakerVolumeWork: Bool { pendingSpeakerVolume != nil || speakerVolumeConfirmation != nil }
+
+    private func flushSpeakerVolume() async {
+        guard isReady, pendingRequest == nil, speakerVolumeRead, let activeBindingGeneration,
+              let authoritative = currentSnapshot.authoritative,
+              let volume = authoritative.speakerVolume, volume.state != .unavailable else { return }
+        guard hasSpeakerVolumeWork else { return }
+        if volume.persistence != .stored {
+            if speakerVolumeReadsRemaining == 0 { failSpeakerVolumeReadback() }
+            else { scheduleSpeakerVolumeReadback() }
+            return
+        }
+        speakerVolumeReadbackTask?.cancel()
+        speakerVolumeReadbackTask = nil
+        guard let intent = pendingSpeakerVolume else { return }
         pendingSpeakerVolume = nil
         speakerVolumeFailed = false
         if volume.state == .set && (intent.isMigration || volume.basisPoints == intent.basisPoints) {
             publish(currentSnapshot)
-            return false
+            return
         }
 
         speakerVolumeConfirmation = intent.basisPoints
         let request = PendingRequest(id: allocateRequestID(), kind: .applyPatch, speakerVolume: intent)
         pendingRequest = request
+        if volume.state == .unset { speakerRouteChanged(activePhysicalUSBRegistryID, .unknown) }
         publish(currentSnapshot)
         await sendAttempt(ScreenSettingsCommand(
             kind: .applyPatch,
@@ -292,13 +323,12 @@ public actor ScreenSettingsCoordinator {
             speakerVolumeBasisPoints: intent.basisPoints,
             expectedBindingGeneration: activeBindingGeneration
         ), for: request, attempt: 1)
-        return true
     }
 
     private func scheduleSpeakerVolumeReadback() {
         guard speakerVolumeReadbackTask == nil, speakerVolumeReadsRemaining > 0 else { return }
-        speakerVolumeReadbackTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(250))
+        speakerVolumeReadbackTask = Task { [weak self, speakerVolumeReadbackDelay] in
+            try? await Task.sleep(for: speakerVolumeReadbackDelay)
             guard !Task.isCancelled else { return }
             await self?.readBackSpeakerVolume()
         }
@@ -306,14 +336,14 @@ public actor ScreenSettingsCoordinator {
 
     private func readBackSpeakerVolume() async {
         speakerVolumeReadbackTask = nil
-        guard isReady, pendingRequest == nil else { return }
+        guard isReady, pendingRequest == nil, hasSpeakerVolumeWork else { return }
         if speakerVolumeReadsRemaining > 0 { speakerVolumeReadsRemaining -= 1 }
         await requestSnapshot(preservingOutcomeUnknown: false, speakerVolumeReadback: true)
     }
 
-    private func speakerVolumeControl(
+    private func speakerVolumeStatus(
         for snapshot: ScreenSettingsSyncSnapshot
-    ) -> EmbeddedScreenSpeakerVolumeControl {
+    ) -> ScreenSpeakerVolumeStatus {
         guard isReady else { return .unknown }
         guard supportsConfig else { return .legacy }
         guard speakerVolumeRead else { return speakerVolumeFailed ? .unsaved(nil) : .unknown }
@@ -386,6 +416,7 @@ public actor ScreenSettingsCoordinator {
             activeBindingGeneration = state.bindingGeneration
             activePhysicalUSBRegistryID = state.physicalUSBRegistryID
             self.supportsConfig = supportsConfig
+            speakerRouteChanged(activePhysicalUSBRegistryID, supportsConfig ? .unknown : .host)
             guard supportsConfig else {
                 cancelPendingForDisconnect()
                 publish(ScreenSettingsSyncSnapshot(
@@ -411,6 +442,7 @@ public actor ScreenSettingsCoordinator {
             isReady = false
             supportsConfig = false
             resetSpeakerVolumeBinding()
+            speakerRouteChanged(nil, .unknown)
             cancelPendingForDisconnect()
             publish(ScreenSettingsSyncSnapshot(
                 phase: hasUncertainPatch ? .outcomeUnknown : .reconnecting,
@@ -432,7 +464,9 @@ public actor ScreenSettingsCoordinator {
         let request = PendingRequest(id: requestID, kind: .getSnapshot,
                                      isSpeakerVolumeReadback: speakerVolumeReadback)
         pendingRequest = request
-        if !speakerVolumeReadback {
+        if speakerVolumeReadback {
+            publish(currentSnapshot)
+        } else {
             publish(ScreenSettingsSyncSnapshot(
                 phase: preservingOutcomeUnknown ? .outcomeUnknown : .reconnecting,
                 authoritative: currentSnapshot.authoritative,
@@ -473,7 +507,7 @@ public actor ScreenSettingsCoordinator {
                 pendingRequestID: nil,
                 failure: nil
             ))
-            if !(await flushSpeakerVolume()) { await flushBrightness() }
+            await drainSettingsWrites()
         } else if response.status == .revisionConflict, completedRequest.kind == .applyPatch {
             hasUncertainPatch = false
             publish(ScreenSettingsSyncSnapshot(
@@ -485,7 +519,7 @@ public actor ScreenSettingsCoordinator {
             ))
             // The conflict reply carries a new authoritative snapshot: the desired value converges by resending once with the new revision.
             hasPendingBrightnessDelivery = desiredBrightness != nil
-            if !(await flushSpeakerVolume()) { await flushBrightness() }
+            await drainSettingsWrites()
         } else if completedRequest.kind == .applyPatch,
                   Self.requiresReconciliation(response.status) {
             await beginOutcomeUnknownReconciliation(
@@ -499,7 +533,7 @@ public actor ScreenSettingsCoordinator {
                 pendingRequestID: nil,
                 failure: .response(status: response.status, detail: response.detail)
             ))
-            _ = await flushSpeakerVolume()
+            await flushSpeakerVolume()
         }
     }
 
@@ -519,10 +553,8 @@ public actor ScreenSettingsCoordinator {
                 }
             }
         } else if response.status != .ok, request.isSpeakerVolumeReadback {
-            if speakerVolumeConfirmation != nil { speakerVolumeRead = false }
-            speakerVolumeFailed = true
-            pendingSpeakerVolume = nil
-            publish(currentSnapshot)
+            failSpeakerVolumeReadback()
+            await drainSettingsWrites()
             return
         }
 
@@ -537,13 +569,24 @@ public actor ScreenSettingsCoordinator {
             pendingRequestID: nil,
             failure: currentSnapshot.failure
         ))
-        if !(await flushSpeakerVolume()) { await flushBrightness() }
+        await drainSettingsWrites()
     }
 
     private func reconcileSpeakerVolume() async {
         speakerVolumeRead = false
+        speakerVolumeReadbackTask?.cancel()
+        speakerVolumeReadbackTask = nil
         publish(currentSnapshot)
         await readBackSpeakerVolume()
+    }
+
+    private func failSpeakerVolumeReadback() {
+        if speakerVolumeConfirmation != nil { speakerVolumeRead = false }
+        speakerVolumeConfirmation = nil
+        pendingSpeakerVolume = nil
+        speakerVolumeFailed = true
+        log("Screen speaker volume readback did not complete", .warning)
+        publish(currentSnapshot)
     }
 
     private func sendAttempt(
@@ -583,7 +626,7 @@ public actor ScreenSettingsCoordinator {
                 guard !Task.isCancelled else { return }
                 await self?.sendAttempt(command, for: request, attempt: attempt + 1)
             } else {
-                await self?.requestTimedOut(request)
+                await self?.finishTransportFailure(for: request, failure: .responseTimeout)
             }
         }
     }
@@ -602,21 +645,21 @@ public actor ScreenSettingsCoordinator {
         }
     }
 
-    private func finishTransportFailure(for request: PendingRequest) async {
+    private func finishTransportFailure(for request: PendingRequest, failure: ScreenSettingsFailure = .transport) async {
         guard pendingRequest == request else { return }
+        timeoutTask = nil
         pendingRequest = nil
         if request.speakerVolume != nil {
             await reconcileSpeakerVolume()
             return
         }
         if request.isSpeakerVolumeReadback {
-            speakerVolumeFailed = true
-            pendingSpeakerVolume = nil
-            publish(currentSnapshot)
+            failSpeakerVolumeReadback()
+            await drainSettingsWrites()
             return
         }
         if request.kind == .applyPatch {
-            await beginOutcomeUnknownReconciliation(failure: .transport)
+            await beginOutcomeUnknownReconciliation(failure: failure)
             return
         }
         publish(ScreenSettingsSyncSnapshot(
@@ -624,32 +667,9 @@ public actor ScreenSettingsCoordinator {
             authoritative: currentSnapshot.authoritative,
             draft: currentSnapshot.draft,
             pendingRequestID: nil,
-            failure: .transport
+            failure: failure
         ))
-        _ = await flushSpeakerVolume()
-    }
-
-    private func requestTimedOut(_ request: PendingRequest) async {
-        guard pendingRequest == request else { return }
-        pendingRequest = nil
-        if request.speakerVolume != nil {
-            await reconcileSpeakerVolume()
-        } else if request.isSpeakerVolumeReadback {
-            speakerVolumeFailed = true
-            pendingSpeakerVolume = nil
-            publish(currentSnapshot)
-        } else if request.kind == .applyPatch {
-            await beginOutcomeUnknownReconciliation(failure: .responseTimeout)
-        } else {
-            publish(ScreenSettingsSyncSnapshot(
-                phase: hasUncertainPatch ? .outcomeUnknown : .error,
-                authoritative: currentSnapshot.authoritative,
-                draft: currentSnapshot.draft,
-                pendingRequestID: nil,
-                failure: .responseTimeout
-            ))
-            _ = await flushSpeakerVolume()
-        }
+        await flushSpeakerVolume()
     }
 
     private func cancelPendingForDisconnect() {
@@ -659,6 +679,7 @@ public actor ScreenSettingsCoordinator {
             hasUncertainPatch = true
         }
         pendingRequest = nil
+        deferredSettingsSave = nil
     }
 
     private func beginOutcomeUnknownReconciliation(
@@ -678,7 +699,8 @@ public actor ScreenSettingsCoordinator {
 
     private func publish(_ updated: ScreenSettingsSyncSnapshot) {
         var snapshot = updated
-        snapshot.speakerVolume = speakerVolumeControl(for: updated)
+        snapshot.pendingRequestID = pendingRequest?.id
+        snapshot.speakerVolume = speakerVolumeStatus(for: updated)
         snapshot.speakerVolumeBindingGeneration = isReady ? activeBindingGeneration : nil
         guard currentSnapshot != snapshot else { return }
         currentSnapshot = snapshot

@@ -109,20 +109,20 @@ public enum USBScreenSettingsControl {
 
     private static func speakerVolume(
         values: [String: PluginLinkJSON], fields: [String: PluginLinkJSON]
-    ) throws -> EmbeddedScreenSpeakerVolume? {
+    ) throws -> ScreenSpeakerVolumeReading? {
         let basisPointsValue = values["speaker_volume_bps"]
         let stateValue = values["speaker_volume_state"]
         if basisPointsValue == nil && stateValue == nil { return nil }
         guard case .number(let rawBasisPoints)? = basisPointsValue,
               let basisPoints = UInt16(exactly: rawBasisPoints),
-              basisPoints <= EmbeddedScreenSpeakerVolume.maximumBasisPoints,
+              basisPoints <= ScreenSpeakerVolumeReading.maximumBasisPoints,
               case .string(let rawState)? = stateValue,
-              let state = EmbeddedScreenSpeakerVolume.State(rawValue: rawState),
+              let state = ScreenSpeakerVolumeReading.State(rawValue: rawState),
               case .string(let rawPersistence)? = fields["persistence"],
-              let persistence = EmbeddedScreenSpeakerVolume.Persistence(rawValue: rawPersistence) else {
+              let persistence = ScreenSpeakerVolumeReading.Persistence(rawValue: rawPersistence) else {
             throw USBScreenSettingsControlError.malformed
         }
-        return EmbeddedScreenSpeakerVolume(basisPoints: basisPoints, state: state, persistence: persistence)
+        return ScreenSpeakerVolumeReading(basisPoints: basisPoints, state: state, persistence: persistence)
     }
 
     private static func transformCode(_ orientation: ScreenJoystickOrientation) -> UInt8 {

@@ -45,6 +45,12 @@ public enum SlashVibeUACDeviceCatalog {
             audioManufacturer: device.manufacturer,
             identities: identities
         ) else { return device }
+        return withUSBIdentity(device, identity: identity, registryID: physical?.registryEntryID)
+    }
+
+    private static func withUSBIdentity(
+        _ device: SlashVibeUACAudioDeviceDescriptor, identity: USBDeviceIdentity, registryID: UInt64?
+    ) -> SlashVibeUACAudioDeviceDescriptor {
         return SlashVibeUACAudioDeviceDescriptor(
             uid: device.uid,
             name: device.name,
@@ -54,7 +60,7 @@ public enum SlashVibeUACDeviceCatalog {
             vendorID: identity.vendorID,
             productID: identity.productID,
             productName: identity.productName,
-            physicalUSBRegistryID: physical?.registryEntryID
+            physicalUSBRegistryID: registryID
         )
     }
 
@@ -66,12 +72,20 @@ public enum SlashVibeUACDeviceCatalog {
     public static func slashVibeSpeakerDevice(
         preferredUSBRegistryID: UInt64? = nil
     ) -> SlashVibeUACAudioDeviceDescriptor? {
-        let devices = availableOutputDevices()
-        if let preferredUSBRegistryID {
-            let matching = devices.filter { $0.isSlashVibeUAC && $0.physicalUSBRegistryID == preferredUSBRegistryID }
-            if matching.count == 1 { return matching[0] }
+        let devices = availableOutputDevices().filter(\.isSlashVibeUAC)
+        guard let preferredUSBRegistryID else { return devices.first }
+        let matching = devices.filter { $0.physicalUSBRegistryID == preferredUSBRegistryID }
+        if matching.count == 1 { return matching[0] }
+
+        // With exactly one Screen USB device and one unresolved Screen output, the pairing is unambiguous even if the Audio UID omits its serial.
+        guard devices.count == 1, let output = devices.first, output.physicalUSBRegistryID == nil,
+              output.transportType == kAudioDeviceTransportTypeUSB else { return nil }
+        let attachedScreens = attachedUSBDeviceIdentities().filter {
+            $0.vendorID == slashVibeVendorID && $0.productID == slashVibeScreenProductID
         }
-        return matchingSlashVibeUAC(in: devices)
+        guard attachedScreens.count == 1, let screen = attachedScreens.first,
+              screen.registryEntryID == preferredUSBRegistryID else { return nil }
+        return withUSBIdentity(output, identity: screen, registryID: preferredUSBRegistryID)
     }
 
     /// A CoreAudio UID identifies the current OS instance, not the physical USB

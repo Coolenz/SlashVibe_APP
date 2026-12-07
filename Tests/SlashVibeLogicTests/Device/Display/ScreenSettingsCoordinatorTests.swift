@@ -7,6 +7,70 @@ import Testing
 
 @Suite
 struct ScreenSettingsCoordinatorTests {
+    @Test(.bug(id: "screen-settings-save-lost-during-volume-write"))
+    func savingOtherSettingsDuringVolumeWriteDeliversTheDraftAfterConfirmation() async throws {
+        let transport = SettingsTransportSpy()
+        let coordinator = ScreenSettingsCoordinator(transport: transport)
+        let generation = EndpointBindingGeneration(rawValue: 9)
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: generation.rawValue))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(to: initialRead, revision: 1, basisPoints: 5000))
+        _ = try await waitForSnapshot(coordinator) { $0.speakerVolume == .ready(5000) }
+
+        var draft = settingsValues
+        draft.soundEffectsEnabled = false
+        await coordinator.updateDraft(draft)
+        await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
+        let volumeWrite = try await transport.waitForCommand(count: 2)
+        await coordinator.save()
+        transport.emitResponse(speakerVolumeResponse(to: volumeWrite, revision: 2, basisPoints: 6000))
+
+        let savedSettings = try await transport.waitForCommand(count: 3)
+        #expect(savedSettings.expectedRevision == 2)
+        #expect(savedSettings.fieldMask == [.soundEffects])
+        #expect(savedSettings.values.soundEffectsEnabled == false)
+        #expect(savedSettings.speakerVolumeBasisPoints == nil)
+    }
+
+    @Test(.bug(id: "pending-screen-volume-prevents-brightness-sync"))
+    func queuedBrightnessStillWritesAfterVolumeReadbackFails() async throws {
+        let transport = SettingsTransportSpy()
+        let coordinator = ScreenSettingsCoordinator(transport: transport, speakerVolumeReadbackDelay: .zero)
+        let generation = EndpointBindingGeneration(rawValue: 9)
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: generation.rawValue))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(to: initialRead, revision: 1, basisPoints: 5000))
+        _ = try await waitForSnapshot(coordinator) { $0.speakerVolume == .ready(5000) }
+
+        await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
+        let volumeWrite = try await transport.waitForCommand(count: 2)
+        transport.emitResponse(speakerVolumeResponse(to: volumeWrite, revision: 2, basisPoints: 6000, persistence: .pending))
+        let readback = try await transport.waitForCommand(count: 3)
+        #expect(await coordinator.setBrightness(70))
+        transport.emitResponse(errorResponse(kind: .snapshot, status: .busy, requestID: readback.requestID, revision: 2))
+
+        let brightnessWrite = try await transport.waitForCommand(count: 4)
+        #expect(brightnessWrite.fieldMask == [.brightness])
+        #expect(brightnessWrite.values.brightnessPercent == 70)
+    }
+
+    @Test(.bug(id: "idle-screen-volume-polls-before-brightness-sync"))
+    func existingPendingVolumeDoesNotDelayBrightnessRestoreOnConnection() async throws {
+        let transport = SettingsTransportSpy()
+        let store = BrightnessStoreStub(stored: 70)
+        let coordinator = ScreenSettingsCoordinator(transport: transport, brightnessStore: store.makeStore())
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: 9))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(to: initialRead, revision: 1, basisPoints: 5000, persistence: .pending))
+
+        let brightnessWrite = try await transport.waitForCommand(count: 2)
+        #expect(brightnessWrite.fieldMask == [.brightness])
+        #expect(brightnessWrite.values.brightnessPercent == 70)
+    }
+
     @Test
     func soundEffectsEntryChangesOnlySoundEffectsAndWaitsForDeviceConfirmation() async throws {
         let (coordinator, transport) = try await loadedCoordinator()
@@ -512,6 +576,21 @@ private func okResponse(requestID: UInt32, revision: UInt32) -> ScreenSettingsRe
         fieldMask: .known,
         detail: 0
     )
+}
+
+private func speakerVolumeResponse(
+    to command: ScreenSettingsCommand, revision: UInt32, basisPoints: UInt16,
+    persistence: ScreenSpeakerVolumeReading.Persistence = .stored
+) -> ScreenSettingsResponse {
+    ScreenSettingsResponse(
+        kind: command.kind == .getSnapshot ? .snapshot : .patchResult,
+        status: .ok,
+        requestID: command.requestID,
+        authoritativeSnapshot: ScreenSettingsSnapshot(
+            revision: revision, values: settingsValues,
+            speakerVolume: .init(basisPoints: basisPoints, state: .set, persistence: persistence)),
+        fieldMask: [],
+        detail: 0)
 }
 
 private func okPatchResponse(

@@ -67,7 +67,7 @@ public struct ScreenSettingsValues: Sendable, Equatable, Codable {
     )
 }
 
-public struct EmbeddedScreenSpeakerVolume: Sendable, Equatable, Codable {
+public struct ScreenSpeakerVolumeReading: Sendable, Equatable, Codable {
     public static let maximumBasisPoints: UInt16 = 10_000
 
     public enum State: String, Sendable, Equatable, Codable {
@@ -97,10 +97,10 @@ public struct EmbeddedScreenSpeakerVolume: Sendable, Equatable, Codable {
 public struct ScreenSettingsSnapshot: Sendable, Equatable, Codable {
     public let revision: UInt32
     public let values: ScreenSettingsValues
-    public let speakerVolume: EmbeddedScreenSpeakerVolume?
+    public let speakerVolume: ScreenSpeakerVolumeReading?
 
     public init(revision: UInt32, values: ScreenSettingsValues,
-                speakerVolume: EmbeddedScreenSpeakerVolume? = nil) {
+                speakerVolume: ScreenSpeakerVolumeReading? = nil) {
         self.revision = revision
         self.values = values
         self.speakerVolume = speakerVolume
@@ -221,7 +221,7 @@ public enum ScreenSettingsFailure: Sendable, Equatable, Codable {
     case responseTimeout
 }
 
-public enum EmbeddedScreenSpeakerVolumeControl: Sendable, Equatable, Codable {
+public enum ScreenSpeakerVolumeStatus: Sendable, Equatable, Codable {
     case unknown
     case legacy
     case unavailable
@@ -234,9 +234,9 @@ public struct ScreenSettingsSyncSnapshot: Sendable, Equatable, Codable {
     public let phase: ScreenSettingsSyncPhase
     public let authoritative: ScreenSettingsSnapshot?
     public let draft: ScreenSettingsValues?
-    public let pendingRequestID: UInt32?
+    public var pendingRequestID: UInt32?
     public let failure: ScreenSettingsFailure?
-    public var speakerVolume: EmbeddedScreenSpeakerVolumeControl
+    public var speakerVolume: ScreenSpeakerVolumeStatus
     public var speakerVolumeBindingGeneration: EndpointBindingGeneration?
 
     public init(
@@ -245,7 +245,7 @@ public struct ScreenSettingsSyncSnapshot: Sendable, Equatable, Codable {
         draft: ScreenSettingsValues?,
         pendingRequestID: UInt32?,
         failure: ScreenSettingsFailure?,
-        speakerVolume: EmbeddedScreenSpeakerVolumeControl = .unknown,
+        speakerVolume: ScreenSpeakerVolumeStatus = .unknown,
         speakerVolumeBindingGeneration: EndpointBindingGeneration? = nil
     ) {
         self.phase = phase

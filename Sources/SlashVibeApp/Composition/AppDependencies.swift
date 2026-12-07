@@ -99,7 +99,8 @@ struct AppDependencies {
         let learnedWordToast = LearnedWordToastController(dictionary: dictionary.coordinator)
         self.learnedWordToast = learnedWordToast
         let records = RecordsComposition.make(database: appDatabase)
-        let deviceSpeakerVolumeUSBRegistryID = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
+        let speakerRoute = OSAllocatedUnfairLock<(usbRegistryID: UInt64?, gainOwner: ScreenSettingsCoordinator.SpeakerGainOwner)>(
+            initialState: (nil, .unknown))
         let devicePlugins = DevicePluginComposition.make(
             deviceRuntime: deviceRuntime,
             deviceMicrophone: physicalControls.pluginDeviceMicAudioInputSource,
@@ -107,13 +108,18 @@ struct AppDependencies {
             simulatedDisplaySink: simulatedDisplaySink,
             systemMicAudioInputSource: physicalControls.pluginSystemMicAudioInputSource,
             physicalSpeaker: UACSpeakerOutput(deviceProvider: {
-                SlashVibeUACDeviceCatalog.slashVibeSpeakerDevice(
-                    preferredUSBRegistryID: deviceSpeakerVolumeUSBRegistryID.withLock { $0 })
-            }, deviceVolumeProvider: { outputUSBRegistryID in
-                guard let outputUSBRegistryID,
-                      deviceSpeakerVolumeUSBRegistryID.withLock({ $0 == outputUSBRegistryID })
-                else { return SpeakerVolume.gain(from: .standard) }
-                return 1
+                let route = speakerRoute.withLock { $0 }
+                guard route.gainOwner != .unknown,
+                      route.gainOwner != .screen || route.usbRegistryID != nil else { return nil }
+                return SlashVibeUACDeviceCatalog.slashVibeSpeakerDevice(preferredUSBRegistryID: route.usbRegistryID)
+            }, hostGainForOutput: { outputUSBRegistryID in
+                let route = speakerRoute.withLock { $0 }
+                guard route.usbRegistryID == nil || route.usbRegistryID == outputUSBRegistryID else { return nil }
+                switch route.gainOwner {
+                case .unknown: return nil
+                case .host: return SpeakerVolume.gain(from: .standard)
+                case .screen: return outputUSBRegistryID == nil ? nil : 1
+                }
             }),
             isSystemInputAvailable: { AudioInputDeviceCatalog.defaultInputDevice() != nil },
             isMicrophonePermissionGranted: {
@@ -195,7 +201,9 @@ struct AppDependencies {
             projectionPort: projectionPort,
             simulatedDevice: simulatedDevice,
             settingsPort: settingsPort,
-            setDeviceSpeakerVolumeUSBRegistryID: { id in deviceSpeakerVolumeUSBRegistryID.withLock { $0 = id } },
+            speakerRouteChanged: { usbRegistryID, gainOwner in
+                speakerRoute.withLock { $0 = (usbRegistryID, gainOwner) }
+            },
             debugPort: debugPort,
             maintenancePort: maintenancePort,
             providerTokenUsageReader: usageStats.providerTokenUsageReader,

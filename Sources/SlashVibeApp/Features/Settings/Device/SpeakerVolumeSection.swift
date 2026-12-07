@@ -2,12 +2,11 @@ import SwiftUI
 import SlashVibeApplication
 import SlashVibeDeviceProtocols
 
-/// Speaker volume in the device chapter (always shown): when the host forwards plugin PCM it scales the sample amplitude by it, and the slider style
-/// is the same set as the screen brightness row (plugin-link-v1 "Speaker channel › Host output").
+/// The slider controls Screen speaker volume when the device supports it. Legacy endpoints and the simulator use host gain for plugin PCM.
 struct SpeakerVolumeSection: View {
     private static let maximumPercentage = 100.0
     private static let basisPointsPerPercent =
-        Double(EmbeddedScreenSpeakerVolume.maximumBasisPoints) / maximumPercentage
+        Double(ScreenSpeakerVolumeReading.maximumBasisPoints) / maximumPercentage
 
     @Environment(\.locale) private var interfaceLocale
     @AppStorage(AppPreferenceKeys.DeviceSpeaker.volume) private var hostVolume = SpeakerVolume.defaultValue

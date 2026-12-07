@@ -8,7 +8,7 @@ struct ScreenSettingsSection: View {
     /// Rounding or a readback during the drag would make the thumb jump.
     @State private var draggingBrightness: Double?
 
-    /// Startup preset, re-read, and event cue sound upload are for troubleshooting and customization and are shown only in developer mode.
+    /// Developer mode exposes the startup preset and readback command.
     var showsEngineering = true
 
     var body: some View {
@@ -47,7 +47,7 @@ struct ScreenSettingsSection: View {
                 if model.snapshot.draft != nil {
                     SVButton(title: model.snapshot.phase == .saving ? L10n.AppDevice.deviceSettingsSaving : L10n.AppDevice.deviceSettingsSave,
                              size: .row, variant: .accent, isBusy: model.snapshot.phase == .saving,
-                             disabled: !model.canEdit || !model.hasChanges) { model.save() }
+                             disabled: !model.canEdit || !model.hasChanges || model.snapshot.pendingRequestID != nil) { model.save() }
                 }
             }
             .foregroundStyle(footerColor)

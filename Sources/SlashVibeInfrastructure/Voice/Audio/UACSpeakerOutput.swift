@@ -23,8 +23,7 @@ public enum UACSpeakerOutputError: LocalizedError, Sendable, Equatable {
 }
 
 /// CoreAudio output for the V6 speaker (the host exit of the plugin-link-v1 "speaker channel"): linear16,
-/// 32 kHz, mono PCM is bound to the V6 output device for playback, with no host resampling. The output device is found by SlashVibe's
-/// USB identity, and the system default output is not changed.
+/// 32 kHz mono PCM goes to the Core Audio mixer, which matches the hardware output format. The output binds to the SlashVibe USB speaker.
 ///
 /// Lifecycle and buffering:
 /// - Output starts only on the first PCM block; once the queue drains and no new PCM arrives within `idleRelease`, it stops and returns the speaker to
@@ -32,8 +31,7 @@ public enum UACSpeakerOutputError: LocalizedError, Sendable, Equatable {
 /// - `stopSpeaker()` stops immediately and discards audio not yet played.
 /// - The buffer is bounded: when scheduled-but-unplayed audio exceeds `maximumQueuedBytes`, newly arrived blocks are dropped and counted.
 ///
-/// Gain (the volume conversion of plugin-link-v1 "speaker channel › host output"): read through `volumeProvider`
-/// at each submission and applied only to the amplitude of this submission's PCM samples; 1.0 passes through.
+/// `hostGainForOutput` is evaluated per submission for the actual output device. Gain 1.0 passes PCM through.
 ///
 /// The V6 microphone and speaker are the same CoreAudio device, and macOS manages it under microphone permission: before outputting to the SlashVibe
 /// device the app must already have microphone authorization; when not authorized, the call that binds the device waits until the system prompt is answered.
@@ -79,8 +77,8 @@ public final class UACSpeakerOutput: DevicePluginSpeakerSinkPort, @unchecked Sen
 
     private let driver: any Driver
     private let configuration: Configuration
-    /// Read gain on the output queue for every submission. The provider owns the value and handles synchronization.
-    private let volumeProvider: @Sendable (UInt64?) -> Double
+    /// Nil means the output route or gain owner has not been resolved.
+    private let hostGainForOutput: @Sendable (UInt64?) -> Double?
     /// The serial output queue keeps device binding off the caller’s thread while it waits for the audio service.
     private let queue = DispatchQueue(label: "com.slashvibe.speaker-output", qos: .userInitiated)
     private let lock = NSLock()
@@ -128,9 +126,9 @@ public final class UACSpeakerOutput: DevicePluginSpeakerSinkPort, @unchecked Sen
 
     public convenience init(
         deviceProvider: @escaping @Sendable () -> SlashVibeUACAudioDeviceDescriptor?,
-        deviceVolumeProvider: @escaping @Sendable (UInt64?) -> Double
+        hostGainForOutput: @escaping @Sendable (UInt64?) -> Double?
     ) {
-        self.init(driver: UACSpeakerEngineDriver(deviceProvider: deviceProvider), deviceVolumeProvider: deviceVolumeProvider)
+        self.init(driver: UACSpeakerEngineDriver(deviceProvider: deviceProvider), hostGainForOutput: hostGainForOutput)
     }
 
     convenience init(
@@ -138,17 +136,17 @@ public final class UACSpeakerOutput: DevicePluginSpeakerSinkPort, @unchecked Sen
         configuration: Configuration = Configuration(),
         volumeProvider: @escaping @Sendable () -> Double = { 1.0 }
     ) {
-        self.init(driver: driver, configuration: configuration, deviceVolumeProvider: { _ in volumeProvider() })
+        self.init(driver: driver, configuration: configuration, hostGainForOutput: { _ in volumeProvider() })
     }
 
     init(
         driver: any Driver,
         configuration: Configuration = Configuration(),
-        deviceVolumeProvider: @escaping @Sendable (UInt64?) -> Double
+        hostGainForOutput: @escaping @Sendable (UInt64?) -> Double?
     ) {
         self.driver = driver
         self.configuration = configuration
-        self.volumeProvider = deviceVolumeProvider
+        self.hostGainForOutput = hostGainForOutput
         installEngineConfigurationChangeHandler()
     }
 
@@ -176,7 +174,11 @@ public final class UACSpeakerOutput: DevicePluginSpeakerSinkPort, @unchecked Sen
     private func submit(_ pcm: Data) {
         let running = lock.withLock { isRunning }
         guard running || startOutput() else { return }
-        let scaled = Self.scaledByVolume(pcm, gain: volumeProvider(driver.physicalUSBRegistryID))
+        guard let gain = hostGainForOutput(driver.physicalUSBRegistryID) else {
+            stopOutput(reason: "unconfirmedRoute")
+            return
+        }
+        let scaled = Self.scaledByVolume(pcm, gain: gain)
         let blocks = cutBlocks(lock.withLock {
             remainder + scaled
         })
