@@ -60,7 +60,7 @@ Preflight verifies `revision`, SHA-256, and declared size, and passes the verifi
 
 ### P4 single-image installation
 
-P4 uses one application image. Before any write, Mac checks the SHA-256 sidecar against the image, then checks the Screen OTA bit and single-image layout advertised by the `0x85` capabilities reply. A legacy layout or standalone Recovery calls for a one-time ROM migration through the board's BOOT button and the V6 maintenance tool.
+P4 uses one application image. Before any write, Mac checks the SHA-256 sidecar against the image, then checks the Screen OTA bit and single-image layout advertised by the `0x85` capabilities reply. A legacy layout or standalone Recovery calls for a one-time ROM migration through the board's BOOT button and the V6 maintenance tool. The Mac waits up to 15 seconds for each Screen maintenance reply after sending the request.
 
 1. **Clear stale session.** After both layout checks pass, send one idempotent ABORT before BEGIN.
 2. **Write image.** Send `screenBegin` with the 32-byte image digest and transfer chunks up to `min(deviceLimit, 512)`. An ACK timeout is reconciled with `screenStatus`. Advance if the chunk was written, resend if no bytes advanced, and fail on any other offset. Limit DATA recoveries to six. Before END, require an active, incomplete session with the complete expected byte count and target `ota_0` or `ota_1`.

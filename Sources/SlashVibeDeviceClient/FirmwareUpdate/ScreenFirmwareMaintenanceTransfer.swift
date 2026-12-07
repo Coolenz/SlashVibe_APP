@@ -9,7 +9,7 @@ public struct ScreenFirmwareMaintenanceTransferConfiguration: Sendable, Equatabl
 
     public init(
         localPayloadCap: Int = 512,
-        responseTimeout: Duration = .seconds(10)
+        responseTimeout: Duration = .seconds(15)
     ) {
         self.localPayloadCap = localPayloadCap
         self.responseTimeout = responseTimeout
