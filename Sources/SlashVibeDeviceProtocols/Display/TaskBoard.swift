@@ -110,7 +110,7 @@ public enum TaskCardInteractionIdentifiers {
 
 public struct TaskCardSnapshot: Sendable, Equatable, Codable, Identifiable {
     public let id: String
-    public var provider: AgentProvider
+    public var provider: ScreenTaskProvider
     public var title: String
     public var boardState: BoardState
     public var progressText: String
@@ -122,7 +122,7 @@ public struct TaskCardSnapshot: Sendable, Equatable, Codable, Identifiable {
 
     public init(
         id: String,
-        provider: AgentProvider,
+        provider: ScreenTaskProvider,
         title: String,
         boardState: BoardState,
         progressText: String,

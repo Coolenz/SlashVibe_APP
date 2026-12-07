@@ -69,6 +69,21 @@ struct USBSnapshotCodecTests {
     }
 
     @Test
+    func taskProviderUsesTheV6CodeOnCreationAndWhenItChanges() throws {
+        var card = Self.card()
+        card.provider = .grokBot
+        let full = try Self.makeTransaction(1, card, previous: nil)
+        let added = try #require(Self.operationBodies(full.payload).first)
+        #expect(Self.field(1, in: added) == Data([0x0D]))
+
+        card.provider = .openCode
+        let delta = try Self.makeTransaction(2, card, previous: full.resultingState)
+        #expect(Self.operationCodes(delta.payload) == [.updateTask])
+        let updated = try #require(Self.operationBodies(delta.payload).first)
+        #expect(Self.field(1, in: updated) == Data([0x14]))
+    }
+
+    @Test
     func unchangedContentProducesNoTransaction() throws {
         let full = try Self.makeTransaction(1, Self.card(), previous: nil)
         let same = try Self.codec.makeTransaction(
