@@ -10,7 +10,7 @@ struct PublishedInteractionBindingsTests {
     }
 
     private func card(_ id: String, interaction: TaskCardInteractionSnapshot?) -> TaskCardSnapshot {
-        TaskCardSnapshot(id: id, provider: .codexApp, title: id, boardState: .run,
+        TaskCardSnapshot(id: id, providerCode: .codexApp, title: id, boardState: .run,
                          progressText: "…", interaction: interaction)
     }
 

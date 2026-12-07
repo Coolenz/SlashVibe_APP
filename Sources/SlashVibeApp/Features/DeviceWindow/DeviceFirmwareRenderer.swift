@@ -97,7 +97,7 @@ final class DeviceFirmwareRenderer {
             simulatorEpoch &+= 1
         }
         sequence += 1
-        let board = snapshot.usingBundledRendererTaskProviders()
+        let board = snapshot.usingBundledRendererTaskProviderCodes()
         let states: [BoardState: Int] = [.idle: 0, .run: 1, .check: 2, .input: 3, .approve: 4, .error: 5]
         do {
             var root = try JSONSerialization.jsonObject(with: JSONEncoder().encode(board)) as! [String: Any]

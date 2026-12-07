@@ -42,7 +42,7 @@ public struct AgentMonitorDisplayProjection: Sendable {
         let presences = snapshot.presences.values
             .filter { $0.currentMainTurn != nil }
             // Device dashboard v1 does not show OpenCode sessions (design/agents/opencode.md "Presentation");
-            // the entry excludes them explicitly, and an OpenCode that leaks into makeCard crashes in provider(for:) to expose it.
+            // the entry excludes them explicitly, and an OpenCode that leaks into makeCard crashes in providerCode(for:) to expose it.
             .filter { $0.id.product != .openCode }
         // First order all sessions by the chosen policy, then take the first maximumTaskCount (cutting before ordering would cut off fresh-group members).
         let visible = Array(stableOrder(presences, previousOrder: previousOrder, now: generatedAt)
@@ -91,7 +91,7 @@ public struct AgentMonitorDisplayProjection: Sendable {
         }
         return TaskCardSnapshot(
             id: Self.cardID(for: presence.id),
-            provider: Self.provider(for: presence),
+            providerCode: Self.providerCode(for: presence),
             title: Self.visibleText(presence.session.title)
                 ?? Self.visibleText(turn.taskPrompt)
                 ?? Self.fallbackTitle(for: presence.id.product),
@@ -101,7 +101,8 @@ public struct AgentMonitorDisplayProjection: Sendable {
             replyText: completion,
             interaction: interaction,
             elapsedSeconds: max(0, Int(elapsedThrough.timeIntervalSince(turn.startedAt))),
-            isSelected: isSelected
+            isSelected: isSelected,
+            agentProduct: presence.id.product
         )
     }
 
@@ -197,10 +198,6 @@ public struct AgentMonitorDisplayProjection: Sendable {
         "\(productKey(id.product)):\(id.productSessionID)"
     }
 
-    public static func isSessionCard(_ card: TaskCardSnapshot, for product: AgentProduct) -> Bool {
-        card.id.hasPrefix("\(productKey(product)):")
-    }
-
     static func jumpAnchor(
         forTaskID taskID: UInt64,
         in snapshot: AgentMonitorSnapshot
@@ -224,7 +221,7 @@ public struct AgentMonitorDisplayProjection: Sendable {
         }
     }
 
-    private static func provider(for presence: AgentPresence) -> ScreenTaskProvider {
+    private static func providerCode(for presence: AgentPresence) -> ScreenTaskProviderCode {
         switch presence.id.product {
         case .claudeCode: .claudeCode
         case .codex:

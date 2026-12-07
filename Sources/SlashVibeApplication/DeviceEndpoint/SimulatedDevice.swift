@@ -186,7 +186,7 @@ public final class SimulatedDevice: SimulatedEndpointLifecycle {
     private func submit(_ snapshot: DisplaySnapshot) -> MirrorSubmission {
         guard let renderer else { return .noScreen }
         var rendererSnapshot = snapshot
-        rendererSnapshot.taskBoard = snapshot.taskBoard?.usingBundledRendererTaskProviders()
+        rendererSnapshot.taskBoard = snapshot.taskBoard?.usingBundledRendererTaskProviderCodes()
         let transaction: USBSnapshotTransaction
         do {
             guard case .transaction(let made) = try chain.makeTransaction(

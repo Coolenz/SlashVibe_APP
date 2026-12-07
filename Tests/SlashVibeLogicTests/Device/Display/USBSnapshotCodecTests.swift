@@ -71,16 +71,16 @@ struct USBSnapshotCodecTests {
     @Test
     func taskProviderUsesTheV6CodeOnCreationAndWhenItChanges() throws {
         var card = Self.card()
-        card.provider = .grokBot
+        card.providerCode = .grokBot
         let full = try Self.makeTransaction(1, card, previous: nil)
         let added = try #require(Self.operationBodies(full.payload).first)
         #expect(Self.field(1, in: added) == Data([0x0D]))
 
-        card.provider = .openCode
+        card.providerCode = .codexApp
         let delta = try Self.makeTransaction(2, card, previous: full.resultingState)
         #expect(Self.operationCodes(delta.payload) == [.updateTask])
         let updated = try #require(Self.operationBodies(delta.payload).first)
-        #expect(Self.field(1, in: updated) == Data([0x14]))
+        #expect(Self.field(1, in: updated) == Data([0x05]))
     }
 
     @Test
@@ -146,7 +146,7 @@ struct USBSnapshotCodecTests {
     func textIsCutToTheDeviceLimitsOnCharacterBoundaries() throws {
         let title = String(repeating: "\u{6574}", count: 21) + String(repeating: "x", count: 60)  // Chinese test text (multi-byte UTF-8 / vector content), escaped
         let card = TaskCardSnapshot(
-            id: Self.cardID, provider: .codexApp, title: title, boardState: .error,
+            id: Self.cardID, providerCode: .codexApp, title: title, boardState: .error,
             progressText: String(repeating: "\u{6574}", count: 100),  // Chinese test text (multi-byte UTF-8 / vector content), escaped
             promptText: "a\u{0}b", replyText: String(repeating: "r", count: 5000), elapsedSeconds: -5)
         let transaction = try Self.makeTransaction(1, card, previous: nil)
@@ -181,7 +181,7 @@ struct USBSnapshotCodecTests {
                     selectedOptionIDs: [1, 3, 6],
                     other: TaskCardOtherDraft(round: 19, text: "\u{79BB}\u{7EBF}"))))  // Chinese test text (multi-byte UTF-8 / vector content), escaped
         let card = TaskCardSnapshot(
-            id: Self.cardID, provider: .claudeCode, title: "\u{4EFB}\u{52A1}", boardState: .input,  // Chinese test text (multi-byte UTF-8 / vector content), escaped
+            id: Self.cardID, providerCode: .claudeCode, title: "\u{4EFB}\u{52A1}", boardState: .input,  // Chinese test text (multi-byte UTF-8 / vector content), escaped
             progressText: "", replyText: "", interaction: interaction, elapsedSeconds: 13)
         let transaction = try Self.makeTransaction(4, card, previous: nil)
         let task = try #require(transaction.resultingState.tasks[Self.taskID])
@@ -211,7 +211,7 @@ struct USBSnapshotCodecTests {
     @Test
     func fragmentsCarryASixteenByteHeaderAndAtMost256BytesEach() throws {
         let card = TaskCardSnapshot(
-            id: Self.cardID, provider: .codexApp, title: "t", boardState: .run, progressText: "",
+            id: Self.cardID, providerCode: .codexApp, title: "t", boardState: .run, progressText: "",
             replyText: String(repeating: "x", count: 1300))
         let transaction = try Self.makeTransaction(7, card, previous: nil)
         let frames = USBSnapshotFragmenter.makeFrames(for: transaction)
@@ -267,7 +267,7 @@ struct USBSnapshotCodecTests {
         id: String = cardID
     ) -> TaskCardSnapshot {
         TaskCardSnapshot(
-            id: id, provider: .claudeCode, title: "\u{4EFB}\u{52A1}", boardState: .run, progressText: "",  // Chinese test text (multi-byte UTF-8 / vector content), escaped
+            id: id, providerCode: .claudeCode, title: "\u{4EFB}\u{52A1}", boardState: .run, progressText: "",  // Chinese test text (multi-byte UTF-8 / vector content), escaped
             promptText: "", replyText: "", interaction: interaction, elapsedSeconds: elapsed)
     }
 

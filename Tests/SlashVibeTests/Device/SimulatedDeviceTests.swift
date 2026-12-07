@@ -91,7 +91,7 @@ struct SimulatedDeviceTests {
         await device.activate(bindingGeneration: generation)
 
         let grokBoard = TaskBoardSnapshot(cards: [
-            TaskCardSnapshot(id: "grok:session", provider: .grokBot, title: "Daily news",
+            TaskCardSnapshot(id: "grok:session", providerCode: .grokBot, title: "Daily news",
                              boardState: .idle, progressText: ""),
         ])
         let receipt = await device.publish(envelope(sequence: 1, board: grokBoard, generation: generation))

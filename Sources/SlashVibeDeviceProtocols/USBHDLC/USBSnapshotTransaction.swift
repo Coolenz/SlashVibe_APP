@@ -155,7 +155,7 @@ public struct USBSnapshotCodec: Sendable {
 
     private static func task(for card: TaskCardSnapshot, previous: USBSnapshotTask?) -> USBSnapshotTask {
         var fields: [UInt8: Data] = [
-            1: Data([card.provider.rawValue]),
+            1: Data([card.providerCode.rawValue]),
             2: Data([boardStateCode(card.boardState)]),
             3: USBBinaryCodec.uint32(UInt32(clamping: max(0, card.elapsedSeconds))),
             4: wireText(card.title, maxByteCount: TextLimit.title),

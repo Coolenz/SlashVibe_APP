@@ -89,9 +89,9 @@ struct AgentMonitorDisplayProjectionTests {
         )
         let byTitle = Dictionary(uniqueKeysWithValues: board.cards.map { ($0.title, $0) })
         #expect(board.cards.count == 2)
-        #expect(byTitle["daily news"]?.provider == .grokBot)
-        #expect(byTitle["Codex"]?.provider == .codexApp)
-        #expect(board.cards.filter { AgentMonitorDisplayProjection.isSessionCard($0, for: .grokBot) }.map(\.title)
+        #expect(byTitle["daily news"]?.providerCode == .grokBot)
+        #expect(byTitle["Codex"]?.providerCode == .codexApp)
+        #expect(board.cards.filter { $0.agentProduct == .grokBot }.map(\.title)
             == ["daily news"])
         #expect(Set(board.cards.map(\.id)).count == 2)
     }
@@ -104,10 +104,10 @@ struct AgentMonitorDisplayProjectionTests {
         let board = AgentMonitorDisplayProjection().makeTaskBoard(
             from: snapshot([cli, unknown]), generatedAt: now
         )
-        let providers = Dictionary(uniqueKeysWithValues: board.cards.map { ($0.title, $0.provider) })
+        let providers = Dictionary(uniqueKeysWithValues: board.cards.map { ($0.title, $0.providerCode) })
         #expect(providers["Codex CLI"] == .codexCLI)
         #expect(providers["Codex"] == .unknown)
-        #expect(board.cards.allSatisfy { AgentMonitorDisplayProjection.isSessionCard($0, for: .codex) })
+        #expect(board.cards.allSatisfy { $0.agentProduct == .codex })
     }
 
     @Test

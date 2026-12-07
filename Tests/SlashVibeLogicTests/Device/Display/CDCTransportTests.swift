@@ -1256,7 +1256,7 @@ struct CDCTransportTests {
                 sequence: sequence, mode: .multiTaskBoard,
                 taskBoard: TaskBoardSnapshot(
                     cards: [TaskCardSnapshot(
-                        id: "session-a", provider: .claudeCode, title: "\u{4EFB}\u{52A1}", boardState: .run, progressText: "", // title "task" in Chinese
+                        id: "session-a", providerCode: .claudeCode, title: "\u{4EFB}\u{52A1}", boardState: .run, progressText: "", // title "task" in Chinese
                         elapsedSeconds: elapsed)],
                     selectedCardID: "session-a"),
                 generatedAt: Date(timeIntervalSince1970: 0))))
@@ -1267,7 +1267,7 @@ struct CDCTransportTests {
             snapshot: DisplaySnapshot(
                 sequence: number, mode: .multiTaskBoard,
                 taskBoard: TaskBoardSnapshot(cards: [TaskCardSnapshot(
-                    id: "session-a", provider: .claudeCode, title: "\u{4EFB}\u{52A1}", boardState: .run, progressText: "", // title "task" in Chinese
+                    id: "session-a", providerCode: .claudeCode, title: "\u{4EFB}\u{52A1}", boardState: .run, progressText: "", // title "task" in Chinese
                     replyText: reply, elapsedSeconds: 1)])),
             previous: nil, snapshotNumber: number, taskCapacity: 16))
     }

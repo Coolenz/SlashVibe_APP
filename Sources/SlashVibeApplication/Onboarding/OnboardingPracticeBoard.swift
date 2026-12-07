@@ -30,7 +30,7 @@ enum OnboardingPracticeBoard {
             voiceCard(submitted: submitted, selected: selectedIndex == 1, content: content),
             TaskCardSnapshot(
                 id: "onboarding-C",
-                provider: .codexApp,
+                providerCode: .codexApp,
                 title: "Keep the thread",
                 boardState: .check,
                 progressText: "DONE",
@@ -41,7 +41,7 @@ enum OnboardingPracticeBoard {
             ),
             TaskCardSnapshot(
                 id: "onboarding-D",
-                provider: .claudeCode,
+                providerCode: .claudeCode,
                 title: "Remember how I speak",
                 boardState: .idle,
                 progressText: "IDLE",
@@ -51,7 +51,7 @@ enum OnboardingPracticeBoard {
             ),
             TaskCardSnapshot(
                 id: "onboarding-E",
-                provider: .codexApp,
+                providerCode: .codexApp,
                 title: "Display link dropped",
                 boardState: .error,
                 progressText: "ERROR",
@@ -62,7 +62,7 @@ enum OnboardingPracticeBoard {
             ),
             TaskCardSnapshot(
                 id: "onboarding-F",
-                provider: .codexApp,
+                providerCode: .codexApp,
                 title: "Unread device status",
                 boardState: .idle,
                 progressText: "UNKNOWN",
@@ -93,7 +93,7 @@ enum OnboardingPracticeBoard {
                 waiting: TaskCardWaitingPresentation(questionType: .openOnMac, rightAction: .openOnMac))
         return TaskCardSnapshot(
             id: "onboarding-B",
-            provider: .codexApp,
+            providerCode: .codexApp,
             title: content.waitingTitle,
             boardState: ready && !confirmed ? .input : .run,
             progressText: ready && !confirmed ? "WAITING" : "WORKING",
@@ -111,7 +111,7 @@ enum OnboardingPracticeBoard {
         let inserted = !submitted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return TaskCardSnapshot(
             id: "onboarding-A",
-            provider: .codexApp,
+            providerCode: .codexApp,
             title: content.title,
             boardState: inserted ? .run : .check,
             progressText: inserted ? "WORKING" : "READY",
