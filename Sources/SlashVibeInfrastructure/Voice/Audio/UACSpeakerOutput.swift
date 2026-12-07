@@ -327,8 +327,9 @@ extension UACSpeakerOutput.Driver {
 /// engine receive a configuration-change notification. This notification must be registered before start: without registration the engine stops by itself after start about once every five starts;
 /// after registration this drops to about one percent, and the rest is cleaned up by the output side.
 final class UACSpeakerEngineDriver: UACSpeakerOutput.Driver, @unchecked Sendable {
+    private static let format = AVAudioFormat(
+        commonFormat: .pcmFormatInt16, sampleRate: 32_000, channels: 1, interleaved: false)!
     private let deviceProvider: @Sendable () -> SlashVibeUACAudioDeviceDescriptor?
-    private let format = AVAudioFormat(standardFormatWithSampleRate: 32_000, channels: 1)!
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
     private var configurationObserver: NSObjectProtocol?
@@ -372,7 +373,7 @@ final class UACSpeakerEngineDriver: UACSpeakerOutput.Driver, @unchecked Sendable
             throw UACSpeakerOutputError.outputUnavailable
         }
         engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: format)
+        engine.connect(player, to: engine.mainMixerNode, format: Self.format)
         engine.prepare()
         // Register the notification before starting: whether anyone is listening to it at start decides the probability that the engine stops by itself after start.
         let observer = NotificationCenter.default.addObserver(
@@ -394,7 +395,7 @@ final class UACSpeakerEngineDriver: UACSpeakerOutput.Driver, @unchecked Sendable
     }
 
     func schedule(_ block: Data, completion: @escaping @Sendable (Int) -> Void) {
-        guard let player, let buffer = floatBuffer(from: block) else {
+        guard let player, let buffer = Self.pcmBuffer(from: block) else {
             completion(block.count)
             return
         }
@@ -428,21 +429,16 @@ final class UACSpeakerEngineDriver: UACSpeakerOutput.Driver, @unchecked Sendable
         physicalUSBBinding = nil
     }
 
-    /// linear16 to Float32; for an odd byte count the trailing half sample is dropped.
-    private func floatBuffer(from block: Data) -> AVAudioPCMBuffer? {
-        let frameCount = block.count / 2
-        guard frameCount > 0,
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount)),
-              let samples = buffer.floatChannelData?[0] else {
+    static func pcmBuffer(from block: Data) -> AVAudioPCMBuffer? {
+        let frameCount = block.count / MemoryLayout<Int16>.size
+        guard frameCount > 0, let capacity = AVAudioFrameCount(exactly: frameCount),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity),
+              let samples = buffer.int16ChannelData?[0] else {
             return nil
         }
-        buffer.frameLength = AVAudioFrameCount(frameCount)
-        block.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            let input = raw.bindMemory(to: Int16.self)
-            for index in 0..<frameCount {
-                samples[index] = Float(input[index]) / 3_2768
-            }
-        }
+        buffer.frameLength = capacity
+        // PluginLink linear16 and the Mac's native Int16 both store the low byte first.
+        _ = block.copyBytes(to: UnsafeMutableBufferPointer(start: samples, count: frameCount))
         return buffer
     }
 }
