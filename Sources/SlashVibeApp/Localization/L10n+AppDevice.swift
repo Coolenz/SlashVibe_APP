@@ -593,14 +593,6 @@ extension L10n {
             String(localized: LocalizedStringResource("device.speaker.volumeHint", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
         }
 
-        static var deviceSpeakerMasterVolumeHint: String {
-            String(localized: LocalizedStringResource("device.speaker.masterVolumeHint", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
-        static var deviceSpeakerVolumeUnsaved: String {
-            String(localized: LocalizedStringResource("device.speaker.volumeUnsaved", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
         static var deviceSubtitle: String {
             String(localized: LocalizedStringResource("device.subtitle", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
         }

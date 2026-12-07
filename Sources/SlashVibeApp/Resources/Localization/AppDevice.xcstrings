@@ -2347,23 +2347,6 @@
         }
       }
     },
-    "device.speaker.masterVolumeHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Controls Agent Monitor sounds and streaming audio on the Screen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同时调节 Agent Monitor 提示音与 Screen 串流音频。"
-          }
-        }
-      }
-    },
     "device.speaker.title" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2411,23 +2394,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "作用于插件经设备扬声器播放的音频"
-          }
-        }
-      }
-    },
-    "device.speaker.volumeUnsaved" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Screen has not confirmed saving the volume."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "设备尚未确认保存音量。"
           }
         }
       }
