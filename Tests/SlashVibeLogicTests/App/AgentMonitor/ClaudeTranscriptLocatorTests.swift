@@ -36,8 +36,9 @@ import Testing
         let started = now.addingTimeInterval(-3_600)
         let ended = started.addingTimeInterval(30)
         let sessionID = SessionID(product: .claudeCode, productSessionID: "official-history")
+        let desktop = RunningDesktop(launchTime: now.addingTimeInterval(-60))
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { true }, clock: { now }
+            livePIDs: { [] }, appRunning: desktop, clock: { now }
         ) { dirs in
             let project = dirs.projectsRoot.appendingPathComponent(directory, isDirectory: true)
             try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -72,13 +73,10 @@ import Testing
         let candidate = try #require(registry.candidatePresences[sessionID])
         #expect(candidate.status == .completed)
 
-        let evidence = ClaudeEvidenceSource(
-            mapping: world.ingress,
-            registrySnapshot: { await world.registrySource.rawSnapshot() },
-            guiSnapshot: { await world.guiSource.guiSnapshot() },
-            appRunning: RunningDesktop(launchTime: now.addingTimeInterval(-60)),
-            livePIDs: { [] }
-        )
+        let evidence = MergingEvidenceSource(
+            targets: { [ingress = world.ingress] in await LivenessProbeTarget.tracked(by: ingress) },
+            probe: world.reachability,
+            logLabel: "claude.liveness.test")
         for fact in await evidence.makeBatch() {
             registry = LivenessReducer.reduce(
                 SessionLivenessScanner.update(for: fact, checkedAt: now), in: registry

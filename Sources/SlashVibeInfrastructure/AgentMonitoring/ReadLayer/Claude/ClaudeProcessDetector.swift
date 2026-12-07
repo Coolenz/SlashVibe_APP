@@ -2,21 +2,18 @@ import Foundation
 
 /// claude CLI process existence detection (the coarse reachability signal of Claude liveness).
 ///
-/// Claude holds no transcript handle (unlike Codex's lsof holding detection, see the
-/// `ClaudeEvidenceSource` documentation), and process existence is the "tool is open"
-/// signal for the ingress admission gate. The executor is injectable for testing; failure is treated as no process (best-effort, and the growth signal can still
-/// judge activity).
+/// Claude holds no transcript handle (unlike Codex's lsof holding detection), so the registry gives the session's pid and this tool
+/// says whether that pid is live. `ClaudeReachabilityDetector` owns it for every round consumer; the registry owner
+/// runs it once per reconciliation on its own. The executor is injectable for testing; a `pgrep` that gives no answer reads as
+/// no process (best-effort, and the growth signal can still judge activity).
 public struct ClaudeProcessDetector: Sendable {
 
     private let pgrepExecutable: URL
-    private let runExecutable: @Sendable (URL, [String]) -> String?
-
-    /// Default executor: `Process` runs the command synchronously and collects stdout (pgrep exit 1 = no match, not a failure).
-    public static let defaultExecutor: @Sendable (URL, [String]) -> String? = Self.shellOutput
+    private let runExecutable: ProcessToolRunner.Executor
 
     public init(
         pgrepExecutable: URL = URL(fileURLWithPath: "/usr/bin/pgrep"),
-        runExecutable: @escaping @Sendable (URL, [String]) -> String? = ClaudeProcessDetector.defaultExecutor
+        runExecutable: @escaping ProcessToolRunner.Executor = { ProcessToolRunner.run($0, $1) }
     ) {
         self.pgrepExecutable = pgrepExecutable
         self.runExecutable = runExecutable
@@ -35,19 +32,5 @@ public struct ClaudeProcessDetector: Sendable {
         return output
             .split(whereSeparator: \.isNewline)
             .compactMap { Int32($0.trimmingCharacters(in: .whitespaces)) }
-    }
-
-    static func shellOutput(executableURL: URL, arguments: [String]) -> String? {
-        let task = Process()
-        task.executableURL = executableURL
-        task.arguments = arguments
-        let pipe = Pipe()
-        task.standardOutput = pipe
-        task.standardError = Pipe()
-        do { try task.run() } catch { return nil }
-        task.waitUntilExit()
-        guard task.terminationStatus == 0 || task.terminationStatus == 1 else { return nil }
-        // pgrep exit 1 = no match (normal semantics), not a failure.
-        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
     }
 }

@@ -40,8 +40,7 @@ import SlashVibeDomain
             guiManifests: [ownerA, ownerB],
             registryManifest: registry,
             tailPool: FileTailPool(),
-            isToolReachable: { true },
-            isGuiRunning: { true },
+            reachability: ReachabilityDetectorStubs.claude(livePIDs: [6001], guiRunning: true),
             clock: { Self.now }
         )
         await ingress.activate()

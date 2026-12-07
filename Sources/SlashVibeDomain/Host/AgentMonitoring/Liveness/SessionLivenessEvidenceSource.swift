@@ -22,16 +22,6 @@ public struct SessionLivenessEvidence: Sendable, Equatable {
     }
 }
 
-/// Boundary diagnostic semantics for the evidence source being unavailable (used by the Infrastructure adapter to log).
-///
-/// The stream does not throw: **the whole source being unavailable = no batch is produced this round** (neither
-/// alive nor absent is sent, no admission, no eviction, wait for the next round), and the stream does not terminate because of it. The weakening of a single probe
-/// channel does not go through here: when the Claude registry is unavailable it is "the CLI channel is silent, the GUI channel works as usual",
-/// expressed by the evidence source when merging (affected sessions produce frozen), and is not the whole source being unavailable.
-public enum LivenessEvidenceSourceError: Error, Sendable, Equatable {
-    case sourceUnavailable(reason: String)
-}
-
 /// Liveness evidence source port: the provider only answers "what is this session's merged verdict this beat".
 ///
 /// Push direction (design/read-layer.md section "Unified read layer"): the owner probes on the engine cadence and pushes
@@ -44,7 +34,11 @@ public enum LivenessEvidenceSourceError: Error, Sendable, Equatable {
 /// - **channel weakening = that channel is `.silent`, and the merged output is `.frozen`** (the narrowing when the Claude registry is
 ///   unavailable is expressed this way); omitting a session within a batch = the session is not in this source's coverage domain,
 ///   not silence;
-/// - no output for the whole round = source-unavailable narrowing (no batch this round, the stream does not terminate).
+/// - no output for the whole round = source-unavailable narrowing: neither alive nor absent is sent, nothing is admitted or evicted,
+///   and the next round decides again. A single channel weakening is not this case: the other channels still produce evidence.
+///
+/// The stream carries no error and does not terminate because a round could not be produced: both cases above are said with the
+/// stream's own vocabulary, and the cause is recorded at the adapter's boundary.
 public protocol SessionLivenessEvidenceSource: Sendable {
     /// One batch of per-session evidence per probe round (entries within a batch share the same round's probe time, with
     /// `checkedAt` stamped uniformly by the consumer).

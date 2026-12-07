@@ -102,8 +102,6 @@ import Testing
         // Path: registry entry discovery -> tail pool replay. The fixture is copied into
         // `<projectsRoot>/-fixture/`, and the registry entry cwd is "/fixture" (matches after munging).
         let world = try await ClaudeReadLayerWorld.make(
-            isToolReachable: { true },
-            isGuiRunning: { false },
             registryLivePIDs: { [6001] },
             clock: { now }
         ) { dirs in

@@ -46,11 +46,10 @@ public actor HookTransport: HookFrameSource {
         fileManager: FileManager = .default,
         ancestryWalker: ProcessAncestryWalker = ProcessAncestryWalker()
     ) {
-        self.sockets = sockets ?? [
-            .claudeCode: AgentMonitorPaths.claudeCodeSocketURL(fileManager: fileManager),
-            .codex: AgentMonitorPaths.codexCLISocketURL(fileManager: fileManager),
-            .openCode: AgentMonitorPaths.openCodeSocketURL(fileManager: fileManager)
-        ]
+        // One listener per agent that has a hook; an agent added to `AgentProduct` must say where its socket is.
+        self.sockets = sockets ?? Dictionary(uniqueKeysWithValues: AgentProduct.allCases.compactMap { product in
+            AgentMonitorPaths.hookSocketURL(for: product, fileManager: fileManager).map { (product, $0) }
+        })
         self.fileManager = fileManager
         self.ancestryWalker = ancestryWalker
         let (fs, fc) = AsyncStream.makeStream(of: (HookTransportConnectionID, HookIngestFrame).self)

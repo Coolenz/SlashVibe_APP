@@ -12,8 +12,9 @@ None. Grok Bot has no hooks and no configuration to change.
 
 ### Perception
 
-- **One channel: the desktop app running.** `CodexAppRunningDetector(bundleIdentifier:)` is reused for `com.anysphere.sand`, checked with the read tick and the liveness tick (`grok.liveness`, every 3 seconds).
+- **One channel: the desktop app running.** `AgentAppRunningDetector` with the bundle id `com.anysphere.sand` is the probe owner and the only probe ([Process probes](../mechanisms.md#process-probes)), read with the read tick and the liveness tick (`grok.liveness`, every 3 seconds).
 - Cards are built only while Grok Bot is running.
+- **Channel probe.** The detector is also the channel probe, with one channel: every tracked bot is held by the desktop app while it runs and absent otherwise. `MergingEvidenceSource` lists the bots through `GrokBotIngress.livenessTargets()`, so a bot with no conversation cache yet is covered too (see [Liveness evidence source protocol](../mechanisms.md#liveness-evidence-source-protocol)).
 
 ### Discovery
 
@@ -22,7 +23,7 @@ None. Grok Bot has no hooks and no configuration to change.
 - **Activity time** is `lastActivityAt`, else `updatedAt`. Only sessions inside the 24-hour window are discovered; a missing activity time skips the row.
 - **Anchor at discovery.** Every roster row gets the application anchor (see [User actions](#user-actions)); the surface is `.gui`.
 - **Cache directory absent** means not installed or never used: tracked sessions are ended and no error is raised.
-- **Eviction.** Over-age eviction runs every 10 seconds. Nothing is evicted for age while Grok Bot is not running.
+- **Eviction.** Over-age eviction runs every 10 seconds through the shared `PersistedSessionOwner` implementation ([unified read layer](../read-layer.md#unified-admission-and-lifecycle)). Nothing is evicted for age while Grok Bot is not running.
 
 ### Record reading
 
@@ -87,7 +88,7 @@ One row per resident read.
 
 | Category | Resource | Supported feature | Integration | Driver |
 |---|---|---|---|---|
-| Process | Grok Bot desktop host (`com.anysphere.sand`) | Discovery gate, GUI liveness evidence | `CodexAppRunningDetector(bundleIdentifier:)` | With the read tick and the liveness tick |
+| Process | Grok Bot desktop host (`com.anysphere.sand`) | Discovery gate, GUI liveness evidence | `AgentAppRunningDetector` (bundle id `com.anysphere.sand`) | With the read tick and the liveness tick |
 | File | `~/Library/Application Support/Grok Bot/sand-client-persistence/*.blob` (`roster.last-roster` v4, `transcript.replicas.<botId>` v1) | Session discovery, title, latest turn, conversation file fingerprint | `GrokBotIngress` | `grok.cache` 3s; over-age eviction 10s; `grok.liveness` 3s |
 
 Limits: when a bot answers once and keeps working, the cache looks complete and the turn is shown as completed. The device's remote scrolling of the Mac conversation (`HostConversationScroll`) does not support Grok Bot.

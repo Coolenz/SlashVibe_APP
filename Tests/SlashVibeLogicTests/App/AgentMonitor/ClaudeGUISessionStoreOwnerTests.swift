@@ -106,11 +106,61 @@ import Testing
         #expect(await source.guiFireSessionID(forCliSessionID: "missing") == nil)
     }
 
+    @Test
+    func unionOfRootsKeepsTheFirstEntryOfASessionAndIsAvailableWhenAnyRootIs() async throws {
+        // The store forks by subscription form, so the roots are read as one list: a session that two roots list is taken from the
+        // first root, and one readable root makes the whole available (design/agents/claude.md "Perception").
+        let thirdPartyDir = root.appendingPathComponent("gui-store-3p", isDirectory: true)
+        try FileManager.default.createDirectory(at: thirdPartyDir, withIntermediateDirectories: true)
+        try writeGuiEntry(cliSessionID: "listed-in-both", lastActivityAt: Date().addingTimeInterval(-20))
+        try writeGuiEntry(cliSessionID: "official-only", lastActivityAt: Date().addingTimeInterval(-10))
+        try Self.writeEntry(in: thirdPartyDir, cliSessionID: "listed-in-both")
+        try Self.writeEntry(in: thirdPartyDir, cliSessionID: "third-party-only")
+        let official = ClaudeGUISessionStoreOwner(directoryURL: storeDir, projectsRootURL: projectsRoot)
+        let thirdParty = ClaudeGUISessionStoreOwner(directoryURL: thirdPartyDir, projectsRootURL: projectsRoot)
+        let neverUsed = ClaudeGUISessionStoreOwner(
+            directoryURL: root.appendingPathComponent("never-used", isDirectory: true), projectsRootURL: projectsRoot)
+        defer {
+            Task { await official.shutdown() }
+            Task { await thirdParty.shutdown() }
+        }
+        await official.activate()
+        await thirdParty.activate()
+        _ = await Self.waitUntilAvailable(official)
+        _ = await Self.waitUntilAvailable(thirdParty)
+
+        let union = await ClaudeGUISessionStoreOwner.union(of: [official, thirdParty])
+        #expect(union.available)
+        #expect(union.entries.map(\.cliSessionID).sorted() == ["listed-in-both", "official-only", "third-party-only"])
+        #expect(union.entries.first { $0.cliSessionID == "listed-in-both" }?.title == "Session list")
+
+        let oneReadable = await ClaudeGUISessionStoreOwner.union(of: [neverUsed, thirdParty])
+        #expect(oneReadable.available)
+        #expect(oneReadable.entries.map(\.cliSessionID).sorted() == ["listed-in-both", "third-party-only"])
+
+        let noneReadable = await ClaudeGUISessionStoreOwner.union(of: [neverUsed])
+        #expect(noneReadable.available == false)
+        #expect(noneReadable.entries.isEmpty)
+    }
+
+    /// A list entry of another store root, the same shape as `writeGuiEntry` writes.
+    private static func writeEntry(in store: URL, cliSessionID: String) throws {
+        let orgDir = store.appendingPathComponent("account-uuid", isDirectory: true)
+            .appendingPathComponent("org-uuid", isDirectory: true)
+        try FileManager.default.createDirectory(at: orgDir, withIntermediateDirectories: true)
+        let entry: [String: Any] = [
+            "sessionId": "local_\(cliSessionID)", "cliSessionId": cliSessionID,
+            "title": "Third-party \(cliSessionID.prefix(4))", "isArchived": false,
+        ]
+        try Data(try JSONSerialization.data(withJSONObject: entry))
+            .write(to: orgDir.appendingPathComponent("local_\(cliSessionID).json"))
+    }
+
     /// Wait for cold-start reconciliation to finish (the snapshot port is available).
     private static func waitUntilAvailable(
         _ source: ClaudeGUISessionStoreOwner,
         timeout: TimeInterval = 3
-    ) async -> (entries: [ClaudeCodeGUISessionEntry], available: Bool) {
+    ) async -> ClaudeGUISessionStoreSnapshot {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             let snapshot = await source.guiSnapshot()

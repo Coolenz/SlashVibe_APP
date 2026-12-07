@@ -32,7 +32,7 @@ Agent Monitor follows one process for every agent. This chapter is that process:
 
 ### Perception
 
-**Shared part.** Every 3 seconds each session receives one merged verdict. A session is present when it is not ended and a channel holds it within the probe validity or it was active within the activity validity. The probe validity is (tolerated absences + 1) × 3 seconds: 6 seconds for an authoritative channel, 9 seconds for a best-effort one; the activity validity is 5 minutes. A channel that did not look at a session is silent. When no channel holds the session and one is silent, the verdict is frozen and no death is declared until the freeze lasts the whole window. A record read from disk is never presence evidence. Rules: [Display formula](perception.md#display-formula), [End and presence contact](perception.md#end-and-presence-contact), [Liveness evidence source protocol](mechanisms.md#liveness-evidence-source-protocol).
+**Shared part.** Every 3 seconds each session receives one merged verdict. A session is present when it is not ended and a channel holds it within the probe validity or it was active within the activity validity. The probe validity is (tolerated absences + 1) × 3 seconds: 6 seconds for an authoritative channel, 9 seconds for a best-effort one; the activity validity is 5 minutes. A channel that did not look at a session is silent. When no channel holds the session and one is silent, the verdict is frozen and no death is declared until the freeze lasts the whole window. A record read from disk is never presence evidence. Rules: [Display formula](perception.md#display-formula), [End and presence contact](perception.md#end-and-presence-contact), [Liveness evidence source protocol](mechanisms.md#liveness-evidence-source-protocol). The process facts of a round come from one reachability detector per agent, and every consumer reads that one ([Process probes](mechanisms.md#process-probes)).
 
 **Handed to the agent.**
 
@@ -40,6 +40,7 @@ Agent Monitor follows one process for every agent. This chapter is that process:
 - The CLI channel: how a session that runs in a terminal is recognized.
 - How reliable each channel is, and in which order the channels are merged.
 - The identity of the desktop app's host process, which tells a reopened app from the one before.
+- Its reachability detector: which process probes it runs, and which facts of a round it states.
 
 ### Discovery
 
@@ -141,7 +142,7 @@ Agent Monitor follows one process for every agent. This chapter is that process:
 
 **Handed to the agent.**
 
-- Nothing. The agent's owners, ingress, evidence source and viewed sources are registered as one plane with the runtime.
+- Nothing. The agent's owners, ingress, reachability probe and viewed sources are registered as one plane with the runtime; the evidence source is the shared one.
 
 ## How to add an agent
 
@@ -149,7 +150,7 @@ Adding an agent is four pieces of work in this order: find out what the agent su
 
 1. **Find out.** Walk the twelve steps in order and answer every item under "Handed to the agent" from the agent's own files, hooks and processes. Judge each rule of a shared part by its cause, not by the symptom it was written from: a rule that came from reading files also binds an agent that reads a database when the cause is the same, as with a private format that changes with a version ([Drift Contract for Private-Contract Resources](read-layer.md#drift-contract-for-private-contract-resources)).
 2. **Write it down.** Put the answers into one new column of the [agent matrix](../agent-matrix.md) and into the agent's chapter, with one section per step in the order of the steps. Where the agent supplies nothing, write "None" and the reason. Add one column to [Capability by agent](../support-status.md#capability-by-agent).
-3. **Implement.** Infrastructure supplies the [data-plane bundle](data-plane.md#data-plane-bundle) and, for an agent with hooks, the three [lane declarations](data-plane.md#hook-lane-declarations); the agent's own owners, ingress, evidence source and adapter go into a folder named after it, usually under `ReadLayer/` or `Providers/`. Then extend every place in [Where an agent is registered](data-plane.md#where-an-agent-is-registered): the compiler stops at a `switch` over `AgentProduct` until the new case is handled, and it does not stop at these.
+3. **Implement.** Infrastructure supplies the [data-plane bundle](data-plane.md#data-plane-bundle) and, for an agent with hooks, the three [lane declarations](data-plane.md#hook-lane-declarations); the agent's own owners, ingress, reachability probe and adapter go into a folder named after it, usually under `ReadLayer/` or `Providers/`. The agent writes no evidence source: its reachability probe is its `ChannelProbe`, and `MergingEvidenceSource` takes that and the sessions of a round ([Liveness evidence source protocol](mechanisms.md#liveness-evidence-source-protocol)). Composition registers the agent in one place, its branch of `AgentRegistration.make`, plus `hookSpec` and `hookLane` on `AgentProduct` when it has hooks: the compiler stops there until the new case is handled. Last, extend the places in [Where an agent is registered](data-plane.md#where-an-agent-is-registered) that the compiler does not stop at.
 4. **Prove it.** An agent with hooks joins the shared scenarios of the hook lane with samples of its own: one `payloads` and one `contexts` file per scenario under `Tests/Fixtures/AgentMonitor/conformance/<agent>/`, and the agent added to the scenario's list in `Tests/SlashVibeLogicTests/App/AgentMonitor/Conformance/`. A scenario whose list is not extended does not run for the new agent. What the shared scenarios do not cover gets a test beside the other agents' tests in `Tests/SlashVibeLogicTests/App/AgentMonitor/`. Last, `./Scripts/testing/run_tests.sh software` and `./Scripts/checks/check_docs.sh --report` report nothing.
 
 The invariant chapters do not change for a new agent. A rule that only one agent can hit is written in that agent's chapter; a rule that a second agent with a different data source would hit too is distilled into the invariant chapter it belongs to (see [Maintenance rules](../design.md#maintenance-rules)).

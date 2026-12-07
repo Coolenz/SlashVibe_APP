@@ -5,7 +5,7 @@ The home page statistics and Settings → Voice monthly usage read a lightweight
 ## Current implementation
 
 - Domain: `MonthlyUsageStats`, `UsageStatsStore`, `ProviderTokenUsageSource`, `UsageStatsWordCounter` (`Sources/SlashVibeDomain/Host/Stats/UsageStats.swift`).
-- Infrastructure: `SQLiteUsageStatsStore` (`Sources/SlashVibeInfrastructure/Stats/`). The sole writer of token rows is `SessionTokenUsageTracker`, an AgentMonitoring read-layer consumer assembled in `AgentComposition` from the `UsageProvider` descriptors; `UsageStatsComposition` provides the store.
+- Infrastructure: `SQLiteUsageStatsStore` (`Sources/SlashVibeInfrastructure/Stats/`). The sole writer of token rows is `SessionTokenUsageTracker`, an AgentMonitoring read-layer consumer assembled in `AgentMonitorComposition` from the `UsageProvider` descriptors of the agents that contribute usage; `UsageStatsComposition` provides the store.
 - Storage: `~/Library/Application Support/SlashVibe/slashvibe.sqlite` (the single `AppSQLiteDatabase`, shared with dictionary and records).
 
 ## Data flow

@@ -14,8 +14,10 @@ How OpenCode fills in the twelve steps of [the process](../process.md). OpenCode
 ### Perception
 
 - **One channel: the TUI viewers.** `tui.js` writes `<state>/opencode-viewers/<pid>.json` and deletes it on exit. `OpenCodeViewerRegistry` reads the records (pid + start time guards against reuse; stale records are cleaned up). A session that a live TUI shows is held, `bestEffort`.
+- **One probe per round.** `OpenCodeReachabilityDetector` is the probe owner: one read of the viewer records and one service lookup per round ([Process probes](../mechanisms.md#process-probes)). Persistent discovery, the admission gate, the eviction gate and the liveness evidence read it. Jumping reads the viewer records directly, because it must act on the TUI of this moment.
 - **Service.** `OpenCodeServiceDetector` finds the service with `pgrep -f "opencode serve"`, every 3 seconds with the liveness probe. No service means every session is `absent(authoritative)`.
 - **No TUI, service running.** Discovered sessions report `absent(bestEffort)` and stay present only within the activity validity of live activity. After the last TUI closes, the hold clears after about three probe cycles.
+- **Channel probe.** `OpenCodeReachabilityDetector` is also the channel probe, with one channel; `MergingEvidenceSource` delivers its result (see [Liveness evidence source protocol](../mechanisms.md#liveness-evidence-source-protocol)).
 - **Executor.** The relay's parent process is the service process, so it is the executor of every turn: a killed service makes the zombie-turn check abort the turn.
 
 ### Discovery
@@ -26,7 +28,7 @@ How OpenCode fills in the twelve steps of [the process](../process.md). OpenCode
 - **Missing activity time** skips the row.
 - **Child sessions** (a row with a `parent_id`) build no card; their turns hang under the parent's current turn.
 - **Anchor at discovery.** Re-issued on every tick (see [User actions](#user-actions)).
-- **Eviction.** Index TTL 3 seconds; over-age eviction 10 seconds.
+- **Eviction.** Index TTL 3 seconds; over-age eviction 10 seconds, through the shared `PersistedSessionOwner` implementation ([unified read layer](../read-layer.md#unified-admission-and-lifecycle)). A live TUI is the gate: nothing is evicted for age while no TUI is open.
 
 ### Record reading
 
@@ -95,8 +97,8 @@ One row per resident read.
 
 | Category | Resource | Supported feature | Integration | Driver |
 |---|---|---|---|---|
-| Process | Background service `opencode serve` | Liveness (service absent = all sessions absent); the relay's parent process is the turn executor | `OpenCodeServiceDetector` (`pgrep -f`) | With the liveness probe, 3s |
-| File | `<state>/opencode-viewers/<pid>.json` (written by the TUI plugin, deleted on exit) | Jump (anchor, TUI selection, switch command `<pid>.cmd.json`), holding evidence, persistent discovery | `OpenCodeViewerRegistry` (pid + start time guards against reuse) | Engine 3s (`opencode.viewers`, `opencode.liveness`) |
+| Process | Background service `opencode serve` | Liveness (service absent = all sessions absent); the relay's parent process is the turn executor | `OpenCodeServiceDetector` (`pgrep -f`), read through `OpenCodeReachabilityDetector` | With the liveness probe, 3s |
+| File | `<state>/opencode-viewers/<pid>.json` (written by the TUI plugin, deleted on exit) | Jump (anchor, TUI selection, switch command `<pid>.cmd.json`), holding evidence, persistent discovery, the admission and eviction gates | `OpenCodeViewerRegistry` (pid + start time guards against reuse); discovery, the gates and liveness read it through `OpenCodeReachabilityDetector` | Engine 3s (`opencode.viewers`, `opencode.liveness`) |
 | Database | `session_v2` in `~/.local/share/opencode/opencode.db` | Session list for persistent discovery | `OpenCodeSessionIndexOwner` → `OpenCodeSessionIngress` | TTL 3s; over-age eviction 10s |
 | Config | `~/.config/opencode/plugins/slashvibe/{server.js,tui.js}` | Plugin installation (templates embedded in `OpenCodePluginTemplates`) | ProviderSpec plugin-file form | Startup self-check installs what is missing; 60s health patrol self-heals by byte comparison |
 | socket | `state/opencode.sock` | Live check-in, approval write-back | `HookTransport` | Resident listener |

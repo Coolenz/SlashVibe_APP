@@ -28,7 +28,8 @@ Composition is split by business capability into primary builders (plus domain-s
 |---------|---------|
 | `PhysicalControlComposition` | Host-side physical-control sources and their merging, the switchable audio input, the plugin microphone capture source, and the simulated device's level |
 | `SpeechComposition` | Auth session, speech engine router (cloud / plugin), `VoiceSessionCoordinator`, the transcript publish chain |
-| `AgentComposition` | `AgentMonitorCoordinator`, `DisplayCoordinator` (wired over `DeviceRuntimeIPCProjectionPublisher` / `ActiveDeviceEndpoint`), and the device-side coordinators |
+| `AgentMonitorComposition` | `AgentMonitorCoordinator` and one `ProviderDataPlane` per agent, each built in that agent's branch of `AgentRegistration.make`; quota and token usage |
+| `AgentComposition` | `DisplayCoordinator` (wired over `DeviceRuntimeIPCProjectionPublisher` / `ActiveDeviceEndpoint`), and the device-side coordinators |
 | `AppDependencies` | Chains the builders above, Combine subscriptions, starts coordinators, creates UI controllers |
 
 ### View State and Observation
@@ -52,6 +53,7 @@ App-layer models project coordinator snapshots into view state without blocking 
 - Implemented by: `Sources/SlashVibeApp/Composition/AppDependencies.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/PhysicalControlComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/SpeechComposition.swift`
+- Implemented by: `Sources/SlashVibeApp/Composition/AgentMonitorComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/AgentComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/StatusBar/StatusBarExtraContent.swift`
 - Implemented by: `Sources/SlashVibeApp/AppShell/AppRootView.swift`

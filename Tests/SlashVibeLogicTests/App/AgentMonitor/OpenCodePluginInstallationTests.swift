@@ -155,7 +155,7 @@ import Testing
         try Self.writeViewer(in: directory, pid: 1, sessionID: "ses_a", updatedAt: 10)
         let ingress = OpenCodeSessionIngress(
             index: OpenCodeSessionIndexOwner(databaseURL: directory.appendingPathComponent("missing.db")),
-            viewers: Self.registry(directory)
+            reachability: OpenCodeReachabilityDetector(viewers: Self.registry(directory))
         )
         await ingress.activate()
         await ingress.refresh()

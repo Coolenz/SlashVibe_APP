@@ -308,12 +308,12 @@ final class AgentMonitoringRuntime {
     /// owner `probeOnce()` (actor-serialized, mutually exclusive with beat ticks; repeated rounds are backstopped by the reducer's
     /// monotonic checkedAt guard; a disabled provider's owner idles itself via its internal isStarted guard).
     /// The trigger is written to the debug log with its trigger source — the immediate probe, the beat tick, and the two immediate paths are distinguishable
-    /// in black-box logs. Island peek open is another direct-drive path (an inline copy in `AppDependencies`,
-    /// not yet merged because of construction-order constraints); its log also carries the trigger source.
+    /// in black-box logs. Island peek open is the other direct-drive path (`AgentMonitoringRuntimeComposition`); it asks every registered
+    /// agent and reports how many it asked, this path asks the running planes and reports how many run.
     func probeLivenessNow() async {
         let activePlanes = planes.filter { activePlaneIDs.contains($0.provider) }
         SlashVibeLog.log(
-            "liveness.probe immediate source=appActivation owners=\(activePlanes.count)",
+            "liveness.probe immediate source=appActivation active=\(activePlanes.count)",
             category: .agent,
             level: .debug
         )

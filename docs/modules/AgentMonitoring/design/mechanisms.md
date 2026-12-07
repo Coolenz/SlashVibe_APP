@@ -18,7 +18,14 @@ APFS has strict atime: reading a file updates atime, which is a metadata write. 
 
 - **Read only what grew**: the tail pool reads file data only when the size has passed the tracked offset.
 - **Bounded delivery**: each owner bounds what it delivers on the side that reads (the manifest limit clause in the [unified read layer](read-layer.md#unified-admission-and-lifecycle)), so the full on-disk set never enters the process.
-- **One process probe per round**: when several consumers need the same process fact, the fact is read once per round through a short-lived memo, so the admission gate and the liveness evidence never probe the same process twice.
+
+## Process probes
+
+A process probe is a tool SlashVibe starts to learn how an agent runs: `pgrep`, `lsof`, `ps`, and the lookup of a desktop app by bundle id.
+
+- **One probe owner per agent.** Each agent has one reachability detector, and it states the facts of a round: whether an agent program runs, whether the desktop app runs, and which terminal processes hold a session. Every consumer that reads these facts round after round — the admission gate, the discovery condition, the jump anchor, the liveness evidence and the token widgets of the device screen — reads the detector. A reader that must judge a record against the process set of the very moment, such as a manifest owner reacting to a file event, runs the agent's probe tool once per reconciliation instead; the agent's chapter says when this applies.
+- **One probe per round.** The detector keeps the result in `ReachabilityMemo` for 1 second. A manifest delivery of any size therefore probes once, whatever the number of entries, and two consumers of the same round never probe the same process twice. A consumer reads the detector and starts no probe of its own, so what it reads is at most 1 second old.
+- **A failed probe leaves a record.** A tool that cannot be started, or that exits with a status other than its success statuses, writes one warning that names the tool and the reason. The fact then reads as not found: no live process, no window, no service. A probe is best effort, and its absence is tolerated by the consumer's holding window.
 
 ## Hook installation
 
@@ -48,9 +55,11 @@ Exit writes nothing to disk; the only meaning of exit is a clean stop.
 
 ## Liveness evidence source protocol
 
-Liveness has two halves. Evidence production varies by agent (process, registry, GUI list). The determination rules are shared and are not reimplemented per agent: drift shows up as zombie cards, cold-start flashes or a session frozen at READY. The rules are therefore reduced to a protocol.
+Liveness has two halves. Evidence production varies by agent (process, registry, GUI list). The determination rules are shared and are not reimplemented per agent: drift shows up as zombie cards, cold-start flashes or a session frozen at READY. The rules are therefore reduced to a protocol, and the evidence source itself is one implementation.
 
 - `SessionLivenessEvidenceSource` (Domain) answers only "what is the merged verdict of this session for this probe".
+- `MergingEvidenceSource` (Infrastructure) is the evidence source of every agent. It owns the lifecycle and the stream, lists the sessions of a round, asks the agent's probe for the channel results and merges them with `ProbeMerge` at its outlet, one batch per round.
+- `ChannelProbe` (Infrastructure) is what an agent supplies. Its reachability detector answers, for the sessions of a round, with one result per channel in the order the agent declares. The sessions of a round are the agent's tracked sessions with the record file it follows for each; an agent that follows no record file, such as Grok Bot, lists every tracked session itself.
 - `SessionLivenessScanner` (Application) only stamps the probe time and delivers.
 - `LivenessReducer` is the probe entry. The binding guard, the bookkeeping and the wrap-up live in `PresenceReducer`, and the binding fact is forwarded to the content axis's zombie-turn check (`ZombieTurnReducer`).
 
@@ -58,9 +67,9 @@ Three rules carry the narrowing semantics:
 
 - **Bounded per session.** `SessionLivenessEvidence` is keyed by `sessionID` and carries one `MergedLiveness`, so a global broadcast of "any process starts → all sessions alive" cannot be expressed.
 - **Omitted means out of scope.** A session the source omits gets no update that round: this source neither admits nor evicts it. Its contacts still decay with the global probe clock.
-- **A whole source unavailable means a silent round.** The stream does not throw, and no batch reaches the consumer. `LivenessEvidenceSourceError` names this boundary failure; no adapter reports it today.
+- **A channel that cannot see is silent.** The stream carries no error. A channel that could not look at a session reports `silent` and the session merges to `frozen`, so a blind round declares no death. A probe tool that fails to start is recorded in the log and reads as not found ([Process probes](#process-probes)).
 
-**Probe merging.** Each agent merges its channels at its exit with `ProbeMerge`, a Domain pure function, so each session gets exactly one `MergedLiveness` per probe and the scanner and the reducer never see a disagreement between sources. A channel reports one of three values (`ProbeResult`):
+**Probe merging.** `MergingEvidenceSource` merges an agent's channels at its outlet with `ProbeMerge`, a Domain pure function, so each session gets exactly one `MergedLiveness` per probe and the scanner and the reducer never see a disagreement between sources. A channel reports one of three values (`ProbeResult`):
 
 - `held(AgentProcessIdentity, reliability)`: I looked and it is held. The identity is pid, launch time and kind; kind and reliability are declared by the channel and do not derive from each other.
 - `absent(reliability)`: I looked and it is not held.

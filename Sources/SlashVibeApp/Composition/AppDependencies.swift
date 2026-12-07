@@ -1,3 +1,4 @@
+// file-length-exempt: the app's composition root; its init orders about forty dependencies and each later object reads several earlier locals, so a split would pass most of them through result structs.
 import AppKit
 import Combine
 import os
@@ -273,7 +274,7 @@ struct AppDependencies {
         // The home usage snapshot source is assembled after the token derivation consumer: pulses come from the tracker's persistence.
         let homeStats = HomeStatsCoordinator(
             store: usageStatsStore,
-            completions: agent.sessionTokenUsageTracker.updates,
+            completions: agent.monitor.sessionTokenUsageTracker.updates,
             log: { SlashVibeLog.log($0, category: .stats) }
         )
         homeStats.start()
@@ -299,203 +300,16 @@ struct AppDependencies {
 
         // `CodexRolloutIngress` (Codex.app rollout), `HookTransport` and the like are only constructed;
         // attach / start is brought up by RuntimeActivationGate after onboarding completes.
-        let monitorCoordinator = agent.agentMonitorCoordinator
-        let codexRolloutIngress = agent.codexRolloutIngress
-        // The immediate probe directly drives the evidence owners (beat and immediate probes share probeOnce, actor-serialized).
-        // The Island peek inline probe path shares this array; a disabled provider's owner idles itself
-        // via its internal isStarted guard, so no need to filter by consent here.
-        let livenessEvidenceOwners: [any LivenessEvidenceOwner] = [
-            agent.codexEvidenceSource,
-            agent.claudeEvidenceSource
-        ]
-        let claudeTranscriptIngress = agent.claudeTranscriptIngress
-        let monitorIngress = agent.agentMonitorIngress
-        let monitorTransport = agent.agentMonitorTransport
-        let codexIpcReplyClient = agent.codexIpcReplyClient
-        let codexIpcRouteIngress = agent.codexIpcRouteIngress
-        let codexIpcApprovalIngress = agent.codexIpcApprovalIngress
-        let agentQuotaCoordinator = agent.agentQuotaCoordinator
-        let codexQuotaSource = agent.codexQuotaSource
-        let claudeQuotaSource = agent.claudeQuotaSource
-        let hookInstaller = agent.hookInstaller
-        let completionAdapter = agent.completionAdapter
-        // Island unread debug synthesizer (device stand-in): consumes the outlet's viewed signal + completion notification
-        // + snapshot, and the app layer manages unread itself; jump's local viewed is marked by the model callback markViewed.
-        let islandUnreadTracker = IslandUnreadTracker(
-            completionAdapter: completionAdapter,
-            viewedOutlet: agent.sessionViewedOutlet,
-            makeSnapshotStream: { await monitorCoordinator.makeSnapshotStream() }
-        )
-        let islandModel = AgentIslandModel(
-            coordinator: monitorCoordinator,
-            defaults: .standard,
-            quota: agentQuotaCoordinator,
-            unread: islandUnreadTracker,
-            onPeekOpen: {
-                // Island peek path for the immediate probe (isomorphic to app activation; the log carries the trigger source).
-                SlashVibeLog.log(
-                    "liveness.probe immediate source=islandPeekOpen owners=\(livenessEvidenceOwners.count)",
-                    category: .agent,
-                    level: .debug
-                )
-                for owner in livenessEvidenceOwners {
-                    await owner.probeOnce()
-                }
-            }
-        )
-        let islandOverlay = AgentIslandOverlayController(model: islandModel, defaults: .standard)
-        self.agentIslandModel = islandModel
-        self.agentIslandOverlayController = islandOverlay
-        self.agentMonitorCoordinator = monitorCoordinator
-        self.agentMonitorIngress = monitorIngress
-        self.agentMonitorTransport = monitorTransport
-        self.hookInstaller = hookInstaller
-        self.completionAdapter = completionAdapter
+        let monitor = agent.monitor
+        let monitorRuntime = agent.monitorRuntime
 
-        let hookIntegration = HookIntegrationStore(
-            defaults: .standard,
-            installer: hookInstaller
-        )
-        // Provider data plane component bundle: the monitoring switch (consent) starts and stops each bundle as a whole.
-        let claudePlane = ProviderDataPlane(
-            provider: HookIntegrationStore.Provider.claudeCode.rawValue,
-            product: .claudeCode,
-            persistedIngress: claudeTranscriptIngress,
-            manifestSources: agent.claudeGuiSessionStoreSources.map { $0 as any SessionManifestSourceOwner }
-                + [agent.claudeSessionRegistrySource as any SessionManifestSourceOwner],
-            viewedSources: agent.claudeGuiSessionStoreSources,
-            evidenceOwner: agent.claudeEvidenceSource,
-            scanner: agent.claudeLivenessScanner,
-            attachConsumers: { [monitorCoordinator, claudeTranscriptIngress] in
-                await monitorCoordinator.attach(claudeTranscriptIngress)
-            },
-            activateExtras: { [claudeQuotaSource] in
-                await claudeQuotaSource.activate()
-            },
-            deactivateExtras: { [claudeQuotaSource] in
-                await claudeQuotaSource.deactivate()
-            },
-            shutdownExtras: { [claudeQuotaSource] in
-                await claudeQuotaSource.shutdown()
-            }
-        )
-        let codexPlane = ProviderDataPlane(
-            provider: HookIntegrationStore.Provider.codex.rawValue,
-            product: .codex,
-            persistedIngress: codexRolloutIngress,
-            manifestSources: [agent.codexThreadsIndexSource],
-            viewedSources: [agent.codexGlobalStateOwner],
-            evidenceOwner: agent.codexEvidenceSource,
-            scanner: agent.codexLivenessScanner,
-            attachConsumers: { [monitorCoordinator, codexRolloutIngress, codexIpcRouteIngress, codexIpcApprovalIngress] in
-                await monitorCoordinator.attach(codexRolloutIngress)
-                await codexIpcRouteIngress.attach(monitorCoordinator)
-                await codexIpcApprovalIngress.attach(monitorCoordinator)
-            },
-            activateExtras: { [codexIpcRouteIngress, codexIpcApprovalIngress, codexQuotaSource] in
-                await codexIpcRouteIngress.activate()
-                await codexIpcApprovalIngress.activate()
-                codexQuotaSource.activate()
-            },
-            deactivateExtras: { [codexIpcRouteIngress, codexIpcApprovalIngress, codexIpcReplyClient, codexQuotaSource] in
-                await codexIpcRouteIngress.deactivate()
-                await codexIpcApprovalIngress.deactivate()
-                await codexQuotaSource.deactivate()
-                await codexIpcReplyClient.deactivate()
-            },
-            shutdownExtras: { [codexIpcRouteIngress, codexIpcApprovalIngress, codexIpcReplyClient, codexQuotaSource] in
-                await codexQuotaSource.shutdown()
-                await codexIpcReplyClient.shutdown()
-                await codexIpcRouteIngress.shutdown()
-                await codexIpcApprovalIngress.shutdown()
-            }
-        )
-        // OpenCode: real-time frames go through the shared hook lane; the data plane has only the manifest, persistent discovery, and liveness evidence,
-        // with no viewed signal or quota source (onboarding profile "Resource table").
-        let openCodeIngress = agent.openCodeSessionIngress
-        let openCodePlane = ProviderDataPlane(
-            provider: HookIntegrationStore.Provider.openCode.rawValue,
-            product: .openCode,
-            persistedIngress: openCodeIngress,
-            manifestSources: [agent.openCodeSessionIndexSource],
-            viewedSources: [],
-            evidenceOwner: agent.openCodeEvidenceSource,
-            scanner: agent.openCodeLivenessScanner,
-            attachConsumers: { [monitorCoordinator, openCodeIngress] in
-                await monitorCoordinator.attach(openCodeIngress)
-            },
-            activateExtras: {},
-            deactivateExtras: {},
-            shutdownExtras: {}
-        )
-        // Codex IPC lane diagnostics stream (route registration / parse failure / connection reset):
-        // per the silence policy convention it does not enter user-visible UI, only logs.
-        Task { @MainActor [codexIpcRouteIngress] in
-            let events = await codexIpcRouteIngress.events
-            for await event in events {
-                switch event {
-                case .routeRegistered(let conversationID, let requestKey):
-                    SlashVibeLog.log(
-                        "codexIpc.routeRegistered conv=\(String(conversationID.prefix(8))) request=\(String(requestKey.prefix(20)))",
-                        category: .agent,
-                        level: .debug
-                    )
-                case .resolveFailed(let requestKey, let reason):
-                    SlashVibeLog.log(
-                        "codexIpc.resolveFailed request=\(String(requestKey.prefix(20))) reason=\(reason)",
-                        category: .agent,
-                        level: .warning
-                    )
-                case .connectionReset(let removedRouteCount):
-                    SlashVibeLog.log(
-                        "codexIpc.connectionReset removedRoutes=\(removedRouteCount)",
-                        category: .agent,
-                        level: .warning
-                    )
-                }
-            }
-        }
-        let grokBotPlane = ProviderDataPlane(
-            provider: "grok",
-            product: .grokBot,
-            persistedIngress: agent.grokBotIngress,
-            manifestSources: [],
-            viewedSources: [],
-            evidenceOwner: agent.grokBotEvidenceSource,
-            scanner: agent.grokBotLivenessScanner,
-            attachConsumers: { [monitorCoordinator, grokBotIngress = agent.grokBotIngress] in
-                await monitorCoordinator.attach(grokBotIngress)
-            },
-            activateExtras: {},
-            deactivateExtras: {},
-            shutdownExtras: {},
-            readOnlySwitch: { [hookIntegration] in hookIntegration.grokBotEnabled }
-        )
-        let agentMonitoring = AgentMonitoringRuntime(
-            monitorCoordinator: monitorCoordinator,
-            hookInstaller: hookInstaller,
-            hookIntegration: hookIntegration,
-            agentReadTickEngine: agent.agentReadTickEngine,
-            tokenWidgetRuntime: agent.tokenWidgetRuntime,
-            planes: [claudePlane, codexPlane, openCodePlane, grokBotPlane],
-            monitorIngress: monitorIngress,
-            monitorTransport: monitorTransport,
-            sessionViewedOutlet: agent.sessionViewedOutlet,
-            islandUnreadTracker: islandUnreadTracker,
-            sessionTokenUsageTracker: agent.sessionTokenUsageTracker,
-            agentQuotaCoordinator: agentQuotaCoordinator,
-            completionAdapter: completionAdapter,
-            islandOverlay: islandOverlay
-        )
-        // Consent changes (settings switch / patrol auto-off) → that provider's data plane is turned on/off incrementally.
-        hookIntegration.onConsentChanged = { [agentMonitoring] _ in
-            Task { await agentMonitoring.applyConsent() }
-        }
-        // The hook health patrol hangs on the unified read layer's tick engine (60s tier): the healthy beat is a pure file read, and only drift goes through
-        // self-heal; the engine starts and stops with runtime start/suspend, so patrol and monitoring lifecycle share one phase.
-        agent.agentReadTickEngine.register(id: "hooks.health", interval: 60) { [agentMonitoring] in
-            await agentMonitoring.runHookHealthPass()
-        }
+        self.agentIslandModel = monitorRuntime.islandModel
+        self.agentIslandOverlayController = monitorRuntime.islandOverlay
+        self.agentMonitorCoordinator = monitor.coordinator
+        self.agentMonitorIngress = monitor.ingress
+        self.agentMonitorTransport = monitor.transport
+        self.hookInstaller = monitor.hookInstaller
+        self.completionAdapter = monitor.completionAdapter
 
         let onboardingState = OnboardingStateStore(defaults: .standard)
         self.onboardingState = onboardingState
@@ -532,7 +346,7 @@ struct AppDependencies {
             screenRuntimeLifecycle: screenRuntimeLifecycle,
             screenSettingsCoordinator: agent.screenSettingsCoordinator,
             screenFirmwareUpdateCoordinator: agent.screenFirmwareUpdateCoordinator,
-            agentMonitoring: agentMonitoring,
+            agentMonitoring: monitorRuntime.runtime,
             capabilitiesClient: speech.capabilitiesClient,
             transcriptPublisher: speech.focusedTextTranscriptPublisher,
             updateRuntime: update.runtime
@@ -573,7 +387,7 @@ struct AppDependencies {
             devicePluginDisplay: devicePlugins.display,
             devicePluginResources: devicePlugins.resources,
             onboarding: onboardingState,
-            hookIntegration: hookIntegration,
+            hookIntegration: monitor.hookIntegration,
             onboardingVoicePreview: OnboardingVoicePreview(
                 begin: { [activationGate] in activationGate.beginVoicePreview() },
                 end: { [activationGate] in activationGate.endVoicePreview() },
@@ -669,31 +483,3 @@ struct AppDependencies {
     }
 }
 
-@MainActor
-enum RuntimeBootstrap {
-    static func start(
-        launchRole: AppLaunchRole,
-        startScreen: () -> Void
-    ) {
-        guard launchRole.startsDeviceHardware else { return }
-        startScreen()
-    }
-
-}
-
-/// Default for launch at login (applied only once).
-enum LaunchAtLoginDefault {
-    /// Launch at login defaults to on: registered once on the first launch of a production build, after which only the user decides (including turning it off in System Settings).
-    /// Development builds do not register automatically, to avoid writing packages in dist/ or DerivedData into login items.
-    static func apply(_ loginItem: LoginItemController, defaults: UserDefaults) {
-        #if !DEBUG
-        guard !defaults.bool(forKey: AppPreferenceKeys.LaunchAtLogin.defaultApplied) else { return }
-        defaults.set(true, forKey: AppPreferenceKeys.LaunchAtLogin.defaultApplied)
-        do {
-            try loginItem.setEnabled(true)
-        } catch {
-            SlashVibeLog.log("launch at login default failed: \(error.localizedDescription)", category: .ui, level: .warning)
-        }
-        #endif
-    }
-}

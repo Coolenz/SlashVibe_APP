@@ -1,5 +1,6 @@
 import Foundation
 import SlashVibeDeviceProtocols
+import SlashVibeDomain
 
 /// On-disk path resolution for agent state/sockets/session files.
 ///
@@ -32,6 +33,22 @@ public enum AgentMonitorPaths {
 
     public static func claudeCodeSocketURL(fileManager: FileManager = .default) -> URL {
         stateDirectory(fileManager: fileManager).appendingPathComponent("claude-code.sock", isDirectory: false)
+    }
+
+    /// Dedicated socket of the Claude statusLine usage integration; it shares install, uninstall and the consent lifecycle with the hooks.
+    public static func claudeStatusLineSocketURL(fileManager: FileManager = .default) -> URL {
+        stateDirectory(fileManager: fileManager).appendingPathComponent("claude-quota.sock", isDirectory: false)
+    }
+
+    /// The socket the relay calls for an agent's hook frames; nil for an agent without hooks
+    /// (design/data-plane.md "Where an agent is registered"). The switch is exhaustive, so an agent must decide its socket here.
+    public static func hookSocketURL(for product: AgentProduct, fileManager: FileManager = .default) -> URL? {
+        switch product {
+        case .claudeCode: claudeCodeSocketURL(fileManager: fileManager)
+        case .codex: codexCLISocketURL(fileManager: fileManager)
+        case .openCode: openCodeSocketURL(fileManager: fileManager)
+        case .grokBot: nil
+        }
     }
 
     /// `~/.claude/settings.json` — Claude Code user-level config (hooks section).

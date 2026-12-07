@@ -19,7 +19,9 @@ import SlashVibeDomain
         "kind":"interactive","entrypoint":"cli","version":"2.1.308"}
         """)
 
-        let (entries, available) = Self.reader(dir).readEntries()
+        let snapshot = Self.reader(dir).readEntries()
+        let entries = snapshot.entries
+        let available = snapshot.available
 
         #expect(available)
         #expect(entries.count == 1)
@@ -43,7 +45,9 @@ import SlashVibeDomain
         {"pid":9012,"entrypoint":"cli"}
         """)
 
-        let (entries, available) = Self.reader(dir).readEntries()
+        let snapshot = Self.reader(dir).readEntries()
+        let entries = snapshot.entries
+        let available = snapshot.available
 
         #expect(available)
         #expect(entries.map(\.pid) == [1234])
@@ -56,7 +60,9 @@ import SlashVibeDomain
         {"sessionId":"fallback-pid"}
         """)
 
-        let (entries, available) = Self.reader(dir).readEntries()
+        let snapshot = Self.reader(dir).readEntries()
+        let entries = snapshot.entries
+        let available = snapshot.available
 
         #expect(available)
         #expect(entries.first?.pid == 4242)
@@ -69,7 +75,9 @@ import SlashVibeDomain
     func missingDirectoryReportsUnavailable() throws {
         let dir = try Self.makeDir().appendingPathComponent("does-not-exist")
 
-        let (entries, available) = Self.reader(dir).readEntries()
+        let snapshot = Self.reader(dir).readEntries()
+        let entries = snapshot.entries
+        let available = snapshot.available
 
         #expect(!available)
         #expect(entries.isEmpty)
@@ -79,7 +87,9 @@ import SlashVibeDomain
     func emptyDirectoryReportsAvailableWithNoEntries() throws {
         let dir = try Self.makeDir()
 
-        let (entries, available) = Self.reader(dir).readEntries()
+        let snapshot = Self.reader(dir).readEntries()
+        let entries = snapshot.entries
+        let available = snapshot.available
 
         #expect(available)
         #expect(entries.isEmpty)
@@ -91,7 +101,9 @@ import SlashVibeDomain
         try Self.write(dir: dir, name: "1.json", content: "{broken")
         try Self.write(dir: dir, name: "2.json", content: "[]")
 
-        let (entries, available) = Self.reader(dir).readEntries()
+        let snapshot = Self.reader(dir).readEntries()
+        let entries = snapshot.entries
+        let available = snapshot.available
 
         #expect(!available)
         #expect(entries.isEmpty)

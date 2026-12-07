@@ -7,6 +7,8 @@ import SlashVibeDomain
 ///
 /// - Discovery: cards are created only while Grok Bot is running (a cache record alone cannot prove a session is reachable); bots hidden/removed in the sidebar
 ///   and bots beyond the 24h window create no card; discovery carries a `grokbot://` deep-link anchor.
+/// - Eviction: a tracked bot past the 24h window stops being tracked only while Grok Bot is running, with no event to the reduction
+///   layer (the shared `PersistedSessionOwner` round, every 10s).
 /// - Change detection: no re-parse if both the `.blob` file name + mtime + size fingerprint in the cache directory and the Grok Bot run state are unchanged.
 /// - Format mismatch: this round is skipped as a whole (existing session cards are kept), logged by fixed category; the same cause is logged only once.
 /// - Cache directory missing: treated as Grok Bot not installed or never used, tracked sessions are ended, and no error is raised.
@@ -102,12 +104,17 @@ public actor GrokBotIngress: PersistedSessionOwner {
         for row in snapshot.roster where !row.isOffSidebar {
             visible.insert(row.id)
             let transcriptURL = snapshot.transcripts[row.id]
-            if tracked[row.id] == nil {
-                guard guiRunning,
-                      admission.windowEligible(row.lastActivityAt, missing: .skip, now: now) else { continue }
+            switch await SessionAdmission.decide(
+                isTracked: tracked[row.id] != nil, agentProgramRunning: { guiRunning })
+            {
+            case .discover:
+                // The roster row must also be inside the window; a missing activity time skips the row.
+                guard admission.windowEligible(row.lastActivityAt, missing: .skip, now: now) else { continue }
                 batch += discover(row, transcriptURL: transcriptURL, now: now)
-            } else {
+            case .refreshTracked:
                 batch += refresh(row, transcriptURL: transcriptURL, now: now)
+            case .wait:
+                continue
             }
             guard let transcriptURL, tracked[row.id] != nil else { continue }
             do {
@@ -130,17 +137,24 @@ public actor GrokBotIngress: PersistedSessionOwner {
 
     // MARK: - PersistedSessionOwner
 
-    public func evictStaleSessions(now: Date) async {
-        guard isStarted, !isShutdown else { return }
-        // No eviction when Grok Bot is not running: a cache record alone cannot prove a session has ended.
-        guard await appRunning.isRunning() else { return }
-        var batch: [AgentObservation] = []
-        for (botID, entry) in tracked {
-            guard let activity = entry.lastActivityAt, admission.windowStale(activity, now: now) else { continue }
-            batch.append(ended(botID: botID, now: now))
-            tracked[botID] = nil
+    /// The gate of discovery and eviction (design/agents/grok-bot.md "Discovery"): Grok Bot is not running.
+    public func isAgentProgramRunning() async -> Bool {
+        await appRunning.isRunning()
+    }
+
+    /// Tracked bots. Empty while deactivated or terminated: the eviction round is registered globally by the engine and does not
+    /// start or stop with the plane, and an empty set is what keeps that round idle and probe-free after the provider is turned off.
+    public func trackedActivities() async -> [TrackedActivity] {
+        guard isStarted, !isShutdown else { return [] }
+        return tracked.map {
+            TrackedActivity(sessionID: Self.sessionID($0.key), lastActivityAt: $0.value.lastActivityAt)
         }
-        if !batch.isEmpty { continuation.yield(batch) }
+    }
+
+    /// Over-age stop: drop the bot from tracking. Nothing reaches the reduction layer (design/perception.md "Display formula");
+    /// the shared eviction round decides which bots this is called for.
+    public func stopTracking(_ sessionID: SessionID) async {
+        tracked[sessionID.productSessionID] = nil
     }
 
     public func mappedRolloutFiles() async -> [SessionID: URL] {
@@ -151,9 +165,10 @@ public actor GrokBotIngress: PersistedSessionOwner {
         return files
     }
 
-    /// Probe targets of liveness evidence: all tracked sessions (including bots with no conversation cache yet) and their conversation files.
-    public func livenessTargets() -> [(sessionID: SessionID, transcriptURL: URL?)] {
-        tracked.map { (Self.sessionID($0.key), $0.value.transcriptURL) }
+    /// The sessions the liveness evidence of a round covers: every tracked session, including bots with no conversation cache yet,
+    /// with the conversation file when one exists.
+    public func livenessTargets() -> [LivenessProbeTarget] {
+        tracked.map { LivenessProbeTarget(sessionID: Self.sessionID($0.key), recordURL: $0.value.transcriptURL) }
     }
 
     // MARK: - Observation generation

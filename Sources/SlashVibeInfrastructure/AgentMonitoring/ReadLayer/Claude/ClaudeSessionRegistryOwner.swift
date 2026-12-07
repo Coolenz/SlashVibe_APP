@@ -224,9 +224,9 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
     /// a fresh livePIDs each round to re-judge, and the judgment stays with the consumer); freshness = FSEvents event-driven
     /// (the registry file is written at every turn boundary) + 10s TTL fallback. Before the first cold-start reconciliation /
     /// when the registry is unavailable, available=false and entries are empty (narrowing semantics consistent with direct disk reads).
-    public func rawSnapshot() -> (entries: [ClaudeSessionRegistryEntry], available: Bool) {
-        guard lastRegistryAvailable else { return ([], false) }
-        return (lastRawEntries ?? [], true)
+    public func rawSnapshot() -> ClaudeSessionRegistrySnapshot {
+        guard lastRegistryAvailable else { return .unavailable }
+        return ClaudeSessionRegistrySnapshot(entries: lastRawEntries ?? [], available: true)
     }
 
     /// Take the event consumption task and reset the start state. `deactivate()` must take it first and then await —
@@ -434,7 +434,7 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
     /// executor and does not occupy the actor thread).
     private nonisolated static func readRegistry(
         _ reader: ClaudeSessionRegistryReader
-    ) async -> (entries: [ClaudeSessionRegistryEntry], available: Bool) {
+    ) async -> ClaudeSessionRegistrySnapshot {
         reader.readEntries()
     }
 }

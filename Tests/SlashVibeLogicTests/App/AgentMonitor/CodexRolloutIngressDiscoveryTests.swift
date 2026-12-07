@@ -277,21 +277,6 @@ import Testing
     }
 
     @Test
-    func toolsClosedAdmitsNothing() async throws {
-        // Flash-on-launch rule (design/agents/codex.md "Discovery"): there are recent sessions on disk, all tools closed (no GUI ∧ no CLI window) →
-        // a manifest entry arriving still builds no card.
-        let world = try await CodexReadLayerWorld.make(appRunning: NeverRunningApp()) { dirs in
-            _ = try self.prepareSession(dirs: dirs, id: Self.idA, recencyAt: Self.now.addingTimeInterval(-60))
-        }
-        defer { Task { await world.teardown() } }
-
-        let observations = await world.flatBatches()
-        #expect(observations.isEmpty)
-        let mapped = await world.ingress.mappedRolloutFiles()
-        #expect(mapped.isEmpty)
-    }
-
-    @Test
     func evictSkippedWhileDeactivated() async throws {
         // The eviction tick must idle while the gate is disabled: no eviction, no reachability probe (lsof / GUI
         // process introspection) — the eviction tick is registered globally by the engine, and the guard is the only

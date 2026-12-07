@@ -65,8 +65,7 @@ import Testing
             guiManifests: [guiSource],
             registryManifest: registrySource,
             tailPool: tailPool,
-            isToolReachable: { true },
-            isGuiRunning: { false },
+            reachability: ReachabilityDetectorStubs.claude(livePIDs: [42], guiRunning: false),
             anchorResolver: { _ in nil },
             clock: { Self.now })
         await ingress.activate()

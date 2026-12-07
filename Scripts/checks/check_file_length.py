@@ -45,8 +45,6 @@ EXEMPT_DIRS = [
 # Existing files that already exceeded the limit before the rule was introduced. The list only shrinks: when touching one, split it or add an exemption marker and remove it from here;
 # new over-limit files must not be added.
 LEGACY_INVENTORY: frozenset[str] = frozenset({
-    "Sources/SlashVibeApp/Composition/AgentComposition.swift",
-    "Sources/SlashVibeApp/Composition/AppDependencies.swift",
     "Sources/SlashVibeApp/Features/Dictionary/DictionaryImportOverlayView.swift",
     "Sources/SlashVibeApp/Features/Dictionary/DictionaryPageView.swift",
     "Sources/SlashVibeApp/Features/Onboarding/OnboardingFlowView.swift",
@@ -79,7 +77,6 @@ LEGACY_INVENTORY: frozenset[str] = frozenset({
     "Sources/SlashVibeInfrastructure/AgentMonitoring/IPC/CodexIPCReplyClient.swift",
     "Sources/SlashVibeInfrastructure/AgentMonitoring/Providers/Claude/ClaudeObservationAdapter.swift",
     "Sources/SlashVibeInfrastructure/AgentMonitoring/Providers/OpenCode/OpenCodeObservationAdapter.swift",
-    "Sources/SlashVibeInfrastructure/AgentMonitoring/ReadLayer/Claude/ClaudeTranscriptIngress.swift",
     "Sources/SlashVibeInfrastructure/AgentMonitoring/ReadLayer/Codex/CodexRolloutParser.swift",
     "Sources/SlashVibeInfrastructure/DevicePlugins/DevicePluginLinkServer.swift",
     "Sources/SlashVibeInfrastructure/WindowSwitch/SystemWindowSwitcher.swift",

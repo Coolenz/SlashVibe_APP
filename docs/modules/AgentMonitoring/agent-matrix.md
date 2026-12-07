@@ -26,7 +26,8 @@ Detail: [Claude](design/agents/claude.md#hook-installation), [Codex](design/agen
 | GUI channel | GUI Code list `local_*.json`: desktop running, list member, not archived | threads table of `state_<N>.sqlite`: every unarchived session | None | roster `*.blob`: desktop running |
 | CLI channel | Registry `~/.claude/sessions/<pid>.json` × `pgrep -x claude`, with the headless filter | `lsof -c codex` with the TTY filter | TUI viewer records `<state>/opencode-viewers/<pid>.json` (the only channel) | None |
 | Reliability, merge order | GUI authoritative, registry best effort; registry first | GUI authoritative, CLI best effort; GUI first | TUI best effort; service absent authoritative; one channel | Host authoritative; one channel |
-| Host process identity | `ClaudeAppRunningDetector` | `CodexAppRunningDetector` | None: the service process is the executor | `CodexAppRunningDetector(bundleIdentifier:)` |
+| Host process identity | `AgentAppRunningDetector` | `AgentAppRunningDetector` | None: the service process is the executor | `AgentAppRunningDetector` |
+| Reachability probe, and the facts of a round | `ClaudeReachabilityDetector`: live `claude` processes, the desktop app | `CodexReachabilityDetector`: CLI windows, the desktop app | `OpenCodeReachabilityDetector`: the service, the TUI records | `AgentAppRunningDetector` alone: the desktop app |
 
 Detail: [Claude](design/agents/claude.md#perception), [Codex](design/agents/codex.md#perception), [OpenCode](design/agents/opencode.md#perception), [Grok Bot](design/agents/grok-bot.md#perception).
 
@@ -126,4 +127,4 @@ Nothing for any agent: each one registers a single plane with the runtime (see [
 
 - Authority: [design.md](design.md), [the process](design/process.md)
 - Tests: `Tests/SlashVibeLogicTests/App/AgentMonitor/` (the `Conformance/` folder holds the shared hook scenarios; samples in `Tests/Fixtures/AgentMonitor/conformance/`)
-- Implemented by: `Sources/SlashVibeApp/Composition/AgentComposition.swift`
+- Implemented by: `Sources/SlashVibeApp/Composition/AgentRegistration.swift`

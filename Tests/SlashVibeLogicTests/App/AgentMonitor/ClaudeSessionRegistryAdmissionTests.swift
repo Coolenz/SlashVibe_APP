@@ -94,12 +94,6 @@ import Testing
         var offset: TimeInterval = 0
     }
 
-    /// A desktop app check that is always "not running" (this suite does not test the GUI list path).
-    private struct StubAppNotRunning: AgentAppRunStateSource {
-        func isRunning() async -> Bool { false }
-        func runningHostProcess() async -> AgentHostProcess? { nil }
-    }
-
     actor UpdateBuffer {
         var updates: [SessionLivenessEvent] = []
         func append(_ batch: [SessionLivenessEvent]) { updates.append(contentsOf: batch) }
@@ -135,11 +129,15 @@ import Testing
         let readLayer: ClaudeReadLayerWorld
         let toggle: LiveToggle
         let probeClock: ProbeClock
-        let evidenceSource: ClaudeEvidenceSource
+        let evidenceSource: MergingEvidenceSource
         let scanner: SessionLivenessScanner
         let buffer: UpdateBuffer
 
-        func setLive(_ isLive: Bool) { toggle.isLive = isLive }
+        /// The reachability memo serves the previous fact for one second, so a new probe round starts with the change.
+        func setLive(_ isLive: Bool) {
+            toggle.isLive = isLive
+            readLayer.nextProbeRound()
+        }
 
         func discoverBatches() async -> [AgentObservation] {
             readLayer.tickTails()
@@ -164,7 +162,7 @@ import Testing
             readLayer: ClaudeReadLayerWorld,
             toggle: LiveToggle,
             probeClock: ProbeClock,
-            evidenceSource: ClaudeEvidenceSource,
+            evidenceSource: MergingEvidenceSource,
             scanner: SessionLivenessScanner,
             buffer: UpdateBuffer
         ) {
@@ -187,10 +185,9 @@ import Testing
     ) async throws -> World {
         let toggle = LiveToggle()
         let probeClock = ProbeClock()
+        // The admission gate, the registry source's holding check and the evidence source read one live process set (isomorphic to production).
         let readLayer = try await ClaudeReadLayerWorld.make(
-            isToolReachable: { true },
-            isGuiRunning: { false },
-            // The registry source's holding check uses the same live process set as evidenceSource (isomorphic to production).
+            livePIDs: { toggle.isLive ? [6001] : [] },
             registryLivePIDs: { toggle.isLive ? [6001] : [] },
             clock: { Self.now }
         ) { dirs in
@@ -210,19 +207,10 @@ import Testing
 
         let buffer = UpdateBuffer()
         // GUI list path inert: desktop app not running + empty store (this suite tests only registry ownership).
-        // Registry / GUI store reads go through snapshot closures (production = the list source's snapshot port).
-        let registryReader = ClaudeSessionRegistryReader(directoryURL: readLayer.dirs.sessionsDir)
-        let guiReader = ClaudeCodeGUISessionStoreReader(directoryURL: readLayer.dirs.guiStoreDir)
-        let evidenceSource = ClaudeEvidenceSource(
-            mapping: readLayer.ingress,
-            registrySnapshot: { [registryReader] in registryReader.readEntries() },
-            guiSnapshot: { [guiReader] in
-                let snapshot = guiReader.readSessions()
-                return (snapshot.entries, snapshot.available)
-            },
-            appRunning: StubAppNotRunning(),
-            livePIDs: { toggle.isLive ? [6001] : [] },
-            processStartTime: { _ in nil })
+        let evidenceSource = MergingEvidenceSource(
+            targets: { [ingress = readLayer.ingress] in await LivenessProbeTarget.tracked(by: ingress) },
+            probe: readLayer.reachability,
+            logLabel: "claude.liveness.test")
         let scanner = SessionLivenessScanner(
             evidence: evidenceSource.evidence,
             emit: { batch in await buffer.append(batch) },

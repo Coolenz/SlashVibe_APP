@@ -10,16 +10,18 @@ import SlashVibeDomain
 ///   of any working directory, the same nature as the Codex GUI list — discover all unarchived sessions
 ///   in the manifest's display window; with no TUI the manifest creates no cards (same gate as design/agents/opencode.md "Discovery"), and sessions are brought onto the island by
 ///   live frames. Discovery delivers started + descriptor + jump anchor (`AgentPresenceClaim`).
+///   The same gate holds for over-age eviction: nothing stops being tracked while no TUI is open.
 ///   Turns are not replayed: a turn in progress when SlashVibe restarts waits for the next live frame to fill it in (see design/agents/opencode.md,
 ///   "Record reading").
 ///
 /// Driving: the manifest stream (`OpenCodeSessionIndexOwner`) updates entries; the engine tick calls `refresh()` to read holding records.
+/// The process facts of a round — a live TUI, the service — come from `OpenCodeReachabilityDetector`, the one owner of OpenCode's probes.
 public actor OpenCodeSessionIngress: PersistedSessionOwner {
     public nonisolated let batches: AsyncStream<[AgentObservation]>
     private let continuation: AsyncStream<[AgentObservation]>.Continuation
 
     private let index: OpenCodeSessionIndexOwner
-    private let viewers: OpenCodeViewerRegistry
+    private let reachability: OpenCodeReachabilityDetector
     private let admission = SessionFreshnessPolicy()
     private var entries: [String: SessionManifestEntry] = [:]
     /// Sessions discovered through manifest pairing; liveness evidence covers only these sessions.
@@ -28,9 +30,9 @@ public actor OpenCodeSessionIngress: PersistedSessionOwner {
     private var isStarted = false
     private var isStopped = false
 
-    public init(index: OpenCodeSessionIndexOwner, viewers: OpenCodeViewerRegistry) {
+    public init(index: OpenCodeSessionIndexOwner, reachability: OpenCodeReachabilityDetector) {
         self.index = index
-        self.viewers = viewers
+        self.reachability = reachability
         let (stream, continuation) = AsyncStream.makeStream(of: [AgentObservation].self)
         self.batches = stream
         self.continuation = continuation
@@ -68,12 +70,31 @@ public actor OpenCodeSessionIngress: PersistedSessionOwner {
         return mapped
     }
 
-    public func evictStaleSessions(now: Date) async {
-        guard isStarted, !isStopped else { return }
-        for id in tracked {
-            guard let activity = entries[id]?.lastActivityAt, admission.windowStale(activity, now: now) else { continue }
-            tracked.remove(id)
+    // MARK: - Eviction (`PersistedSessionOwner`)
+
+    /// The gate of discovery and eviction (design/agents/opencode.md "Discovery"): no live TUI exists, including one parked on the home page.
+    public func isAgentProgramRunning() async -> Bool {
+        await reachability.snapshot().agentProgramRunning
+    }
+
+    /// Tracked sessions. Empty while deactivated or terminated: the eviction round is registered globally by the engine and does not
+    /// start or stop with the plane, and an empty set is what keeps that round idle and read-free after the provider is turned off.
+    public func trackedActivities() async -> [TrackedActivity] {
+        guard isStarted, !isStopped else { return [] }
+        return tracked.compactMap { id in
+            entries[id].map { TrackedActivity(sessionID: $0.sessionID, lastActivityAt: $0.lastActivityAt) }
         }
+    }
+
+    /// Over-age stop: drop the session from tracking. Nothing reaches the reduction layer (design/perception.md "Display formula");
+    /// the shared eviction round decides which sessions this is called for.
+    public func stopTracking(_ sessionID: SessionID) async {
+        tracked.remove(sessionID.productSessionID)
+    }
+
+    /// Test observation surface: the product session ids currently tracked.
+    func trackedSessionIDs() -> Set<String> {
+        tracked
     }
 
     /// Engine tick: discover sessions from the manifest and keep re-issuing jump anchors for sessions that are "tracked ∪ shown by a TUI".
@@ -84,26 +105,28 @@ public actor OpenCodeSessionIngress: PersistedSessionOwner {
     /// and the anchor is lost with it, then restored on the next tick; identical anchors are ignored by the reducer as duplicates.
     public func refresh(now: Date = Date()) async {
         guard isStarted, !isStopped else { return }
-        let records = await viewers.liveRecords()
+        let records = (await reachability.snapshot()).viewers
+        let agentProgramRunning = !records.isEmpty
         var batch: [AgentObservation] = []
-        if !records.isEmpty {
-            for (id, entry) in entries where !entry.isArchived && !tracked.contains(id) {
-                guard admission.windowEligible(entry.lastActivityAt, missing: .skip, now: now) else { continue }
-                tracked.insert(id)
-                let directory = await index.directory(forSessionID: id)
-                let claim = AgentPresenceClaim(
-                    sessionID: entry.sessionID,
-                    operability: Self.anchorHost(records, viewing: id)
-                        .map { AgentPresenceClaim.Operability.anchorable(
-                            .terminal(.openCodeSession(host: $0, sessionID: id))
-                        ) } ?? .heldWithoutAnchor,
-                    descriptor: entry.title == nil && directory == nil
-                        ? nil
-                        : SessionDescriptorObservation(title: entry.title, workingDirectory: directory),
-                    occurredAt: entry.lastActivityAt ?? now
-                )
-                batch.append(contentsOf: claim.persistedObservations(observedAt: now))
-            }
+        for (id, entry) in entries {
+            // A live TUI, including one parked on the home page, is the agent program (design/agents/opencode.md "Discovery").
+            let decision = await SessionAdmission.decide(isTracked: tracked.contains(id)) { agentProgramRunning }
+            guard decision == .discover, !entry.isArchived else { continue }
+            guard admission.windowEligible(entry.lastActivityAt, missing: .skip, now: now) else { continue }
+            tracked.insert(id)
+            let directory = await index.directory(forSessionID: id)
+            let claim = AgentPresenceClaim(
+                sessionID: entry.sessionID,
+                operability: Self.anchorHost(records, viewing: id)
+                    .map { AgentPresenceClaim.Operability.anchorable(
+                        .terminal(.openCodeSession(host: $0, sessionID: id))
+                    ) } ?? .heldWithoutAnchor,
+                descriptor: entry.title == nil && directory == nil
+                    ? nil
+                    : SessionDescriptorObservation(title: entry.title, workingDirectory: directory),
+                occurredAt: entry.lastActivityAt ?? now
+            )
+            batch.append(contentsOf: claim.persistedObservations(observedAt: now))
         }
         var anchorTargets = tracked
         for record in records {
@@ -146,105 +169,5 @@ public actor OpenCodeSessionIngress: PersistedSessionOwner {
             sessionID: entry.sessionID, occurredAt: now, observedAt: now,
             evidence: .persistedRecord, payload: .session(.ended)
         )])
-    }
-}
-
-/// OpenCode liveness evidence source: two criteria composed into one channel (design/agents/opencode.md "Resources").
-/// - Background service process absent → all `absent(authoritative)` (service killed means all sessions are absent, design/agents/opencode.md "Perception");
-/// - A live TUI exists (including one parked on the home page) → all discovered sessions `held(bestEffort)`, with the identity being
-///   that session's holding TUI (the one showing it first, otherwise the most recently switching TUI, the same rule as jump TUI selection);
-///   terminal recognizability takes no part in the judgment — unrecognizable only means no anchor (heldWithoutAnchor), and the holding
-///   fact still holds;
-/// - Service running but no TUI → `absent(bestEffort)`: the service is resident, and treating "service running" as holding would leave
-///   all sessions within 24 h on the island; such sessions are present only through the activity validity window of live activity.
-/// The turn executor is the relay's parent process (the background service); when the service is killed, working turns are judged aborted by the zombie-turn check (design/agents/opencode.md "Perception").
-public actor OpenCodeEvidenceSource: SessionLivenessEvidenceSource, LivenessEvidenceOwner {
-    public nonisolated let evidence: AsyncStream<[SessionLivenessEvidence]>
-    private let continuation: AsyncStream<[SessionLivenessEvidence]>.Continuation
-    private let mapping: any RolloutSessionLocationSource
-    private let viewers: OpenCodeViewerRegistry
-    private let serviceRunning: @Sendable () -> Bool
-    private var isStarted = false
-    private var isStopped = false
-
-    public init(
-        mapping: any RolloutSessionLocationSource,
-        viewers: OpenCodeViewerRegistry,
-        serviceRunning: @escaping @Sendable () -> Bool
-    ) {
-        self.mapping = mapping
-        self.viewers = viewers
-        self.serviceRunning = serviceRunning
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: [SessionLivenessEvidence].self,
-            bufferingPolicy: .bufferingNewest(4)
-        )
-        self.evidence = stream
-        self.continuation = continuation
-    }
-
-    public func activate() {
-        if isStopped { preconditionFailure("activate() after shutdown(): evidence source has terminated and cannot be revived") }
-        isStarted = true
-    }
-
-    public func deactivate() {
-        isStarted = false
-    }
-
-    public func shutdown() {
-        isStarted = false
-        guard !isStopped else { return }
-        isStopped = true
-        continuation.finish()
-    }
-
-    public func probeOnce() async {
-        guard isStarted, !isStopped else { return }
-        continuation.yield(await makeBatch())
-    }
-
-    public func makeBatch() async -> [SessionLivenessEvidence] {
-        let sessions = await mapping.mappedRolloutFiles().keys
-        guard !sessions.isEmpty else { return [] }
-        let running = serviceRunning()
-        // The holding identity follows the same rule as jump TUI selection (the one showing it first → most recent switch), but ignores terminal recognizability
-        // — terminal unrecognizability only affects the anchor, and the holding fact still holds.
-        let holders: [OpenCodeViewerRecord] = running
-            ? await viewers.liveRecords().sorted { $0.updatedAt > $1.updatedAt }
-            : []
-        return sessions.map { sessionID in
-            let result: ProbeResult
-            if !running {
-                result = .absent(.authoritative)
-            } else if let holder = holders.first(where: { $0.sessionID == sessionID.productSessionID })
-                ?? holders.first {
-                result = .held(
-                    AgentProcessIdentity(
-                        pid: holder.pid,
-                        launchTime: Date(timeIntervalSince1970: holder.startedAt / 1_000),
-                        kind: .cliWindow
-                    ),
-                    reliability: .bestEffort
-                )
-            } else {
-                result = .absent(.bestEffort)
-            }
-            return SessionLivenessEvidence(sessionID: sessionID, liveness: ProbeMerge.merge([result]))
-        }
-    }
-}
-
-/// Background service process probe: `pgrep -f "opencode serve"` (the TUI and `opencode run` are the same binary,
-/// distinguishable only by arguments). pgrep exit code 1 = no match.
-public struct OpenCodeServiceDetector: Sendable {
-    public init() {}
-
-    public func isRunning() -> Bool {
-        guard let output = ClaudeProcessDetector.shellOutput(
-            executableURL: URL(fileURLWithPath: "/usr/bin/pgrep"),
-            arguments: ["-f", "opencode serve"]
-        ) else { return false }
-        return !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }

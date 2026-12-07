@@ -156,16 +156,13 @@ import SlashVibeDomain
     }
 
     /// This suite focuses on replay / tail / eviction semantics: discovery goes through registry entries (CLI mode, isomorphic to the production discovery
-    /// predicate — registry held means discovered). For the semantics of the discovery domain itself see
-    /// `ClaudeDiscoveryDomainTests`.
+    /// predicate — registry held means discovered). The discovery gate is `IngressGateConformanceTests`; the discovery domain itself
+    /// is `ClaudeDiscoveryDomainTests`.
     private func makeWorld(
-        reachable: Bool = true,
         registryLivePIDs: @escaping @Sendable () -> [Int32] = { [] },
         prepare: @escaping (ClaudeReadLayerFixtureDirs) throws -> Void = { _ in }
     ) async throws -> ClaudeReadLayerWorld {
         try await ClaudeReadLayerWorld.make(
-            isToolReachable: { reachable },
-            isGuiRunning: { false },
             registryLivePIDs: registryLivePIDs,
             clock: { Self.now },
             prepare: prepare)
@@ -173,10 +170,9 @@ import SlashVibeDomain
 
     /// A world holding session 6001: transcript + registry entry (livePIDs contains 6001).
     private func makeWorldWithHeldTranscript(
-        lines: [String],
-        reachable: Bool = true
+        lines: [String]
     ) async throws -> ClaudeReadLayerWorld {
-        try await makeWorld(reachable: reachable, registryLivePIDs: { [6001] }) { dirs in
+        try await makeWorld(registryLivePIDs: { [6001] }) { dirs in
             _ = try ClaudeReadLayerWorld.writeTranscript(
                 dirs: dirs,
                 name: Self.defaultSessionName,
@@ -286,7 +282,7 @@ import SlashVibeDomain
         let (world, url) = try await makeTranscriptWorld(lines: lines)
         defer { Task { await world.teardown() } }
 
-        let meta = ClaudeTranscriptIngress.scanMeta(of: url)
+        let meta = ClaudeTranscriptMeta.scanMeta(of: url)
         #expect(meta.title == "Fix login flow")
         #expect(meta.cwd == "/tmp/proj")
 
@@ -326,7 +322,7 @@ import SlashVibeDomain
         ]
         let (world, url) = try await makeTranscriptWorld(lines: lines)
         defer { Task { await world.teardown() } }
-        let meta = ClaudeTranscriptIngress.scanMeta(of: url)
+        let meta = ClaudeTranscriptMeta.scanMeta(of: url)
         #expect(meta.title == "My title")
     }
 
@@ -389,59 +385,6 @@ import SlashVibeDomain
     }
 
     @Test
-    func unreachableSourceDiscoversNothing() async throws {
-        // Cold-start flash ban (design/agents/claude.md "Discovery"): when the scan domain is empty (tools off), manifest entries arriving neither build cards nor evict.
-        // A persisted record alone cannot prove the session is alive; the precondition for building a card is a non-empty reachable domain.
-        let world = try await makeWorldWithHeldTranscript(
-            lines: [humanLine], reachable: false)
-        defer { Task { await world.teardown() } }
-
-        let observations = await world.flatBatches()
-        #expect(observations.isEmpty)
-        #expect(await world.ingress.mappedRolloutFiles().isEmpty)
-    }
-
-    /// Reachability switch (read by a cross-actor closure; the unit-test thread writes sequentially).
-    private final class MutableReachable: @unchecked Sendable {
-        var reachable: Bool
-        init(initial: Bool) { self.reachable = initial }
-    }
-
-    @Test
-    func reachabilityGateReopensDiscoveryOnNextReconcile() async throws {
-        // While tools are off, manifest entries do not build cards; after tools reopen, the next round of TTL reconciliation (reconcile re-delivers
-        // unchanged entries) back-fills discovery.
-        let state = MutableReachable(initial: false)
-        let world = try await ClaudeReadLayerWorld.make(
-            isToolReachable: { state.reachable },
-            isGuiRunning: { false },
-            registryLivePIDs: { [6001] },
-            clock: { Self.now }
-        ) { dirs in
-            _ = try ClaudeReadLayerWorld.writeTranscript(
-                dirs: dirs,
-                name: Self.defaultSessionName,
-                lines: [humanLine],
-                modifiedAt: Self.now.addingTimeInterval(-3_600))
-            try ClaudeReadLayerWorld.writeRegistryEntry(
-                dirs: dirs,
-                pid: 6001,
-                sessionID: Self.defaultSessionName,
-                startedAt: Self.now.addingTimeInterval(-3_600))
-        }
-        defer { Task { await world.teardown() } }
-
-        #expect(await world.flatBatches().isEmpty)
-        #expect(await world.ingress.mappedRolloutFiles().isEmpty)
-
-        state.reachable = true
-        await world.reconcileSources()
-        let observations = await world.flatBatches()
-        #expect(observations.contains { $0.payload == .session(.started) })
-        #expect(await world.ingress.mappedRolloutFiles().count == 1)
-    }
-
-    @Test
     func staleTrackedSessionIsEvictedAfterWindow() async throws {
         // Over-age stop-reading (direct drive of the engine's 10s closure): latest activity is out of the window → stop tail, remove from tracking,
         // send no events to the reducer layer (hiding falls to the display formula's freshness item). Registry entries are re-delivered by TTL continuously, and the
@@ -450,7 +393,6 @@ import SlashVibeDomain
         // the same clock — after the eviction time advances, a late re-delivery judges out-of-window at the same instant and no longer re-attaches tracking.
         let clockBox = ClockBox(now: Self.now)
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { false },
             registryLivePIDs: { [6001] },
             clock: { clockBox.now }
         ) { dirs in
@@ -486,10 +428,9 @@ import SlashVibeDomain
     func evictSkippedWhileDeactivated() async throws {
         // While the gate is deactivated the eviction tick must idle: no eviction, no reachability probe (pgrep, etc.) —
         // the eviction tick is globally registered by the engine, and the guard is the only stop-reading gate after the provider closes.
-        let probes = ReachabilityProbeCounter()
+        let probes = ProbeCounter()
         let world = try await ClaudeReadLayerWorld.make(
-            isToolReachable: { probes.increment(); return true },
-            isGuiRunning: { false },
+            livePIDs: { probes.increment(); return [6001] },
             registryLivePIDs: { [6001] },
             clock: { Self.now }
         ) { dirs in
@@ -511,6 +452,8 @@ import SlashVibeDomain
         let probesBeforeDeactivate = probes.value
 
         await world.ingress.deactivate()
+        // A new probe round, so a round that did probe would show in the count instead of being served by the memo.
+        world.nextProbeRound()
         await world.evictStale(now: Self.now.addingTimeInterval(AgentMonitorConstants.recentSessionWindow + 60))
         let afterEvict = await world.flatBatches()
         #expect(!afterEvict.contains { $0.payload == .session(.ended) })
@@ -518,17 +461,3 @@ import SlashVibeDomain
     }
 }
 
-/// Used by the gate-deactivated eviction assertion: counts whether a reachability probe happened.
-private final class ReachabilityProbeCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-    var value: Int {
-        lock.lock(); defer { lock.unlock() }
-        return count
-    }
-    func increment() {
-        lock.lock(); defer { lock.unlock() }
-        count += 1
-    }
-
-}

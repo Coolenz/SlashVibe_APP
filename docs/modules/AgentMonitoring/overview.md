@@ -106,5 +106,5 @@ AgentPresence
 - Authority: [design.md](design.md)
 - Related: [design/process.md](design/process.md), [agent-matrix.md](agent-matrix.md), [support-status.md](support-status.md)
 - Related: [[modules/AgentMonitoring/design/agents/codex-contracts]]
-- Implemented by: `Sources/SlashVibe{Domain,Application,Infrastructure}/AgentMonitoring/`; assembled in `Sources/SlashVibeApp/Composition/AgentComposition.swift`
+- Implemented by: `Sources/SlashVibe{Domain,Application,Infrastructure}/AgentMonitoring/`; assembled in `Sources/SlashVibeApp/Composition/AgentMonitorComposition.swift`, with one registration per agent in `AgentRegistration.swift`
 - Tests: `Tests/SlashVibeLogicTests/App/AgentMonitor/`; replay fixtures under `lab/agent-monitoring/fixtures/replay/`

@@ -24,35 +24,21 @@ import SlashVibeDomain
 /// Registry unavailable (directory missing / all entries broken) → no derivation, an honest nil.
 public struct ClaudeTerminalAnchorResolver: Sendable {
 
-    public typealias Executor = @Sendable (URL, [String]) -> String?
+    public typealias Executor = ProcessToolRunner.Executor
 
-    /// Snapshot of raw registry entries (read through the manifest source's snapshot port rather than reading the disk directly — the owner is an actor and the snapshot port
-    /// is an async method).
-    private let registrySnapshot: @Sendable () async -> (entries: [ClaudeSessionRegistryEntry], available: Bool)
-    private let livePIDs: @Sendable () -> [Int32]
-    /// Full snapshot of GUI store entries (including archived; the GUI branch filters to unarchived).
-    private let guiSnapshot: @Sendable () async -> (entries: [ClaudeCodeGUISessionEntry], available: Bool)
-    private let isAppRunning: @Sendable () -> Bool
-    private let processStartTime: @Sendable (pid_t) -> Date?
+    /// The facts of a Claude round: the live processes, the desktop app, the registry entries and the GUI store entries.
+    private let reachability: ClaudeReachabilityDetector
     private let ttyForPID: @Sendable (pid_t) -> String?
     private let detector: CodexCLIWindowDetector
 
     public init(
-        registrySnapshot: @escaping @Sendable () async -> (entries: [ClaudeSessionRegistryEntry], available: Bool),
-        livePIDs: @escaping @Sendable () -> [Int32],
-        guiSnapshot: @escaping @Sendable () async -> (entries: [ClaudeCodeGUISessionEntry], available: Bool),
-        isAppRunning: @escaping @Sendable () -> Bool = { false },
-        processStartTime: @escaping @Sendable (pid_t) -> Date? = { ProcessStartTime.forPID($0) },
+        reachability: ClaudeReachabilityDetector,
         ttyForPID: @escaping @Sendable (pid_t) -> String? = { pid in
             ClaudeTerminalAnchorResolver.ttyDevice(pid: pid)
         },
         detector: CodexCLIWindowDetector = CodexCLIWindowDetector()
     ) {
-        self.registrySnapshot = registrySnapshot
-        self.livePIDs = livePIDs
-        self.guiSnapshot = guiSnapshot
-        self.isAppRunning = isAppRunning
-        self.processStartTime = processStartTime
+        self.reachability = reachability
         self.ttyForPID = ttyForPID
         self.detector = detector
     }
@@ -69,15 +55,7 @@ public struct ClaudeTerminalAnchorResolver: Sendable {
 
     /// CLI derivation: registry entry → holding pid → tty → host terminal anchor.
     private func cliTerminalAnchor(for sessionID: SessionID) async -> JumpAnchor? {
-        let (entries, available) = await registrySnapshot()
-        guard available else { return nil }
-        let livePIDSet = Set(livePIDs())
-        guard let pid = ClaudeSessionHolding.holdingPID(
-            for: sessionID.productSessionID,
-            entries: entries,
-            livePIDs: livePIDSet,
-            processStartTime: processStartTime
-        ) else { return nil }
+        guard let pid = await reachability.holdingPID(for: sessionID.productSessionID) else { return nil }
         let host = detector.resolveHost(for: pid)
         return CodexCLIWindowDetector.reconstructJumpAnchor(host: host, tty: ttyForPID(pid))
     }
@@ -86,10 +64,10 @@ public struct ClaudeTerminalAnchorResolver: Sendable {
     /// App not running → do not claim a GUI target (the session is not open in the GUI, an honest none). sessionID is passed as
     /// cliSessionId (the ownership key), and the executor looks up the GUI store before firing to resolve the GUI sessionId.
     private func guiSessionAnchor(for sessionID: SessionID) async -> JumpAnchor? {
-        guard isAppRunning() else { return nil }
-        let (entries, available) = await guiSnapshot()
-        guard available,
-              let entry = entries.first(where: {
+        guard await reachability.snapshot().guiRunning else { return nil }
+        let store = await reachability.guiStore()
+        guard store.available,
+              let entry = store.entries.first(where: {
                   $0.cliSessionID == sessionID.productSessionID && !$0.isArchived
               })
         else { return nil }
@@ -104,7 +82,7 @@ public struct ClaudeTerminalAnchorResolver: Sendable {
     public static func ttyDevice(
         pid: pid_t,
         lsofExecutable: URL = URL(fileURLWithPath: "/usr/sbin/lsof"),
-        runExecutable: Executor = ClaudeTerminalAnchorResolver.shellOutput
+        runExecutable: Executor = { ProcessToolRunner.run($0, $1) }
     ) -> String? {
         guard let output = runExecutable(
             lsofExecutable,
@@ -117,18 +95,5 @@ public struct ClaudeTerminalAnchorResolver: Sendable {
             }
         }
         return nil
-    }
-
-    public static func shellOutput(executableURL: URL, arguments: [String]) -> String? {
-        let task = Process()
-        task.executableURL = executableURL
-        task.arguments = arguments
-        let pipe = Pipe()
-        task.standardOutput = pipe
-        task.standardError = Pipe()
-        do { try task.run() } catch { return nil }
-        task.waitUntilExit()
-        guard task.terminationStatus == 0 || task.terminationStatus == 1 else { return nil }
-        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
     }
 }

@@ -31,8 +31,8 @@ public struct CodexCLIWindowDetector: Sendable {
         }
     }
 
-    /// Run a shell command and return stdout (nil means failure). `executableURL` + `arguments`.
-    public typealias ShellRunner = @Sendable (URL, [String]) -> String?
+    /// The executor in place of the real tools (default runs `/usr/sbin/lsof` and `/bin/ps` through `ProcessToolRunner`).
+    public typealias ShellRunner = ProcessToolRunner.Executor
 
     private let lsofExecutable: URL
     private let psExecutable: URL
@@ -45,7 +45,7 @@ public struct CodexCLIWindowDetector: Sendable {
     ) {
         self.lsofExecutable = lsofExecutable
         self.psExecutable = psExecutable
-        self.runShell = runShell ?? Self.defaultRunShell
+        self.runShell = runShell ?? { ProcessToolRunner.run($0, $1) }
     }
 
     /// Probe the rollout files held by currently TTY-attached codex processes.
@@ -181,22 +181,5 @@ public struct CodexCLIWindowDetector: Sendable {
         }
         let tty = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return !tty.isEmpty && tty != "??" && tty != "-"
-    }
-
-    nonisolated static func defaultRunShell(_ executable: URL, _ arguments: [String]) -> String? {
-        let task = Process()
-        task.executableURL = executable
-        task.arguments = arguments
-        let pipe = Pipe()
-        task.standardOutput = pipe
-        task.standardError = Pipe()
-        do {
-            try task.run()
-        } catch {
-            return nil
-        }
-        task.waitUntilExit()
-        guard task.terminationStatus == 0 else { return nil }
-        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
     }
 }

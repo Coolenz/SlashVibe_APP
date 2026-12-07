@@ -78,11 +78,11 @@ public struct ClaudeSessionRegistryReader: @unchecked Sendable {
     }
 
     /// Read all parseable entries. `available == false` means the registry as a whole is unavailable.
-    public func readEntries() -> (entries: [ClaudeSessionRegistryEntry], available: Bool) {
+    public func readEntries() -> ClaudeSessionRegistrySnapshot {
         guard let files = try? fileManager.contentsOfDirectory(
             at: directoryURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
             // Directory does not exist (older Claude Code) → unavailable.
-            return ([], false)
+            return .unavailable
         }
 
         var entries: [ClaudeSessionRegistryEntry] = []
@@ -95,9 +95,9 @@ public struct ClaudeSessionRegistryReader: @unchecked Sendable {
         }
         if seenAnyEntryFile && entries.isEmpty {
             // Entries files exist but all fail to parse → treated as a format change, unavailable.
-            return ([], false)
+            return .unavailable
         }
-        return (entries, true)
+        return ClaudeSessionRegistrySnapshot(entries: entries, available: true)
     }
 
     private func isPIDFilename(_ url: URL) -> Bool {

@@ -89,7 +89,7 @@ The same problem rewritten by a second agent is an abstraction candidate; rewrit
 
 A candidate that does not qualify stays a rule in a chapter, without a "reminder protocol": the existence of an interface does not make implementers think one step more, and it would institutionalize the illusion that implementing the interface equals handling the pitfall.
 
-The liveness evidence protocol met the three points and landed: `SessionLivenessEvidenceSource` plus the shared `SessionLivenessScanner` (see [Liveness evidence source protocol](design/mechanisms.md#liveness-evidence-source-protocol)). Event contract declaration, one-off backfill and clock normalization did not qualify and stayed rules in the chapters: the event contract as data in [agent-matrix.md](agent-matrix.md) ("Hook installation"), and ordering by fact time in [reduction.md](design/reduction.md) ("Observation").
+The liveness evidence protocol met the three points and landed: `SessionLivenessEvidenceSource`, the one `MergingEvidenceSource` behind it, and the shared `SessionLivenessScanner` (see [Liveness evidence source protocol](design/mechanisms.md#liveness-evidence-source-protocol)). Event contract declaration, one-off backfill and clock normalization did not qualify and stayed rules in the chapters: the event contract as data in [agent-matrix.md](agent-matrix.md) ("Hook installation"), and ordering by fact time in [reduction.md](design/reduction.md) ("Observation").
 
 ## Related
 

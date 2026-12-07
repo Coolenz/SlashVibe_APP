@@ -20,9 +20,9 @@ Codex leaves four kinds of traces: rollout files, a SQLite database that holds t
 | GUI (`com.openai.codex` running) | threads table of `~/.codex/state_<N>.sqlite` | Every unarchived session is held (the idle baseline), reliability `authoritative` |
 | CLI (GUI not running) | `lsof -c codex` matches a process to a rollout file | A session whose file a CLI window holds is held with that process identity (pid + launch time, kind `cliWindow`), reliability `bestEffort`; every other session is absent |
 
-- `CodexEvidenceSource` (Infrastructure) produces both channels and merges them GUI first, so the CLI result never competes with an open GUI. The verdicts are made by the shared `SessionLivenessScanner` and `LivenessReducer` (see [Liveness evidence source protocol](../mechanisms.md#liveness-evidence-source-protocol)).
+- `CodexReachabilityDetector` is also the channel probe. It produces both channels and declares them GUI first, so the CLI result never competes with an open GUI. `MergingEvidenceSource` merges them; the verdicts are made by the shared `SessionLivenessScanner` and `LivenessReducer` (see [Liveness evidence source protocol](../mechanisms.md#liveness-evidence-source-protocol)).
 - **TTY filter.** In CLI mode a process counts only when `ps` shows a TTY (`/dev/ttys<N>`). The GUI's resident `app-server` holds rollout files without a TTY and means no window.
-- **One probe per round.** `CodexReachabilityDetector` is a memo with a 1-second TTL over the GUI host and the `lsof` windows. Discovery, the admission gate and the liveness evidence share it, and `lsof` runs in GUI mode too.
+- **One probe per round.** `CodexReachabilityDetector` is the probe owner: one `lsof` run and one desktop app lookup per round ([Process probes](../mechanisms.md#process-probes)). Discovery, the admission gate, the jump anchor, the liveness evidence and the token widgets read it, and `lsof` runs in GUI mode too.
 - **Immediate probe.** Opening the Agent Island and activating the app each trigger one probe at once, instead of waiting for the next 3-second tick.
 - **Session surface.** The listing discovery delivers the surface with `AgentPresenceClaim`: window held → `.cli` (also when the terminal host cannot be resolved, as `heldWithoutAnchor`); GUI running → `.gui`.
 
@@ -133,7 +133,7 @@ The contract of each row is in the [monitoring point catalog](codex-contracts.md
 **JumpAnchor.**
 
 - `ps eww` cannot read another process's environment, so the anchor is rebuilt from one `lsof -c codex -F pfn`: the CLI process, its TTY and the rollout files it holds. The host terminal is found by walking the parent chain with `ps -o ppid=`, over at most 12 hops.
-- The reconstruction runs when the listing discovers a new session, in GUI mode too. It shares `CodexCLIWindowDetector` with the reachability memo.
+- The reconstruction runs when the listing discovers a new session, in GUI mode too. The `ps` walk uses the same `CodexCLIWindowDetector` as the reachability detector.
 - Terminal.app → `.appleTerminalTab(tty:)`; iTerm → `.iTermSessionByTty(tty:)`. Without a TTY both fall back to `.application(host)`. tmux v1 does not jump to the pane; ghostty, warp and wezterm jump to the application. The VS Code integrated terminal has no anchor (`heldWithoutAnchor`).
 - Not held and GUI running → the GUI deep link, by session surface. It is never derived from a hook frame.
 - After the process exits the anchor is kept. How a jump reports an invalid target is in [JumpAnchor](../perception.md#jumpanchor).
@@ -173,8 +173,8 @@ One row per resident read.
 
 | Category | Resource | Supported feature | Integration | Driver |
 |---|---|---|---|---|
-| Process | `codex` CLI (`lsof` + ps TTY filtering) | CLI window holding, scan range switching, jump reverse lookup | `CodexCLIWindowDetector` (the probe and the admission gate share it) | Liveness 3s + an immediate probe |
-| Process | Codex desktop host (`com.openai.codex`) | GUI scan domain fully open, GUI running evidence | `CodexAppRunningDetector` | With the liveness probe |
+| Process | `codex` CLI (`lsof` + ps TTY filtering) | CLI window holding, scan range switching, admission gate, jump reverse lookup | `CodexReachabilityDetector` (runs `CodexCLIWindowDetector`) | Liveness 3s + an immediate probe |
+| Process | Codex desktop host (`com.openai.codex`) | GUI scan domain fully open, GUI running evidence | `AgentAppRunningDetector`, read through `CodexReachabilityDetector` | With the liveness probe |
 | File | `~/.codex/sessions/**/rollout-*.jsonl` | Session discovery, turns and progress, task list, async questions, read-only approvals | `FileTailPool` → `CodexRolloutIngress` | Follow 3s; over-age eviction 10s (idles while the gate is off) |
 | Database | `~/.codex/state_<N>.sqlite` threads table | Session list, titles, cwd, archive bit | `CodexThreadsIndexOwner` | FSEvents + TTL 3s |
 | File | `~/.codex/.codex-global-state.json` | Viewed signal | `CodexGlobalStateOwner` | FSEvents + TTL 10s |

@@ -157,11 +157,15 @@ import Testing
         let readLayer: ClaudeReadLayerWorld
         let toggle: DesktopToggle
         let probeClock: ProbeClock
-        let evidenceSource: ClaudeEvidenceSource
+        let evidenceSource: MergingEvidenceSource
         let scanner: SessionLivenessScanner
         let buffer: UpdateBuffer
 
-        func setDesktopRunning(_ running: Bool) { toggle.running = running }
+        /// The reachability memo serves the previous fact for one second, so a new probe round starts with the change.
+        func setDesktopRunning(_ running: Bool) {
+            toggle.running = running
+            readLayer.nextProbeRound()
+        }
 
         /// Discovery observations after cold start / reconciliation (all observations after claim and row replay).
         func discoverBatches() async -> [AgentObservation] {
@@ -177,7 +181,7 @@ import Testing
             readLayer: ClaudeReadLayerWorld,
             toggle: DesktopToggle,
             probeClock: ProbeClock,
-            evidenceSource: ClaudeEvidenceSource,
+            evidenceSource: MergingEvidenceSource,
             scanner: SessionLivenessScanner,
             buffer: UpdateBuffer
         ) {
@@ -213,8 +217,8 @@ import Testing
         let toggle = DesktopToggle(running: desktopRunning)
         let probeClock = ProbeClock()
         let readLayer = try await ClaudeReadLayerWorld.make(
-            isToolReachable: { toggle.running },
-            isGuiRunning: { toggle.running },
+            livePIDs: { [] },
+            appRunning: DesktopAppRunning(toggle: toggle),
             clock: { Self.now }
         ) { dirs in
             try writeTranscript(dirs: dirs, name: sessionName)
@@ -227,19 +231,11 @@ import Testing
         }
 
         let buffer = UpdateBuffer()
-        // Registry / GUI store reads go through snapshot closures (production = manifest-source snapshot port).
-        let registryReader = ClaudeSessionRegistryReader(directoryURL: readLayer.dirs.sessionsDir)
-        let guiReader = ClaudeCodeGUISessionStoreReader(directoryURL: readLayer.dirs.guiStoreDir)
-        let evidenceSource = ClaudeEvidenceSource(
-            mapping: readLayer.ingress,
-            registrySnapshot: { [registryReader] in registryReader.readEntries() },
-            guiSnapshot: { [guiReader] in
-                let snapshot = guiReader.readSessions()
-                return (snapshot.entries, snapshot.available)
-            },
-            appRunning: DesktopAppRunning(toggle: toggle),
-            livePIDs: { [] },
-            processStartTime: { _ in nil })
+        // Registry / GUI store reads go through the owners' snapshot ports, as in production.
+        let evidenceSource = MergingEvidenceSource(
+            targets: { [ingress = readLayer.ingress] in await LivenessProbeTarget.tracked(by: ingress) },
+            probe: readLayer.reachability,
+            logLabel: "claude.liveness.test")
         let scanner = SessionLivenessScanner(
             evidence: evidenceSource.evidence,
             emit: { batch in await buffer.append(batch) },

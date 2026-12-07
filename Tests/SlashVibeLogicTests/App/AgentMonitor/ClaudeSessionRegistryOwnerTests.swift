@@ -119,7 +119,7 @@ import Testing
     private static func waitUntilRawAvailable(
         _ source: ClaudeSessionRegistryOwner,
         timeout: TimeInterval = 3
-    ) async -> (entries: [ClaudeSessionRegistryEntry], available: Bool) {
+    ) async -> ClaudeSessionRegistrySnapshot {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             let snapshot = await source.rawSnapshot()

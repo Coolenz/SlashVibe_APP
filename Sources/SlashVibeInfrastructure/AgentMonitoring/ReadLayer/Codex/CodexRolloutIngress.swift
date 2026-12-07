@@ -13,7 +13,7 @@ import SlashVibeDomain
 ///   woken every 3s by the unified tick engine), with the start offset = reverse-locating the last turn start line
 ///   (replayed on discovery, the v3 reading). The tail scale is bounded by the manifest cap
 ///   (`AgentMonitorConstants.manifestLimit`), with no separate follow cap.
-/// - **Eviction** = over-age goes through `evictStaleSessions` (woken every 10s by the engine); the archive bit (manifest
+/// - **Eviction** = over-age goes through the shared `PersistedSessionOwner.evictStaleSessions` (woken every 10s by the engine); the archive bit (manifest
 ///   `isArchived`, the sole tombstone) and file disappearance (tail stream termination, including the compaction rename window)
 ///   go through session wrap-up.
 ///
@@ -161,12 +161,27 @@ public actor CodexRolloutIngress: PersistedSessionOwner {
     func admit(_ entry: SessionManifestEntry, now: Date) async {
         let threadID = entry.sessionID.productSessionID
 
-        // Already tracked: archive removal + path switch (resume / compaction rename) + title refresh +
-        // activity renewal (the manifest recency and the boundary renewal value take the max — even if the manifest value arrives first
-        // after the gate recovers it can renew, so eviction does not depend on the timing "first tick's tail before first tick's evict"). Placed before the reachability
-        // gate: the gate only blocks creating cards for new discoveries, and live-value updates of tracked sessions are not blocked, otherwise a rename that did not
-        // arrive before the tools were turned off would be lost permanently (`PersistedSessionOwner` contract).
-        if var existing = tracked[threadID] {
+        switch await SessionAdmission.decide(
+            isTracked: tracked[threadID] != nil,
+            agentProgramRunning: { await self.isAgentProgramRunning() })
+        {
+        case .refreshTracked:
+            refreshTracked(entry, threadID: threadID, now: now)
+        case .wait:
+            // Nothing is built while no agent program runs (design/agents/codex.md "Discovery"). Card cleanup is left to the
+            // liveness miss, and the next re-delivery decides again.
+            return
+        case .discover:
+            await discover(entry, threadID: threadID, now: now)
+        }
+    }
+
+    /// The gate does not apply to a tracked thread: a rename that had not arrived before the agent program exited would be lost
+    /// permanently (`PersistedSessionOwner` contract). Re-delivery also carries the archive flag, a new record path (resume,
+    /// compaction rename) and the manifest activity time; the renewal takes the max with the boundary renewal value, so eviction
+    /// does not depend on the timing "first tick's tail before first tick's evict".
+    private func refreshTracked(_ entry: SessionManifestEntry, threadID: String, now: Date) {
+        guard var existing = tracked[threadID] else { return }
             if entry.isArchived {
                 evictSession(threadID: threadID, now: now)
                 return
@@ -202,17 +217,16 @@ public actor CodexRolloutIngress: PersistedSessionOwner {
                 existing.tailTask?.cancel()
                 existing.tailTask = nil
             }
-            tracked[threadID] = existing
-            if needsRetarget {
-                startTail(threadID: threadID, rolloutURL: existing.fileURL)
-            }
-            return
+        tracked[threadID] = existing
+        if needsRetarget {
+            startTail(threadID: threadID, rolloutURL: existing.fileURL)
         }
+    }
 
-        // Admission gate (design/agents/codex.md "Discovery"): scan domain empty, no discovery, no eviction. Card cleanup while
-        // tools are off is left to LivenessReducer miss, and the disk side reconciles the next time it is reachable.
+    /// The agent's own discovery condition below the gate (design/agents/codex.md "Discovery"): unarchived, inside the window,
+    /// and held by a CLI window when the GUI is closed. The reachability state comes through the shared probe memo.
+    private func discover(_ entry: SessionManifestEntry, threadID: String, now: Date) async {
         let reachability = await currentReachability()
-        guard reachability.guiRunning || !reachability.windows.isEmpty else { return }
 
         // Archived = removal signal (the sole tombstone semantics); an untracked archived row has no card to remove.
         if entry.isArchived { return }
@@ -271,33 +285,32 @@ public actor CodexRolloutIngress: PersistedSessionOwner {
         startTail(threadID: threadID, rolloutURL: recordPath)
     }
 
-    /// CLI windows and GUI run state (via the shared probe memo — a manifest TTL tick of hundreds of entries cannot
-    /// probe entry by entry; shares the same probe result on the same tick as the liveness evidence source).
-    private func currentReachability() async -> (windows: [CodexCLIWindowDetector.CLIWindow], guiRunning: Bool) {
-        let snapshot = await reachability.snapshot()
-        return (snapshot.windows, snapshot.guiHost != nil)
+    /// The process facts of the round, through the reachability detector: a manifest TTL tick of hundreds of entries cannot
+    /// probe entry by entry, and the liveness evidence source reads the same memo on the same tick.
+    private func currentReachability() async -> CodexReachabilityDetector.Snapshot {
+        await reachability.snapshot()
     }
 
-    // MARK: - Eviction
+    // MARK: - Eviction (`PersistedSessionOwner`)
 
-    /// Stop reading over-age sessions (engine 10s wake): a tracked session whose most recent activity (the max of boundary renewal and manifest activity time)
-    /// exceeds the 24h window (`SessionFreshnessPolicy.windowStale`, same source as the discovery window) → stop tail and
-    /// remove from tracking. This is ingress's own resource decision and sends no event to the reduction layer: hiding sessions that left the window is handled by the
-    /// display formula's freshness term (design/perception.md "Display formula").
-    /// The reachability state is fetched fresh on every eviction tick (design/agents/codex.md "Discovery": no eviction when all tools are off — a persisted record alone cannot prove a session is alive).
-    /// internal direct drive is covered by tests (@testable); the engine registration in Composition goes through this method.
-    public func evictStaleSessions(now: Date) async {
-        // The eviction tick is registered globally by the engine and does not start/stop with the plane: it must spin idle here while the gate is deactivated,
-        // otherwise reachability probes (lsof / GUI process introspection) would keep running after the provider is turned off. The guard
-        // is the same shape as the manifest source reconcile.
-        guard isStarted, !isShutdown else { return }
-        let reachability = await currentReachability()
-        guard reachability.guiRunning || !reachability.windows.isEmpty else { return }
-        for (threadID, entry) in tracked {
-            guard let activity = entry.lastActivityAt,
-                  admission.windowStale(activity, now: now) else { continue }
-            stopTracking(threadID: threadID)
+    /// The gate of discovery and eviction (design/agents/codex.md "Discovery"): neither the GUI nor a CLI window is open.
+    public func isAgentProgramRunning() async -> Bool {
+        await currentReachability().agentProgramRunning
+    }
+
+    /// Tracked threads. Empty while deactivated or terminated: the eviction round is registered globally by the engine and does not
+    /// start or stop with the plane, and an empty set is what keeps that round idle and probe-free after the provider is turned off.
+    public func trackedActivities() async -> [TrackedActivity] {
+        guard isStarted, !isShutdown else { return [] }
+        return tracked.map {
+            TrackedActivity(sessionID: SessionID(product: .codex, productSessionID: $0.key), lastActivityAt: $0.value.lastActivityAt)
         }
+    }
+
+    /// Over-age stop: stop the tail and drop the thread. Nothing reaches the reduction layer (design/perception.md "Display formula");
+    /// the shared eviction round decides which threads this is called for.
+    public func stopTracking(_ sessionID: SessionID) async {
+        stopReading(threadID: sessionID.productSessionID)
     }
 
     /// Tail stream termination = rollout file vanished (archive move / cleanup / compaction rename).
@@ -317,7 +330,7 @@ public actor CodexRolloutIngress: PersistedSessionOwner {
         tracked[threadID] != nil
     }
 
-    private func stopTracking(threadID: String) {
+    private func stopReading(threadID: String) {
         guard var entry = tracked[threadID] else { return }
         entry.tailTask?.cancel()
         entry.tailTask = nil
@@ -327,7 +340,7 @@ public actor CodexRolloutIngress: PersistedSessionOwner {
     /// Source-side end (archive / file vanished): stop reading and send ended to the reduction layer.
     private func endTrackedSession(threadID: String, now: Date) {
         guard tracked[threadID] != nil else { return }
-        stopTracking(threadID: threadID)
+        stopReading(threadID: threadID)
         batchesContinuation.yield([
             AgentObservation(
                 sessionID: SessionID(product: .codex, productSessionID: threadID),

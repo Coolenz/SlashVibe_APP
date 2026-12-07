@@ -51,7 +51,8 @@ public struct ClaudeCodeGUISessionEntry: Sendable, Equatable {
 
 /// The complete output of one round of reading the GUI session store.
 public struct ClaudeGUISessionStoreSnapshot: Sendable, Equatable {
-    /// Parsed, unarchived Code list sessions.
+    /// The Code list sessions of the read. `readSessions()` leaves archived ones out; `readAllSessions()` and the owners' snapshot
+    /// port include them, and a consumer that needs the unarchived list filters on `isArchived`.
     public let entries: [ClaudeCodeGUISessionEntry]
     /// Overall availability of the store: directory missing/unreadable → false (GUI not used or version changed),
     /// and the caller handles it as an "empty member set" without throwing.

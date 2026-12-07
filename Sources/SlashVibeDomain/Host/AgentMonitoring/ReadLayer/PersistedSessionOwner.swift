@@ -12,12 +12,33 @@ import Foundation
 /// before the tool was turned off would be lost permanently.
 public protocol PersistedSessionOwner: MonitoringLifecycle, AgentObservationSource, RolloutSessionLocationSource {
 
-    /// Engine 10s over-age eviction. Contract: idle while deactivated (the eviction beat is registered globally by the engine
-    /// and does not start/stop with the plane; the guard is the only read-stop gate for the reachability probe after the provider is turned off);
-    /// preceded by the tool-reachability gate (no eviction when all tools are off — persisted records alone cannot prove a session is
-    /// alive); criterion = `SessionFreshnessPolicy.windowStale`
-    /// (real turn activity: the max of the follow-read boundary renewal value and the manifest activity time), **covering all
-    /// tracked states** — including record-less tracking (sessions with manifest membership but no follow-readable record);
-    /// a missing activity value = undecidable and not evicted, wait for manifest re-delivery to fill in the value.
-    func evictStaleSessions(now: Date) async
+    /// Whether the user is running an agent program of this provider: a desktop app, or a session in a terminal.
+    /// It gates discovery and eviction: a persisted record alone cannot prove a session is alive.
+    func isAgentProgramRunning() async -> Bool
+
+    /// Every tracked session with its most recent real activity, covering every tracked state, including a session with manifest
+    /// membership but no followable record.
+    ///
+    /// Empty while deactivated. The eviction round is registered globally by the engine and does not start or stop with the plane;
+    /// an empty set is what keeps that round idle and probe-free after the provider is turned off.
+    func trackedActivities() async -> [TrackedActivity]
+
+    /// Stop reading the session and drop it from tracking. Nothing reaches the reduction layer: hiding an out-of-window session is
+    /// the display formula's freshness term, and the session retires by a liveness miss. A session that is no longer tracked is ignored.
+    func stopTracking(_ sessionID: SessionID) async
+}
+
+extension PersistedSessionOwner {
+
+    /// Engine 10s over-age eviction, one implementation for every owner (design/read-layer.md "Unified admission and lifecycle").
+    /// The decision is `SessionAdmission.evicting`. The agent-program state is read only when something is tracked, so a
+    /// deactivated owner probes nothing.
+    public func evictStaleSessions(now: Date) async {
+        let tracked = await trackedActivities()
+        guard !tracked.isEmpty else { return }
+        let agentProgramRunning = await isAgentProgramRunning()
+        for sessionID in SessionAdmission.evicting(tracked, agentProgramRunning: agentProgramRunning, now: now) {
+            await stopTracking(sessionID)
+        }
+    }
 }

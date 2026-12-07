@@ -10,14 +10,15 @@ import SlashVibeDomain
 /// - **Line reading** = subscribing to the tail pool (`FileTailSource`, woken every 3s by the unified tick engine),
 ///   one subscription per session, with the start offset = reverse-locating the start of the last main turn (replayed unconditionally
 ///   on discovery, same reading as Codex).
-/// - **Eviction** = over-age goes through `evictStaleSessions` (woken every 10s by the engine, based on the continuously refreshed
-///   most recent activity time of the manifest stream, judged the same for tracked / GUI-only); file disappearance (including
-///   compaction rename) goes through the tail stream termination callback; GUI-only sessions are evicted by the archive bit, and hard deletion
-///   is wrapped up by liveness miss.
+/// - **Eviction** = over-age goes through the shared `PersistedSessionOwner.evictStaleSessions` (woken every 10s by the engine, based
+///   on the continuously refreshed most recent activity time of the manifest stream, judged the same for tracked / GUI-only); file
+///   disappearance (including compaction rename) goes through the tail stream termination callback; GUI-only sessions are evicted by the
+///   archive bit, and hard deletion is wrapped up by liveness miss.
 ///
 /// Business semantics:
 /// - **Admission gate** (design/agents/claude.md "Discovery"): when all tools are off, nothing is discovered or evicted — a persisted record
-///   alone cannot prove a session is alive. Below the gate there is still a session-level discovery predicate ("discovered ⇒ operable"):
+///   alone cannot prove a session is alive. The fact comes from `ClaudeReachabilityDetector`, the one owner of Claude's process probes
+///   (design/mechanisms.md "Process probes"). Below the gate there is still a session-level discovery predicate ("discovered ⇒ operable"):
 ///   registry holding (source verified) ∨ desktop app running ∧ unarchived member of the GUI list.
 /// - **Anchor**: goes uniformly through `anchorResolver` (which contains the same-order
 ///   fallback of CLI terminal derivation → GUI deep link); an already tracked session with no anchor gets one application anchor re-emitted after the GUI opens
@@ -39,9 +40,9 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
     private let registryManifest: ClaudeSessionRegistryOwner
     private let tailPool: FileTailPool
     private let clock: @Sendable () -> Date
-    private let isToolReachable: @Sendable () -> Bool
-    /// Desktop app running signal (GUI mode switch): the discovery gate for GUI manifest entries.
-    private let isGuiRunning: @Sendable () -> Bool
+    /// The process facts of a round (design/mechanisms.md "Process probes"): whether an agent program runs, and whether the
+    /// desktop app runs.
+    private let reachability: ClaudeReachabilityDetector
     /// Jump anchor derivation: registry → pid → tty/host → JumpAnchor, including the GUI deep link
     /// fallback; if none can be derived → nil (an honest none).
     private let anchorResolver: @Sendable (SessionID) async -> JumpAnchor?
@@ -92,16 +93,14 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
         guiManifests: [ClaudeGUISessionStoreOwner],
         registryManifest: ClaudeSessionRegistryOwner,
         tailPool: FileTailPool,
-        isToolReachable: @escaping @Sendable () -> Bool,
-        isGuiRunning: @escaping @Sendable () -> Bool,
+        reachability: ClaudeReachabilityDetector,
         anchorResolver: @escaping @Sendable (SessionID) async -> JumpAnchor? = { _ in nil },
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.guiManifests = guiManifests
         self.registryManifest = registryManifest
         self.tailPool = tailPool
-        self.isToolReachable = isToolReachable
-        self.isGuiRunning = isGuiRunning
+        self.reachability = reachability
         self.anchorResolver = anchorResolver
         self.clock = clock
 
@@ -190,16 +189,34 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
     func admit(_ entry: SessionManifestEntry, origin: ManifestOrigin, now: Date) async {
         let sessionKey = entry.sessionID.productSessionID
 
-        // Already tracked by transcript: title refresh + GUI anchor completion and most-recent-activity refresh (idempotent,
-        // TTL redelivery is exactly the carrier for re-evaluating the gate). Placed before the reachability gate: the gate only blocks creating cards for new discoveries,
-        // and live-value updates of tracked sessions are not blocked, otherwise a rename that did not arrive before the tools were turned off would be lost permanently
-        // (`PersistedSessionOwner` contract).
-        if var existing = tracked[sessionKey] {
+        switch await SessionAdmission.decide(
+            isTracked: tracked[sessionKey] != nil,
+            agentProgramRunning: { [reachability] in await reachability.snapshot().agentProgramRunning })
+        {
+        case .refreshTracked:
+            await refreshTracked(entry, sessionKey: sessionKey, origin: origin, now: now)
+        case .wait:
+            // Nothing is built while no agent program runs (design/agents/claude.md "Discovery"). Card cleanup is left to the
+            // liveness miss, and the next re-delivery decides again.
+            return
+        case .discover:
+            await discover(entry, sessionKey: sessionKey, origin: origin, now: now)
+        }
+    }
+
+    /// The gate does not apply to a tracked transcript: the title is a live value, and a rename that had not arrived before the
+    /// agent program exited would be lost permanently (`PersistedSessionOwner` contract). TTL re-delivery is the carrier that
+    /// re-evaluates the values: the title, the GUI deep-link anchor once the desktop app runs, and the most recent activity.
+    private func refreshTracked(
+        _ entry: SessionManifestEntry, sessionKey: String, origin: ManifestOrigin, now: Date
+    ) async {
+        guard var existing = tracked[sessionKey] else { return }
             if let title = entry.title, title != existing.title {
                 existing.title = title
                 emitTitleUpdate(sessionID: entry.sessionID, title: title, now: now)
             }
-            if origin == .gui, !entry.isArchived, isGuiRunning(), !existing.hasEmittedJumpAnchor {
+            if origin == .gui, !entry.isArchived, !existing.hasEmittedJumpAnchor,
+               await reachability.snapshot().guiRunning {
                 let sessionID = SessionID(product: .claudeCode, productSessionID: sessionKey)
                 batchesContinuation.yield([
                     AgentPresenceClaim.persistedJumpAnchorObservation(
@@ -213,14 +230,14 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
             if let activity = entry.lastActivityAt {
                 existing.lastActivityAt = max(existing.lastActivityAt ?? .distantPast, activity)
             }
-            tracked[sessionKey] = existing
-            return
-        }
+        tracked[sessionKey] = existing
+    }
 
-        // Admission gate (design/agents/claude.md "Discovery"): scan domain empty, no discovery, no eviction. Card cleanup while
-        // tools are off is left to LivenessReducer miss, and the disk side reconciles the next time it is reachable.
-        guard isToolReachable() else { return }
-
+    /// The agent's own discovery condition below the gate (design/agents/claude.md "Discovery"): the registry holds the session,
+    /// or the desktop app runs and the session is a GUI list member. The 24-hour window follows either way.
+    private func discover(
+        _ entry: SessionManifestEntry, sessionKey: String, origin: ManifestOrigin, now: Date
+    ) async {
         switch origin {
         case .registry:
             // CLI discovery: the registry source has already passed the holding judgment; when an entry has no activity time it is let through — holding
@@ -229,7 +246,7 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
             // The registry `updatedAt` includes launch writes (opening an old session in the GUI launches the host process),
             // which is not turn evidence — before admission, validate against the timestamp of the transcript's last real turn line
             // (`SessionManifestEntry.lastActivityAt` semantic contract; the tracking baseline still takes the manifest value).
-            let activity = Self.lastTurnActivity(in: recordPath) ?? entry.lastActivityAt
+            let activity = ClaudeTranscriptMeta.lastTurnActivity(in: recordPath) ?? entry.lastActivityAt
             guard admission.windowEligible(activity, missing: .admit, now: now) else { return }
             await discoverTranscript(
                 sessionKey: sessionKey,
@@ -248,7 +265,7 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
                 }
                 return
             }
-            guard isGuiRunning() else { return }
+            guard await reachability.snapshot().guiRunning else { return }
             // The 24h window gate sits before the observation-mode fork: GUI list membership is the discovery predicate and does not exempt
             // narrowing of the activity window (design/mechanisms.md §Parameters "Scan window") — transcript and GUI-only
             // are two observation carriers under the same admission semantics.
@@ -307,15 +324,19 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
         lastActivityAt: Date?,
         now: Date
     ) async {
-        let meta = Self.scanMeta(of: transcriptURL)
+        let meta = ClaudeTranscriptMeta.scanMeta(of: transcriptURL)
         let sessionID = SessionID(product: .claudeCode, productSessionID: sessionKey)
         // Anchor: the derivation resolver takes priority (including the same-order fallback of CLI terminal → GUI deep link); GUI list
         // membership means the deep-link target exists, and when derivation yields nothing the ingress side falls back to direct assignment — equivalent in order to the old
         // `(cliHeld ? resolver : nil) ?? (guiListed ? appAnchor : nil)`.
-        let anchor = (await anchorResolver(sessionID))
-            ?? ((origin == .gui && isGuiRunning())
-                ? JumpAnchor.application(.claudeDesktopSession(sessionID: sessionKey))
-                : nil)
+        let anchor: JumpAnchor?
+        if let resolved = await anchorResolver(sessionID) {
+            anchor = resolved
+        } else if origin == .gui, await reachability.snapshot().guiRunning {
+            anchor = .application(.claudeDesktopSession(sessionID: sessionKey))
+        } else {
+            anchor = nil
+        }
         tracked[sessionKey] = TrackedTranscript(
             fileURL: transcriptURL,
             title: meta.title,
@@ -340,9 +361,8 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
     }
 
     /// GUI-only session discovery (there is a GUI session file but no derivable transcript — the admission window has already
-    /// passed the gate before the fork): deep-link anchor + presence claim, no tail attached. The discovery gate is
-    /// isGuiRunning — GUI list files remain on disk after the app exits and cannot alone serve as
-    /// presence evidence.
+    /// passed the gate before the fork): deep-link anchor + presence claim, no tail attached. It runs only while the desktop app
+    /// runs (`discover`): GUI list files remain on disk after the app exits and cannot alone serve as presence evidence.
     private func discoverGuiOnly(
         sessionKey: String,
         manifestEntry: SessionManifestEntry,
@@ -365,30 +385,33 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
         batchesContinuation.yield(claim.persistedObservations(observedAt: now))
     }
 
-    // MARK: - Eviction
+    // MARK: - Eviction (`PersistedSessionOwner`)
 
-    /// Stop reading over-age sessions (engine 10s wake): tracked / GUI-only sessions whose most recent activity is beyond the 24h window
-    /// (`SessionFreshnessPolicy.windowStale`, same source as the discovery window) → stop tail, remove from tracking.
-    /// This is ingress's own resource decision and sends no event to the reduction layer: hiding sessions that left the window is handled by the display formula's
-    /// freshness term (design/perception.md "Display formula"). An unknown activity value
-    /// does not evict, waiting for the manifest to redeliver the value.
-    /// internal direct drive is covered by tests (@testable); the engine registration in Composition goes through this method.
-    public func evictStaleSessions(now: Date) {
-        // The eviction tick is registered globally by the engine and does not start/stop with the plane: it must spin idle here while the gate is deactivated,
-        // otherwise reachability probes (pgrep, etc.) would keep running after the provider is turned off. The guard is the same shape as the manifest source
-        // reconcile.
-        guard isStarted, !isShutdown else { return }
-        guard isToolReachable() else { return }
-        for (sessionKey, entry) in tracked {
-            guard let activity = entry.lastActivityAt,
-                  admission.windowStale(activity, now: now) else { continue }
-            stopTracking(sessionKey: sessionKey)
+    /// The gate of discovery and eviction (design/agents/claude.md "Discovery"): neither the desktop app nor a `claude` process is running.
+    public func isAgentProgramRunning() async -> Bool {
+        await reachability.snapshot().agentProgramRunning
+    }
+
+    /// Tracked transcripts and GUI-only sessions. Empty while deactivated or terminated: the eviction round is registered globally
+    /// by the engine and does not start or stop with the plane, and an empty set is what keeps that round idle and probe-free
+    /// after the provider is turned off.
+    public func trackedActivities() async -> [TrackedActivity] {
+        guard isStarted, !isShutdown else { return [] }
+        var activities = tracked.map {
+            TrackedActivity(sessionID: SessionID(product: .claudeCode, productSessionID: $0.key), lastActivityAt: $0.value.lastActivityAt)
         }
-        for (sessionKey, session) in trackedGuiOnly {
-            guard let activity = session.lastActivityAt,
-                  admission.windowStale(activity, now: now) else { continue }
-            trackedGuiOnly[sessionKey] = nil
+        activities += trackedGuiOnly.map {
+            TrackedActivity(sessionID: SessionID(product: .claudeCode, productSessionID: $0.key), lastActivityAt: $0.value.lastActivityAt)
         }
+        return activities
+    }
+
+    /// Over-age stop: stop the tail and drop the session, transcript or GUI-only. Nothing reaches the reduction layer
+    /// (design/perception.md "Display formula"); the shared eviction round decides which sessions this is called for.
+    public func stopTracking(_ sessionID: SessionID) async {
+        let sessionKey = sessionID.productSessionID
+        stopReading(sessionKey: sessionKey)
+        trackedGuiOnly[sessionKey] = nil
     }
 
     /// Tail stream termination = transcript vanished (cleanup / move / compaction rename) — corresponds to the old
@@ -398,7 +421,7 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
         endTrackedSession(sessionKey: sessionKey, now: clock())
     }
 
-    private func stopTracking(sessionKey: String) {
+    private func stopReading(sessionKey: String) {
         guard var entry = tracked[sessionKey] else { return }
         entry.tailTask?.cancel()
         entry.tailTask = nil
@@ -417,7 +440,7 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
     /// Source-side end (file vanished): stop reading and send ended to the reduction layer.
     private func endTrackedSession(sessionKey: String, now: Date) {
         guard tracked[sessionKey] != nil else { return }
-        stopTracking(sessionKey: sessionKey)
+        stopReading(sessionKey: sessionKey)
         batchesContinuation.yield([endedObservation(sessionKey: sessionKey, now: now)])
     }
 
@@ -431,7 +454,7 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
     // MARK: - Tail subscription (line-increment consumption)
 
     private func startTail(sessionKey: String, transcriptURL: URL) {
-        let startOffset = Self.replayStartOffset(in: transcriptURL)
+        let startOffset = ClaudeTranscriptMeta.replayStartOffset(in: transcriptURL)
         let increments = tailPool.increments(for: transcriptURL, startingAt: startOffset)
         let task = Task { [weak self] in
             for await increment in increments {
@@ -489,115 +512,6 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
             evidence: .persistedRecord,
             payload: .session(.descriptor(SessionDescriptorObservation(
                 title: title, workingDirectory: cwd))))
-    }
-
-    // MARK: - Meta head scan (single read at discovery)
-
-    /// Extract cwd / startedAt (file head ≤64KB) and the title.
-    ///
-    /// The title does not use the head scan: ai-title / custom-title are written asynchronously by Claude and often land in the
-    /// middle or back of the file (the 64KB head scan misses them; 543166c2 verified an update only at 70KB). Use `RolloutFileLocator`
-    /// to reverse-locate the **last** title line — the same generic primitive, replicating the discovery-time reading of Codex title completion.
-    static func scanMeta(of url: URL) -> (title: String?, cwd: String?, startedAt: Date?) {
-        let title = lastTitleLine(in: url).flatMap(Self.title(from:))
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return (title, nil, nil) }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: 65_536), !data.isEmpty else { return (title, nil, nil) }
-
-        var cwd: String?
-        var startedAt: Date?
-        for chunk in data.split(separator: 0x0A, omittingEmptySubsequences: true) {
-            guard let object = try? JSONSerialization.jsonObject(with: Data(chunk)) as? [String: Any] else {
-                continue
-            }
-            if cwd == nil, let c = object["cwd"] as? String, !c.isEmpty { cwd = c }
-            if startedAt == nil,
-               let timestamp = object["timestamp"] as? String {
-                // Same reason as the parser: timestamp carries milliseconds, so the `.iso8601` strategy that can parse fractional
-                // seconds must be used (ISO8601DateFormatter would return nil).
-                startedAt = try? Date(timestamp, strategy: .iso8601)
-            }
-            if cwd != nil, startedAt != nil { break }
-        }
-        return (title, cwd, startedAt)
-    }
-
-    /// The in-line timestamp of the last real turn line of the transcript (human main turn / assistant message)
-    /// — the activity source-of-truth check for registry-sourced entries. Same semantics as Codex recency (last turn boundary line):
-    /// loading / launching does not append such lines; the GUI host and the terminal process write the same transcript,
-    /// and the real activity of both driving surfaces merges here.
-    static func lastTurnActivity(in url: URL) -> Date? {
-        guard let offset = try? RolloutFileLocator.lastMatchingLineStart(
-            in: url,
-            matching: { line in
-                (line.contains("\"type\":\"user\"") && line.contains("\"promptId\""))
-                    || line.contains("\"type\":\"assistant\"")
-            }
-        ) else { return nil }
-        guard let line = readLine(from: url, at: offset),
-              let data = line.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let timestamp = object["timestamp"] as? String else { return nil }
-        // Same reason as scanMeta: timestamp carries milliseconds, so a strategy that can parse fractional seconds is required.
-        return try? Date(timestamp, strategy: .iso8601)
-    }
-
-    /// Tail start point of a new subscription: unconditionally reverse-locate the start of the last main turn and replay (same reading as Codex).
-    /// The location excludes tool_result / sidechain / interrupt lines — tool_result carries `promptId` just like the main turn,
-    /// and landing on it would miss the prompt text of this turn's human line; landing on an interrupt line would leave currentTurnKey
-    /// empty with nowhere for abort to land. When no line matches, fall back to 0 (replay the whole file, idempotent per turnKey in the reducer,
-    /// at the bounded cost of one extra read).
-    static func replayStartOffset(in url: URL) -> UInt64 {
-        (try? RolloutFileLocator.lastMatchingLineStart(
-            in: url,
-            matching: { line in
-                line.contains("\"type\":\"user\"")
-                    && line.contains("\"promptId\"")
-                    && !line.contains("\"tool_result\"")
-                    && !line.contains("\"isSidechain\":true")
-                    && !line.contains("[Request interrupted by user")
-            }
-        )) ?? 0
-    }
-
-    /// Reverse-locate the last title line (ai-title / custom-title), returning the whole-line JSON.
-    private static func lastTitleLine(in url: URL) -> String? {
-        guard let offset = try? RolloutFileLocator.lastMatchingLineStart(
-            in: url,
-            matching: { line in
-                line.contains("\"type\":\"ai-title\"") || line.contains("\"type\":\"custom-title\"")
-            }
-        ) else { return nil }
-        return readLine(from: url, at: offset)
-    }
-
-    /// Extract the title from a title line. Fields are camelCase (`aiTitle` / `customTitle`);
-    /// the reverse scan takes the "last written" line, and a user's manual-rename custom-title is usually later than ai-title.
-    private static func title(from line: String) -> String? {
-        guard let data = line.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return nil
-        }
-        if let t = object["customTitle"] as? String, !t.isEmpty { return t }
-        if let t = object["aiTitle"] as? String, !t.isEmpty { return t }
-        return nil
-    }
-
-    /// Read a whole line from a given byte offset (to the next newline or end of file, capped at 64KB to guard against over-long single lines).
-    private static func readLine(from url: URL, at offset: UInt64) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard (try? handle.seek(toOffset: offset)) != nil else { return nil }
-        var data = Data()
-        while data.count <= 65_536,
-              let chunk = try? handle.read(upToCount: 8_192), !chunk.isEmpty {
-            data.append(chunk)
-            if data.firstIndex(of: 0x0A) != nil { break }
-        }
-        guard let newline = data.firstIndex(of: 0x0A) else {
-            return data.isEmpty ? nil : String(data: data, encoding: .utf8)
-        }
-        return String(data: data[data.startIndex..<newline], encoding: .utf8)
     }
 }
 

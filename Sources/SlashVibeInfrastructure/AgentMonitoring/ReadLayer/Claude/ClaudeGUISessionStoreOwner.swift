@@ -206,9 +206,26 @@ public actor ClaudeGUISessionStoreOwner: SessionManifestSourceOwner, SessionView
     /// the read surface of liveness evidence and anchor derivation (snapshot port, no direct disk read). Freshness = FSEvents
     /// + 10s TTL fallback. Before the first cold-start reconciliation / when the store is unavailable, available=false and entries are
     /// empty (consistent with the narrowing semantics of direct disk reads).
-    public func guiSnapshot() -> (entries: [ClaudeCodeGUISessionEntry], available: Bool) {
-        guard isStoreAvailable else { return ([], false) }
-        return (Array(snapshotByCliSessionID.values), true)
+    public func guiSnapshot() -> ClaudeGUISessionStoreSnapshot {
+        guard isStoreAvailable else { return ClaudeGUISessionStoreSnapshot(entries: [], available: false) }
+        return ClaudeGUISessionStoreSnapshot(entries: Array(snapshotByCliSessionID.values), available: true)
+    }
+
+    /// The snapshot of several store roots in root order: entries are deduplicated by `cliSessionID` (the same session is not
+    /// duplicated across stores, first come first served), and the whole is available if any root is available. All roots
+    /// unavailable gives an empty set and `available == false`, the same as one unavailable root.
+    public static func union(of owners: [ClaudeGUISessionStoreOwner]) async -> ClaudeGUISessionStoreSnapshot {
+        var seen = Set<String>()
+        var entries: [ClaudeCodeGUISessionEntry] = []
+        var available = false
+        for owner in owners {
+            let snapshot = await owner.guiSnapshot()
+            available = available || snapshot.available
+            for entry in snapshot.entries where seen.insert(entry.cliSessionID).inserted {
+                entries.append(entry)
+            }
+        }
+        return ClaudeGUISessionStoreSnapshot(entries: entries, available: available)
     }
 
     /// jump fire lookup: cliSessionId → GUI sessionId with the `local_` prefix stripped (a de-dup hit on the GUI in-memory key,

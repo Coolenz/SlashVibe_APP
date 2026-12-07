@@ -184,18 +184,19 @@ import SlashVibeDomain
             ?? FileManager.default.temporaryDirectory
                 .appendingPathComponent("sv-no-gui-store-\(UUID().uuidString)", isDirectory: true)
         let guiReader = ClaudeCodeGUISessionStoreReader(directoryURL: guiStoreURL)
-        // Registry / GUI store reads go through snapshot closures (production = the manifest source snapshot port;
+        // The probe reads the registry / GUI store through snapshot ports (production = the manifest sources' ports;
         // tests = the same fixture readers wrapped, semantically equivalent).
         let registryReader = ClaudeSessionRegistryReader(directoryURL: registryDir)
         return ClaudeTerminalAnchorResolver(
-            registrySnapshot: { [registryReader] in registryReader.readEntries() },
-            livePIDs: { livePIDs },
-            guiSnapshot: { [guiReader] in
-                let snapshot = guiReader.readSessions()
-                return (snapshot.entries, snapshot.available)
-            },
-            isAppRunning: { isAppRunning },
-            processStartTime: { _ in nil },
+            reachability: ClaudeReachabilityDetector(
+                processDetector: ClaudeProcessDetector(runExecutable: { _, _ in
+                    livePIDs.map(String.init).joined(separator: "\n")
+                }),
+                appRunning: MutableAppRunning(isAppRunning),
+                registrySnapshot: { [registryReader] in registryReader.readEntries() },
+                guiSnapshot: { [guiReader] in guiReader.readSessions() },
+                processStartTime: { _ in nil }
+            ),
             ttyForPID: { _ in tty },
             detector: CodexCLIWindowDetector(runShell: { _, args in
                 args.contains("command=") ? hostCommand : "1234"

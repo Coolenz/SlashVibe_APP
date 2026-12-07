@@ -73,14 +73,23 @@ final class ClaudeReadLayerWorld: @unchecked Sendable {
     let registrySource: ClaudeSessionRegistryOwner
     let tailPool: FileTailPool
     let ingress: ClaudeTranscriptIngress
+    /// Claude's reachability probe, built on `livePIDs` and `appRunning` (design/mechanisms.md "Process probes"). An evidence
+    /// source a test builds itself reads the same one: `MergingEvidenceSource(targets:probe:logLabel:)` with this probe.
+    let reachability: ClaudeReachabilityDetector
+    /// The reachability probe's clock. A test that changes a process fact moves it past the memo (`nextProbeRound()`).
+    let probeClock: ClockBox
     let recorder: ClaudeIngressBatchRecorder
     private let pump: Task<Void, Never>
 
     /// Assembly order matches the production Runtime (assembly-order invariant, design/mechanisms.md "Startup, pause and exit"): the ingress consumer starts first, the two sources then
     /// start (cold-start batches enter the buffer without loss).
+    /// - `livePIDs`: the live `claude` processes the reachability probe finds. The default keeps an agent program running.
+    /// - `appRunning`: the Claude desktop app as the probe finds it; a test that opens or closes it between phases keeps its own
+    ///   reference to the source it passes.
+    /// - `registryLivePIDs`: the live processes the registry owner judges its entries with; the default holds no entry.
     static func make(
-        isToolReachable: @escaping @Sendable () -> Bool = { true },
-        isGuiRunning: @escaping @Sendable () -> Bool = { false },
+        livePIDs: @escaping @Sendable () -> [Int32] = { [6001] },
+        appRunning: any AgentAppRunStateSource = MutableAppRunning(false),
         anchorResolver: @escaping @Sendable (SessionID) async -> JumpAnchor? = { _ in nil },
         registryLivePIDs: @escaping @Sendable () -> [Int32] = { [] },
         registryProcessStartTime: @escaping @Sendable (pid_t) -> Date? = { _ in nil },
@@ -116,12 +125,23 @@ final class ClaudeReadLayerWorld: @unchecked Sendable {
             livePIDs: registryLivePIDs,
             processStartTime: registryProcessStartTime
         )
+        // The probe reads the registry and the GUI store through the owners' snapshot ports, as in production.
+        let probeClock = ClockBox()
+        let reachability = ClaudeReachabilityDetector(
+            processDetector: ClaudeProcessDetector(runExecutable: { _, _ in
+                livePIDs().map(String.init).joined(separator: "\n")
+            }),
+            appRunning: appRunning,
+            registrySnapshot: { [registrySource] in await registrySource.rawSnapshot() },
+            guiSnapshot: { [guiSource] in await guiSource.guiSnapshot() },
+            processStartTime: registryProcessStartTime,
+            clock: { [probeClock] in probeClock.now }
+        )
         let ingress = ClaudeTranscriptIngress(
             guiManifests: [guiSource],
             registryManifest: registrySource,
             tailPool: tailPool,
-            isToolReachable: isToolReachable,
-            isGuiRunning: isGuiRunning,
+            reachability: reachability,
             anchorResolver: anchorResolver,
             clock: clock
         )
@@ -142,6 +162,8 @@ final class ClaudeReadLayerWorld: @unchecked Sendable {
             registrySource: registrySource,
             tailPool: tailPool,
             ingress: ingress,
+            reachability: reachability,
+            probeClock: probeClock,
             recorder: recorder,
             pump: pump
         )
@@ -153,6 +175,8 @@ final class ClaudeReadLayerWorld: @unchecked Sendable {
         registrySource: ClaudeSessionRegistryOwner,
         tailPool: FileTailPool,
         ingress: ClaudeTranscriptIngress,
+        reachability: ClaudeReachabilityDetector,
+        probeClock: ClockBox,
         recorder: ClaudeIngressBatchRecorder,
         pump: Task<Void, Never>
     ) {
@@ -161,11 +185,19 @@ final class ClaudeReadLayerWorld: @unchecked Sendable {
         self.registrySource = registrySource
         self.tailPool = tailPool
         self.ingress = ingress
+        self.reachability = reachability
+        self.probeClock = probeClock
         self.recorder = recorder
         self.pump = pump
     }
 
     // MARK: - Driving surface (corresponds to production engine cadence)
+
+    /// Starts a new probe round: the reachability memo serves a fact for one second, so a test that has changed a process fact
+    /// calls this before the round that must read it.
+    func nextProbeRound() {
+        probeClock.now = probeClock.now.addingTimeInterval(5)
+    }
 
     /// Directly drives TTL reconciliation of the two sources: carrier for GUI-opened-later discovery and gate re-evaluation.
     func reconcileSources() async {

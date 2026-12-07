@@ -18,14 +18,6 @@ import Testing
 
     private static let now = Date(timeIntervalSince1970: 1_783_000_000)
 
-    /// Mutable world switches (written sequentially by the test thread, read by actor closures).
-    private final class MutableWorld: @unchecked Sendable {
-        var guiRunning: Bool
-        init(guiRunning: Bool) {
-            self.guiRunning = guiRunning
-        }
-    }
-
     /// Advanceable clock (required by the out-of-window cases: the window criterion moves with time, and a frozen clock cannot express
     /// "after eviction the manifest re-projection is rejected by the window gate").
     private final class MutableClock: @unchecked Sendable {
@@ -77,7 +69,6 @@ import Testing
         // Half-open state (terminal claude alive, GUI not open): only registry-held transcripts
         // are discoverable — other in-window files get no card (neither an anchor nor a holder).
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { false },
             registryLivePIDs: { [6001] },
             clock: { Self.now }
         ) { dirs in
@@ -103,7 +94,6 @@ import Testing
         // Registry unavailable (directory missing) → CLI mode narrows silently (same semantics as the liveness evidence protocol):
         // no entries means no discovery.
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { false },
             clock: { Self.now }
         ) { dirs in
             // The harness builds an empty registry directory by default; this case tests the "unavailable" narrowing (directory missing),
@@ -126,7 +116,7 @@ import Testing
         // GUI running: list members are discoverable and pair the deep link directly (membership is the discovery condition);
         // non-members (not held) get no card.
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { true },
+            appRunning: MutableAppRunning(true),
             clock: { Self.now }
         ) { dirs in
             _ = try ClaudeReadLayerWorld.writeTranscript(
@@ -151,7 +141,7 @@ import Testing
         // Held + GUI list member: the anchor goes through inference (CLI first, jump to the CLI), the deep link is only a fallback.
         let terminalAnchor = JumpAnchor.terminal(.application(.ghostty))
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { true },
+            appRunning: MutableAppRunning(true),
             anchorResolver: { _ in terminalAnchor },
             registryLivePIDs: { [6001] },
             clock: { Self.now }
@@ -176,7 +166,6 @@ import Testing
         // Held but inference fails (VS Code integrated terminal etc.) and not in the list → honestly anchorless
         //(heldWithoutAnchor: a live process is perceivable, there is just no way to jump precisely).
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { false },
             registryLivePIDs: { [6001] },
             clock: { Self.now }
         ) { dirs in
@@ -200,9 +189,9 @@ import Testing
         // After the same session later enters the running GUI list, the target is known to exist, so a deep link must be added once;
         // already tracked cannot be a reason to skip the anchor top-up forever. The discovery carrier of GUI open = GUI store source
         // TTL repeated delivery (reconcile direct drive).
-        let toggle = MutableWorld(guiRunning: false)
+        let appRunning = MutableAppRunning(false)
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { toggle.guiRunning },
+            appRunning: appRunning,
             registryLivePIDs: { [6001] },
             clock: { Self.now }
         ) { dirs in
@@ -219,7 +208,8 @@ import Testing
         #expect(Self.startedKeys(first) == ["vscode-to-gui"])
         #expect(Self.anchorPayloads(first, session: "vscode-to-gui").isEmpty)
 
-        toggle.guiRunning = true
+        appRunning.running = true
+        world.nextProbeRound()
         await world.reconcileSources()
         let second = await world.flatBatches()
         #expect(Self.startedKeys(second).isEmpty)
@@ -238,9 +228,9 @@ import Testing
     func guiOnlySessionDiscoveredWithDeepLinkOnlyWhenAppRuns() async throws {
         // Only a GUI session file and no transcript: discovered only while the app runs (list files are leftovers on
         // disk, not presence evidence), and discovery pairs the deep link. App closed → no card.
-        let toggle = MutableWorld(guiRunning: false)
+        let appRunning = MutableAppRunning(false)
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { toggle.guiRunning },
+            appRunning: appRunning,
             clock: { Self.now }
         ) { dirs in
             try ClaudeReadLayerWorld.writeGuiEntry(dirs: dirs, cliSessionID: "gui-only-0001")
@@ -250,7 +240,8 @@ import Testing
         #expect(await world.flatBatches().isEmpty)
         #expect(await world.ingress.mappedRolloutFiles().isEmpty)
 
-        toggle.guiRunning = true
+        appRunning.running = true
+        world.nextProbeRound()
         await world.reconcileSources()
         let observations = await world.flatBatches()
 
@@ -270,7 +261,7 @@ import Testing
         let withTranscript = scenario == "listedWithTranscript"
         let name = withTranscript ? "stale-listed" : "stale-guionly"
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { true },
+            appRunning: MutableAppRunning(true),
             clock: { Self.now }
         ) { dirs in
             if withTranscript {
@@ -294,7 +285,7 @@ import Testing
         // convention of `AgentPresenceClaim.occurredAt`); the discovery time is only a fallback when missing.
         let createdAt = Self.now.addingTimeInterval(-2 * 3_600)
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { true },
+            appRunning: MutableAppRunning(true),
             clock: { Self.now }
         ) { dirs in
             try ClaudeReadLayerWorld.writeGuiEntry(
@@ -317,7 +308,7 @@ import Testing
         // it does not (the clock runs and stale entries are rejected).
         let clock = MutableClock(Self.now)
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { true },
+            appRunning: MutableAppRunning(true),
             clock: { clock.now }
         ) { dirs in
             try ClaudeReadLayerWorld.writeGuiEntry(
@@ -352,7 +343,6 @@ import Testing
         // turn evidence — admission is checked against the timestamp of the transcript's last real turn line, and an old turn line
         // beyond the window is rejected (observed bug: last-week sessions got mixed in via this path).
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { false },
             registryLivePIDs: { [6001] },
             clock: { Self.now }
         ) { dirs in
@@ -376,7 +366,6 @@ import Testing
         // The source-of-truth check does not wrongly kill truly active sessions: updatedAt is stale (not written again after launch) but the transcript has
         // a fresh turn line (e.g. continued by a terminal resume) → admitted as usual.
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { false },
             registryLivePIDs: { [6001] },
             clock: { Self.now }
         ) { dirs in
@@ -403,9 +392,9 @@ import Testing
         // → only held sessions get cards (terminal anchor); then the desktop app opens → the GUI store source TTL re-projects
         // list members for supplementary discovery and pairs the deep link directly (if deep link pairing fails it yields an anchorless card and jumping breaks permanently).
         let terminalAnchor = JumpAnchor.terminal(.application(.appleTerminal))
-        let toggle = MutableWorld(guiRunning: false)
+        let appRunning = MutableAppRunning(false)
         let world = try await ClaudeReadLayerWorld.make(
-            isGuiRunning: { toggle.guiRunning },
+            appRunning: appRunning,
             anchorResolver: { id in id.productSessionID == "terminal-held" ? terminalAnchor : nil },
             registryLivePIDs: { [6001] },
             clock: { Self.now }
@@ -427,7 +416,8 @@ import Testing
         #expect(Self.startedKeys(first) == ["terminal-held"])
         #expect(Self.anchorPayloads(first, session: "terminal-held") == [terminalAnchor])
 
-        toggle.guiRunning = true
+        appRunning.running = true
+        world.nextProbeRound()
         await world.reconcileSources()
         let second = await world.flatBatches()
 
