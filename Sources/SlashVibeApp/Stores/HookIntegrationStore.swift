@@ -63,12 +63,14 @@ final class HookIntegrationStore: ObservableObject {
     /// The user has not yet made a choice about Agent integration (fresh install); the home page asks once on this basis.
     @Published private(set) var needsDecision: Bool
 
-    /// Answer to the home page prompt: Connect = turn on the Claude Code and Codex named in the prompt (each installs on its own); Later = persist an empty choice,
-    /// and afterwards it is changed only in settings. OpenCode is not in the prompt text and is turned on only separately from the settings page.
+    /// Answer to the home page prompt: Connect = turn on the agents the prompt names, those with `connectedByPrompt` (each installs
+    /// on its own); Later = persist an empty choice, and afterwards it is changed only in settings.
     func decide(connect: Bool) {
         needsDecision = false
         if connect {
-            for provider in [Provider.claudeCode, .codex] { setEnabled(true, for: provider) }
+            for provider in Provider.allCases where provider.connectedByPrompt {
+                setEnabled(true, for: provider)
+            }
         } else {
             persistConsent()
         }
@@ -271,12 +273,25 @@ final class HookIntegrationStore: ObservableObject {
     }
 }
 
-private extension HookIntegrationStore.Provider {
+extension HookIntegrationStore.Provider {
+    /// The agent's name as the user reads it: in notices and on its Settings row.
     var displayName: String {
         switch self {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
         case .openCode: "OpenCode"
+        }
+    }
+
+    /// Whether the home page prompt's Connect turns this agent on. The prompt names Claude Code and Codex; OpenCode is not in the
+    /// prompt text and is turned on only from the settings page.
+    ///
+    /// The switch is exhaustive: an agent added to the consent set says whether the prompt connects it, so the prompt copy and this
+    /// stay in step.
+    var connectedByPrompt: Bool {
+        switch self {
+        case .claudeCode, .codex: true
+        case .openCode: false
         }
     }
 }

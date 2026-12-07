@@ -91,6 +91,8 @@ None: OpenCode has no quota source, no viewed signal and no token usage.
 
 Nothing beyond the plane. OpenCode registers the session index owner, the session ingress and the viewer registry as one plane.
 
+The plane starts with the user's consent, like every agent that has hooks, and OpenCode has no switch: Settings shows no row for it, because the device screen shows none of its sessions ([Presentation](#presentation)). Until the device screen can show them, a user cannot turn OpenCode on: in an installed app the consent set never contains it, so the plugins are never written and the plane never starts.
+
 ## Resources
 
 One row per resident read.

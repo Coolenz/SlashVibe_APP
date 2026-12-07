@@ -97,6 +97,27 @@ struct AgentMonitorDisplayProjectionTests {
     }
 
     @Test
+    func openCodeSessionStaysOffTheDeviceBoard() {
+        // The dashboard shows Claude Code, Codex and Grok Bot. An OpenCode session with a running turn builds no card
+        // (design/agents/opencode.md "Presentation").
+        let codex = presence(sessionKey: "codex", title: "Codex", lastActivityAt: now)
+        let openCodeID = SessionID(product: .openCode, productSessionID: "opencode")
+        let turnID = TurnID(sessionID: openCodeID, turnKey: "turn-opencode")
+        let openCode = AgentPresence(
+            session: SessionDescriptor(id: openCodeID, title: "OpenCode"),
+            turns: [turnID: Turn(
+                id: turnID, startedAt: now.addingTimeInterval(-30), taskPrompt: "OpenCode",
+                activityLog: TurnActivityLog(turnID: turnID), state: .working(lastActivityAt: now)
+            )]
+        )
+
+        let board = AgentMonitorDisplayProjection().makeTaskBoard(
+            from: snapshot([codex, openCode]), generatedAt: now)
+
+        #expect(board.cards.map(\.title) == ["Codex"])
+    }
+
+    @Test
     func codexProviderCodesFollowTheObservedSessionSurface() {
         var cli = presence(sessionKey: "cli", title: "Codex CLI", lastActivityAt: now)
         cli.surface = .cli
