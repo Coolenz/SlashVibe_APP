@@ -84,7 +84,7 @@ import Testing
     }
 
     private func hookObservations() throws -> [AgentObservation] {
-        let frames = try ConformanceHarness.frames(provider: "claude", scenario: "\(scenario).hook")
+        let frames = try ConformanceHarness.frames(for: .claudeCode, scenario: "\(scenario).hook")
         let result = ConformanceHarness.replay(
             frames: frames,
             order: Array(frames.indices),
@@ -95,9 +95,8 @@ import Testing
     }
 
     private func transcriptObservations() async throws -> [AgentObservation] {
-        let fixtureURL = AgentMonitoringFixturePaths
-            .conformanceFixturesDir(provider: "claude")
-            .appendingPathComponent("\(scenario).transcript.jsonl")
+        let claude = try #require(ConformanceHarness.binding(.claudeCode))
+        let fixtureURL = claude.fixturesDirectory.appendingPathComponent("\(scenario).transcript.jsonl")
         let now = Date(timeIntervalSince1970: 1_785_486_720)
         // Path: registry entry discovery -> tail pool replay. The fixture is copied into
         // `<projectsRoot>/-fixture/`, and the registry entry cwd is "/fixture" (matches after munging).

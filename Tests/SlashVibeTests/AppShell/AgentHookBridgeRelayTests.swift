@@ -3,6 +3,7 @@ import Foundation
 import SlashVibeDeviceProtocols
 import SlashVibeDomain
 import SlashVibeApplication
+@testable import SlashVibeApp
 @testable import SlashVibeInfrastructure
 import Testing
 
@@ -147,7 +148,8 @@ struct AgentHookBridgeRelayTests {
             expectedAnswers: ["Pick many": "Alpha, Gamma, custom text"]),
     ])
     func claudeQuestionWritebackEchoesOriginalToolInput(row: QuestionWritebackRow) async throws {
-        let root = try await runClaudeBlockingRelay(
+        let root = try await runBlockingRelay(
+            product: .claudeCode,
             stdin: Data(row.stdin.utf8), wire: Data(row.wire.utf8))
         let hookOutput = try #require(root["hookSpecificOutput"] as? [String: Any])
         let decision = try #require(hookOutput["decision"] as? [String: Any])
@@ -179,7 +181,7 @@ struct AgentHookBridgeRelayTests {
         let wire = Data("""
         {"kind":"approval","decision":"\(row.decision)"}
         """.utf8)
-        let root = try await runClaudeBlockingRelay(stdin: stdin, wire: wire)
+        let root = try await runBlockingRelay(product: .claudeCode, stdin: stdin, wire: wire)
 
         let hookOutput = try #require(root["hookSpecificOutput"] as? [String: Any])
         #expect(hookOutput["hookEventName"] as? String == "PermissionRequest")
@@ -193,19 +195,37 @@ struct AgentHookBridgeRelayTests {
         #expect(hookOutput["permissionDecision"] == nil)
     }
 
+    @Test(arguments: AgentProduct.allCases)
+    func relayAnswersInTheHookLanguageOfEveryAgentWithHooks(product: AgentProduct) async throws {
+        // The hook configuration starts the relay with the agent's provider string (`AgentProduct.hookSpec`). A source the relay
+        // cannot translate ends every blocking hook of that agent without a reply (design/data-plane.md "Where an agent is
+        // registered"). An agent without hooks starts no relay.
+        guard product.hookSpec != nil else { return }
+        let stdin = Data("""
+        {"session_id":"session-1","prompt_id":"turn-1","hook_event_name":"PermissionRequest",\
+        "tool_name":"Bash","tool_input":{"command":"echo hi"}}
+        """.utf8)
+        let wire = Data(#"{"kind":"approval","decision":"approve"}"#.utf8)
+
+        let reply = try await runBlockingRelay(product: product, stdin: stdin, wire: wire)
+
+        #expect(reply.isEmpty == false)
+    }
+
     // MARK: - Plan approval writeback (translation of ExitPlanMode's four options)
 
-    /// Run one claude blocking relay: stdin goes to the helper as is, the wire acts as the socket response,
-    /// and the parsed hook stdout root is returned. Covers the write-back branch of RelayResponseSerializer.
-    private func runClaudeBlockingRelay(
-        stdin: Data, wire: Data
+    /// Run one blocking relay of an agent: stdin goes to the helper as is, the wire acts as the socket response, and the parsed
+    /// hook stdout root is returned. Covers the write-back branch of RelayResponseSerializer.
+    private func runBlockingRelay(
+        product: AgentProduct, stdin: Data, wire: Data
     ) async throws -> [String: Any] {
+        let spec = try #require(product.hookSpec)
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("sv-relay-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let socketURL = directory.appendingPathComponent("claude.sock")
-        let transport = HookTransport(sockets: [.claudeCode: socketURL])
+        let socketURL = directory.appendingPathComponent("relay.sock")
+        let transport = HookTransport(sockets: [product: socketURL])
         await transport.activate()
         defer { Task { await transport.shutdown() } }
 
@@ -217,7 +237,7 @@ struct AgentHookBridgeRelayTests {
         let process = Process()
         process.executableURL = helperURL()
         process.arguments = [
-            "--source", "claude",
+            "--source", spec.provider,
             "--socket-path", socketURL.path,
             "--blocking",
         ]
@@ -288,7 +308,7 @@ struct AgentHookBridgeRelayTests {
             """.utf8)
         }
 
-        let root = try await runClaudeBlockingRelay(stdin: stdin, wire: wire)
+        let root = try await runBlockingRelay(product: .claudeCode, stdin: stdin, wire: wire)
         let hookOutput = try #require(root["hookSpecificOutput"] as? [String: Any])
         #expect(hookOutput["hookEventName"] as? String == "PermissionRequest")
         let decision = try #require(hookOutput["decision"] as? [String: Any])

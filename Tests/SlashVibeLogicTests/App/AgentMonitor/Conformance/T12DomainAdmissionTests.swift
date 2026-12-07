@@ -26,7 +26,7 @@ import Testing
 
     // MARK: - Scenario 1: persisted discovery is invisible, alive turns it present
 
-    @Test(arguments: [AgentProduct.codex, AgentProduct.claudeCode])
+    @Test(arguments: ConformanceHarness.hookScenarioAgents)
     func persistedDiscoveryStaysHiddenUntilAlivePromotes(product: AgentProduct) {
         let id = SessionID(product: product, productSessionID: "t12-hidden")
         var registry = AgentPresenceIndex()
@@ -51,7 +51,7 @@ import Testing
 
     // MARK: - Scenario 2: SessionStart direct does not turn present (ghost gate)
 
-    @Test(arguments: [AgentProduct.codex, AgentProduct.claudeCode])
+    @Test(arguments: ConformanceHarness.hookScenarioAgents)
     func directSessionStartStaysDiscovered(product: AgentProduct) {
         let id = SessionID(product: product, productSessionID: "t12-sessionstart")
         var registry = AgentPresenceIndex()
@@ -87,7 +87,7 @@ import Testing
 
     // MARK: - Scenario 3: ghost invariant — SessionStart/SessionEnd direct is never present
 
-    @Test(arguments: [AgentProduct.codex, AgentProduct.claudeCode])
+    @Test(arguments: ConformanceHarness.hookScenarioAgents)
     func directSessionStartOnUnknownBuildsDiscoveredNotActive(product: AgentProduct) {
         // Simulate the Claude #23932 ghost: send a spurious SessionStart direct for a session_id that does not exist on disk.
         // A ghost session_id never gets a non-SessionStart event.
@@ -126,7 +126,7 @@ import Testing
 
     // MARK: - Scenario 4: non-SessionStart direct is admitted directly on an unknown session (sub-second display)
 
-    @Test(arguments: [AgentProduct.codex, AgentProduct.claudeCode])
+    @Test(arguments: ConformanceHarness.hookScenarioAgents)
     func directTurnOnUnknownAdmitsActive(product: AgentProduct) {
         // resume / first-message scenario: after a tombstone pass-through or when a hook arrives before the ingress rescan,
         // the first direct event is UserPromptSubmit (.turn), not SessionStart.

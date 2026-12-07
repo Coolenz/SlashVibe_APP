@@ -20,9 +20,9 @@ import Testing
 
     private static let scenario = "t4-subagent-late-stop"
 
-    @Test(arguments: ["codex", "claude"])
-    func lateSubagentStopAttributesByAgentIDNotFrameContext(provider: String) throws {
-        let (steps, rejections) = try replayed(provider: provider)
+    @Test(arguments: ConformanceHarness.hookScenarioAgents)
+    func lateSubagentStopAttributesByAgentIDNotFrameContext(product: AgentProduct) throws {
+        let (steps, rejections) = try replayed(product: product)
         #expect(rejections.isEmpty)
         #expect(steps.count >= 5)
 
@@ -60,10 +60,10 @@ import Testing
     // MARK: - Helpers
 
     private func replayed(
-        provider: String
+        product: AgentProduct
     ) throws -> ([ConformanceHarness.ReducerStep], [HookAdapterRejection]) {
-        let binding = ConformanceHarness.binding(provider)
-        let frames = try ConformanceHarness.frames(provider: binding.name, scenario: Self.scenario)
+        let binding = try #require(ConformanceHarness.binding(product))
+        let frames = try ConformanceHarness.frames(for: product, scenario: Self.scenario)
         let result = ConformanceHarness.replayThroughReducer(frames: frames, adapter: binding.adapter)
         return (result.steps, result.rejections)
     }

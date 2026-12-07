@@ -15,10 +15,10 @@ import Testing
 
     private static let scenario = "t5-invalid-frames"
 
-    @Test(arguments: ["codex", "claude"])
-    func everyMalformedFrameIsRejectedWithDistinctDiagnosis(provider: String) throws {
-        let binding = ConformanceHarness.binding(provider)
-        let frames = try ConformanceHarness.frames(provider: binding.name, scenario: Self.scenario)
+    @Test(arguments: ConformanceHarness.hookScenarioAgents)
+    func everyMalformedFrameIsRejectedWithDistinctDiagnosis(product: AgentProduct) throws {
+        let binding = try #require(ConformanceHarness.binding(product))
+        let frames = try ConformanceHarness.frames(for: product, scenario: Self.scenario)
         #expect(frames.count >= 4)
 
         let result = ConformanceHarness.replay(

@@ -46,17 +46,17 @@ import Testing
         }
     }
 
-    @Test(arguments: ["codex", "claude"])
-    func baselineOrderBindsEachPermissionToItsContentMatchingTool(provider: String) throws {
-        let result = try replayed(order: .baseline, provider: provider)
+    @Test(arguments: ConformanceHarness.hookScenarioAgents)
+    func baselineOrderBindsEachPermissionToItsContentMatchingTool(product: AgentProduct) throws {
+        let result = try replayed(order: .baseline, product: product)
 
         #expect(result.rejections.isEmpty)
         assertApprovalsBoundByContent(result)
     }
 
-    @Test(arguments: ["codex", "claude"])
-    func permissionsArrivingBeforePreToolsStayUnboundAndApprovable(provider: String) throws {
-        let result = try replayed(order: .permissionsFirst, provider: provider)
+    @Test(arguments: ConformanceHarness.hookScenarioAgents)
+    func permissionsArrivingBeforePreToolsStayUnboundAndApprovable(product: AgentProduct) throws {
+        let result = try replayed(order: .permissionsFirst, product: product)
 
         #expect(result.rejections.isEmpty)
         let approvals = ConformanceHarness.approvalRequests(in: result)
@@ -68,18 +68,18 @@ import Testing
         }
     }
 
-    @Test(arguments: ["codex", "claude"])
-    func permutedArrivalBindsByContentNotFIFO(provider: String) throws {
+    @Test(arguments: ConformanceHarness.hookScenarioAgents)
+    func permutedArrivalBindsByContentNotFIFO(product: AgentProduct) throws {
         // B's approval arrives first: pure FIFO would mis-bind it to A's tool_use_id (root cause of the deadlock).
-        let result = try replayed(order: .permuted, provider: provider)
+        let result = try replayed(order: .permuted, product: product)
 
         #expect(result.rejections.isEmpty)
         assertApprovalsBoundByContent(result)
     }
 
-    @Test(arguments: ["codex", "claude"])
-    func reversedArrivalNeverRejectsAnyFrame(provider: String) throws {
-        let result = try replayed(order: .reversed, provider: provider)
+    @Test(arguments: ConformanceHarness.hookScenarioAgents)
+    func reversedArrivalNeverRejectsAnyFrame(product: AgentProduct) throws {
+        let result = try replayed(order: .reversed, product: product)
 
         #expect(result.rejections.isEmpty)
         #expect(result.deliveries.count == 4)
@@ -89,10 +89,10 @@ import Testing
 
     private func replayed(
         order: ArrivalOrder,
-        provider: String
+        product: AgentProduct
     ) throws -> ConformanceHarness.ReplayResult {
-        let binding = ConformanceHarness.binding(provider)
-        let frames = try ConformanceHarness.frames(provider: binding.name, scenario: Self.scenario)
+        let binding = try #require(ConformanceHarness.binding(product))
+        let frames = try ConformanceHarness.frames(for: product, scenario: Self.scenario)
         return ConformanceHarness.replay(
             frames: frames,
             order: order.indices(for: frames),

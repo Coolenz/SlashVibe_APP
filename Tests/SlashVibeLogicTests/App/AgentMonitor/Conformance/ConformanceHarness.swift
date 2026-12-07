@@ -58,6 +58,7 @@ enum ConformanceHarness {
         case missingPayloads(scenario: String)
         case missingContexts(scenario: String)
         case undecodableContext(scenario: String, line: Int)
+        case noHookLane(AgentProduct)
 
         var description: String {
             switch self {
@@ -67,28 +68,68 @@ enum ConformanceHarness {
                 return "conformance fixture missing contexts: \(scenario)"
             case .undecodableContext(let scenario, let line):
                 return "conformance fixture undecodable context: \(scenario) line \(line)"
+            case .noHookLane(let product):
+                return "\(product) has no hook lane and takes part in no hook scenario"
             }
         }
     }
 
+    /// An agent's place in the shared hook scenarios: its adapter, and where its samples are.
     struct ProviderBinding {
-        let name: String
+        let product: AgentProduct
         let adapter: any HookObservationAdapter.Type
+        /// The folder of the agent's samples under `Tests/Fixtures/AgentMonitor/conformance/`.
+        let fixtures: String
+
+        var fixturesDirectory: URL {
+            AgentMonitoringFixturePaths.conformanceFixturesDir(provider: fixtures)
+        }
     }
 
-    /// Registered providers. When a new provider is onboarded, register it explicitly here; an unregistered name fails directly —
-    /// forces every provider to make an explicit decision about "which scenarios to register into" (a sparse matrix is the expected shape).
-    static func binding(_ name: String) -> ProviderBinding {
-        switch name {
-        case "codex":
-            return ProviderBinding(name: name, adapter: CodexObservationAdapter.self)
-        case "claude":
-            return ProviderBinding(name: name, adapter: ClaudeObservationAdapter.self)
-        case "opencode":
-            return ProviderBinding(name: name, adapter: OpenCodeObservationAdapter.self)
-        default:
-            preconditionFailure("unregistered conformance provider: \(name)")
+    /// An agent's adapter for the hook lane (design/data-plane.md "Hook lane declarations"). The switch is exhaustive: an agent
+    /// added to `AgentProduct` says here whether it has hooks. Grok Bot has none and takes part in no hook scenario.
+    static func binding(_ product: AgentProduct) -> ProviderBinding? {
+        switch product {
+        case .claudeCode:
+            return ProviderBinding(product: product, adapter: ClaudeObservationAdapter.self, fixtures: "claude")
+        case .codex:
+            return ProviderBinding(product: product, adapter: CodexObservationAdapter.self, fixtures: "codex")
+        case .openCode:
+            return ProviderBinding(product: product, adapter: OpenCodeObservationAdapter.self, fixtures: "opencode")
+        case .grokBot:
+            return nil
         }
+    }
+
+    /// Why an agent with a hook lane takes part in no shared scenario.
+    enum HookScenarioExemption: Equatable, CustomStringConvertible {
+        /// The agent has no samples under `Tests/Fixtures/AgentMonitor/conformance/`.
+        case noSamples
+
+        var description: String {
+            switch self {
+            case .noSamples: "no samples under Tests/Fixtures/AgentMonitor/conformance/"
+            }
+        }
+    }
+
+    /// The agents with a hook lane that no shared scenario runs for, each with its reason. An agent joins the scenarios by itself
+    /// when its entry is removed. `ConformanceRegistrationTests` fails when a `.noSamples` entry outlives the samples.
+    static let hookScenarioExemptions: [AgentProduct: HookScenarioExemption] = [
+        .openCode: .noSamples,
+    ]
+
+    /// The agents every shared hook scenario runs for: each agent with a hook lane that has no exemption.
+    static let hookScenarioAgents: [AgentProduct] = AgentProduct.allCases.filter { product in
+        binding(product) != nil && hookScenarioExemptions[product] == nil
+    }
+
+    /// Reads `fixtures/conformance/<agent>/<scenario>.{payloads,contexts}.jsonl` for an agent with a hook lane.
+    static func frames(for product: AgentProduct, scenario: String) throws -> [Frame] {
+        guard let binding = binding(product) else {
+            throw FixtureError.noHookLane(product)
+        }
+        return try frames(provider: binding.fixtures, scenario: scenario)
     }
 
     // MARK: - Fixture loading

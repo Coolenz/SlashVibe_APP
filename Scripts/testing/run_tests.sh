@@ -194,6 +194,10 @@ if [[ -z "${SLASHVIBE_TEST_CHILD:-}" ]]; then
     # Then run the single-file length check: non-blank, non-comment effective lines <= 400, exempting the Localization string tables
     "$ROOT_DIR/Scripts/checks/check_file_length.sh"
 
+    # Then the agent onboarding criterion: no comparison of the agent by name in the monitoring path of the Application layer
+    # (docs/modules/AgentMonitoring/design/data-plane.md "Onboarding criterion")
+    "$ROOT_DIR/Scripts/checks/check_agent_onboarding.sh"
+
     # Test declarations per domain: a count for information, there is no quota (docs/architecture/testing.md "Running")
     "$ROOT_DIR/Scripts/checks/check_test_budget.sh" --report
 

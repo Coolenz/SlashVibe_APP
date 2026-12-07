@@ -19,12 +19,13 @@ import Testing
 
     @Test
     func ambientFrameWithoutIdentityAnchorIsIgnoredNotRejected() throws {
-        let frames = try ConformanceHarness.frames(provider: "codex", scenario: "t3-ambient-frame")
+        let codex = try #require(ConformanceHarness.binding(.codex))
+        let frames = try ConformanceHarness.frames(for: .codex, scenario: "t3-ambient-frame")
         #expect(frames.count == 2)
 
         let (steps, rejections) = ConformanceHarness.replayThroughReducer(
             frames: frames,
-            adapter: ConformanceHarness.binding("codex").adapter
+            adapter: codex.adapter
         )
 
         // Ignoring the whole frame ≠ rejecting: no rejection record is produced
