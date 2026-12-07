@@ -33,8 +33,8 @@ enum SimulatedDeviceError: Error {
 
 /// Simulated device: acts as a SlashVibe device endpoint on the Mac. To the host it is one device on several ports — transport, projection publishing, and plugin input:
 /// keys, joystick, and on-screen intents in the window are upstream events, and the dashboard snapshot is composed through `USBSnapshotTransactionChain`
-/// (the same transaction chain as the real device link) into V6 snapshot transactions fed to the firmware rendering library, so on the device side, from CRC, result digest, and version chain to
-/// the task pool, it is byte-for-byte identical to the real device. This is one branch of publish-subscribe and does not go through fragmentation, acknowledgements, and retransmission — the rendering library is an in-process call
+/// (the same transaction chain as the real device link) into V6 snapshot transactions fed to the firmware rendering library. The renderer uses its own set of supported task provider codes.
+/// This branch skips fragmentation, acknowledgements, and retransmission — the rendering library is an in-process call
 /// with no serial line that can drop frames; when rejected, the baseline is dropped and the next one sends a full rebuild. Non-dashboard modes such as voice have no dashboard transaction,
 /// and the mirror keeps the last committed picture.
 ///
@@ -185,10 +185,12 @@ public final class SimulatedDevice: SimulatedEndpointLifecycle {
     /// Compose the dashboard snapshot into a transaction and feed it to the rendering library. Coordinator publishing and read-only monitoring's direct feed share the same transaction chain.
     private func submit(_ snapshot: DisplaySnapshot) -> MirrorSubmission {
         guard let renderer else { return .noScreen }
+        var rendererSnapshot = snapshot
+        rendererSnapshot.taskBoard = snapshot.taskBoard?.usingBundledRendererTaskProviders()
         let transaction: USBSnapshotTransaction
         do {
             guard case .transaction(let made) = try chain.makeTransaction(
-                for: snapshot, taskCapacity: Self.taskCapacity) else { return .unchanged }
+                for: rendererSnapshot, taskCapacity: Self.taskCapacity) else { return .unchanged }
             transaction = made
         } catch USBSnapshotError.unsupportedMode, USBSnapshotError.missingTaskBoard {
             return .unchanged

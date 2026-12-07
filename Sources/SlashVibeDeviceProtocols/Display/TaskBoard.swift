@@ -168,4 +168,14 @@ public struct TaskBoardSnapshot: Sendable, Equatable, Codable {
         self.tokenMetrics = tokenMetrics
         self.generatedAt = generatedAt
     }
+
+    /// Provider codes accepted by the bundled macOS Screen renderer. See
+    /// docs/modules/Device/links/SV-cdc-display-downlink.md, “Snapshot downlink and acknowledgement”.
+    public func usingBundledRendererTaskProviders() -> Self {
+        var board = self
+        for index in cards.indices where cards[index].provider.rawValue > ScreenTaskProvider.codexApp.rawValue {
+            board.cards[index].provider = cards[index].provider == .grokBot ? .geminiCLI : .unknown
+        }
+        return board
+    }
 }

@@ -90,13 +90,14 @@ final class DeviceFirmwareRenderer {
         SlashVibeLog.log("firmware preview unavailable \(detail)", category: .display, level: .error)
     }
 
-    /// The dashboard JSON already carries the numeric task provider. Add the firmware's task ID and numeric status.
-    func show(_ board: TaskBoardSnapshot, for client: Client) {
+    /// The rendering library's JSON requires a numeric task provider, task ID, and numeric status.
+    func show(_ snapshot: TaskBoardSnapshot, for client: Client) {
         if boardClient != client {
             boardClient = client
             simulatorEpoch &+= 1
         }
         sequence += 1
+        let board = snapshot.usingBundledRendererTaskProviders()
         let states: [BoardState: Int] = [.idle: 0, .run: 1, .check: 2, .input: 3, .approve: 4, .error: 5]
         do {
             var root = try JSONSerialization.jsonObject(with: JSONEncoder().encode(board)) as! [String: Any]
