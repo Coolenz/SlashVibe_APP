@@ -67,6 +67,7 @@ enum AgentComposition {
         projectionPort: any DisplayProjectionTransport,
         simulatedDevice: (any SimulatedEndpointLifecycle)?,
         settingsPort: any ScreenSettingsTransport,
+        setDeviceSpeakerVolumeUSBRegistryID: @escaping @Sendable (UInt64?) -> Void,
         debugPort: any ScreenDebugTransport,
         maintenancePort: any FirmwareMaintenanceSessionStarter & ScreenFirmwareDeviceInspector & ScreenFirmwareDeviceRestartPort,
         providerTokenUsageReader: any ProviderTokenUsageSource,
@@ -294,7 +295,12 @@ enum AgentComposition {
                     let stored = UserDefaults.standard.integer(forKey: key)
                     return UInt8(min(max(stored, 20), 100))
                 },
-                persist: { UserDefaults.standard.set(Int($0), forKey: AppPreferenceKeys.DeviceScreen.brightness) })
+                persist: { UserDefaults.standard.set(Int($0), forKey: AppPreferenceKeys.DeviceScreen.brightness) }),
+            legacySpeakerVolume: {
+                UInt16((SpeakerVolume.gain(from: .standard) *
+                        Double(EmbeddedScreenSpeakerVolume.maximumBasisPoints)).rounded())
+            },
+            setDeviceSpeakerVolumeUSBRegistryID: setDeviceSpeakerVolumeUSBRegistryID
         )
         let screenFirmwareUpdate = ScreenFirmwareUpdateComposition.make(
             provider: maintenancePort,

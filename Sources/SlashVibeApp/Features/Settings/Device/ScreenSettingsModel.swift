@@ -9,6 +9,11 @@ final class ScreenSettingsModel: ObservableObject {
 
     private let coordinator: ScreenSettingsCoordinator
     private var settingsTask: Task<Void, Never>?
+    private typealias SpeakerVolumeIntent = (basisPoints: UInt16, generation: EndpointBindingGeneration)
+    private var pendingSpeakerVolume: SpeakerVolumeIntent?
+    private var readySpeakerVolume: SpeakerVolumeIntent?
+    private var speakerVolumeDebounce: Task<Void, Never>?
+    private var speakerVolumeTask: Task<Void, Never>?
 
     init(coordinator: ScreenSettingsCoordinator) {
         self.coordinator = coordinator
@@ -31,7 +36,9 @@ final class ScreenSettingsModel: ObservableObject {
             authoritative: snapshot.authoritative,
             draft: draft,
             pendingRequestID: nil,
-            failure: nil
+            failure: nil,
+            speakerVolume: snapshot.speakerVolume,
+            speakerVolumeBindingGeneration: snapshot.speakerVolumeBindingGeneration
         )
         let updatedDraft = draft
         enqueue { coordinator in
@@ -54,6 +61,34 @@ final class ScreenSettingsModel: ObservableObject {
     /// Brightness send entry (always-shown row in the device chapter): idempotent push, and the coordinator records the desired value and redelivers when unreachable or in flight.
     func setBrightness(_ percent: UInt8) {
         enqueue { coordinator in await coordinator.setBrightness(percent) }
+    }
+
+    func setSpeakerVolume(_ basisPoints: UInt16) {
+        guard let generation = snapshot.speakerVolumeBindingGeneration else { return }
+        readySpeakerVolume = nil
+        pendingSpeakerVolume = (basisPoints, generation)
+        speakerVolumeDebounce?.cancel()
+        speakerVolumeDebounce = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.flushSpeakerVolume()
+        }
+    }
+
+    func flushSpeakerVolume() {
+        speakerVolumeDebounce?.cancel()
+        speakerVolumeDebounce = nil
+        guard let pending = pendingSpeakerVolume else { return }
+        pendingSpeakerVolume = nil
+        readySpeakerVolume = pending
+        guard speakerVolumeTask == nil else { return }
+        speakerVolumeTask = Task { [weak self, coordinator] in
+            while let request = self?.readySpeakerVolume {
+                self?.readySpeakerVolume = nil
+                await coordinator.setSpeakerVolume(request.basisPoints, bindingGeneration: request.generation)
+            }
+            self?.speakerVolumeTask = nil
+        }
     }
 
     func waitForPendingOperations() async {

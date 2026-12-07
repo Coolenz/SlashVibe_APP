@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import os
 import SlashVibeApplication
 import SlashVibeDomain
 import SlashVibeDeviceProtocols
@@ -98,12 +99,22 @@ struct AppDependencies {
         let learnedWordToast = LearnedWordToastController(dictionary: dictionary.coordinator)
         self.learnedWordToast = learnedWordToast
         let records = RecordsComposition.make(database: appDatabase)
+        let deviceSpeakerVolumeUSBRegistryID = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
         let devicePlugins = DevicePluginComposition.make(
             deviceRuntime: deviceRuntime,
             deviceMicrophone: physicalControls.pluginDeviceMicAudioInputSource,
             simulatedAudio: simulatedAudio,
             simulatedDisplaySink: simulatedDisplaySink,
             systemMicAudioInputSource: physicalControls.pluginSystemMicAudioInputSource,
+            physicalSpeaker: UACSpeakerOutput(deviceProvider: {
+                SlashVibeUACDeviceCatalog.slashVibeSpeakerDevice(
+                    preferredUSBRegistryID: deviceSpeakerVolumeUSBRegistryID.withLock { $0 })
+            }, deviceVolumeProvider: { outputUSBRegistryID in
+                guard let outputUSBRegistryID,
+                      deviceSpeakerVolumeUSBRegistryID.withLock({ $0 == outputUSBRegistryID })
+                else { return SpeakerVolume.gain(from: .standard) }
+                return 1
+            }),
             isSystemInputAvailable: { AudioInputDeviceCatalog.defaultInputDevice() != nil },
             isMicrophonePermissionGranted: {
                 physicalControls.pluginSystemMicAudioInputSource.currentRecordPermissionStatus() == .granted
@@ -184,6 +195,7 @@ struct AppDependencies {
             projectionPort: projectionPort,
             simulatedDevice: simulatedDevice,
             settingsPort: settingsPort,
+            setDeviceSpeakerVolumeUSBRegistryID: { id in deviceSpeakerVolumeUSBRegistryID.withLock { $0 = id } },
             debugPort: debugPort,
             maintenancePort: maintenancePort,
             providerTokenUsageReader: usageStats.providerTokenUsageReader,

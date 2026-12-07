@@ -10,6 +10,7 @@ public struct SlashVibeUACAudioDeviceDescriptor: Sendable, Equatable, Identifiab
     public let vendorID: UInt16?
     public let productID: UInt16?
     public let productName: String?
+    public let physicalUSBRegistryID: UInt64?
 
     public var id: String { uid }
 
@@ -21,7 +22,8 @@ public struct SlashVibeUACAudioDeviceDescriptor: Sendable, Equatable, Identifiab
         modelUID: String? = nil,
         vendorID: UInt16? = nil,
         productID: UInt16? = nil,
-        productName: String? = nil
+        productName: String? = nil,
+        physicalUSBRegistryID: UInt64? = nil
     ) {
         self.uid = uid
         self.name = name
@@ -31,6 +33,7 @@ public struct SlashVibeUACAudioDeviceDescriptor: Sendable, Equatable, Identifiab
         self.vendorID = vendorID
         self.productID = productID
         self.productName = productName
+        self.physicalUSBRegistryID = physicalUSBRegistryID
     }
 
     public var isSlashVibeUAC: Bool {

@@ -247,6 +247,8 @@ public struct ScreenConnectionState: Sendable, Equatable, Codable {
     public var phase: ScreenConnectionPhase
     public var deviceInfo: ScreenDeviceInfo?
     public var bindingGeneration: EndpointBindingGeneration?
+    /// USB device node for the current macOS enumeration. It ties the physical CDC port to the audio interface on the same board.
+    public var physicalUSBRegistryID: UInt64?
     public var reason: String?
     public var updatedAt: Date
 
@@ -254,12 +256,14 @@ public struct ScreenConnectionState: Sendable, Equatable, Codable {
         phase: ScreenConnectionPhase,
         deviceInfo: ScreenDeviceInfo? = nil,
         bindingGeneration: EndpointBindingGeneration? = nil,
+        physicalUSBRegistryID: UInt64? = nil,
         reason: String? = nil,
         updatedAt: Date = Date()
     ) {
         self.phase = phase
         self.deviceInfo = deviceInfo
         self.bindingGeneration = bindingGeneration
+        self.physicalUSBRegistryID = physicalUSBRegistryID
         self.reason = reason
         self.updatedAt = updatedAt
     }
