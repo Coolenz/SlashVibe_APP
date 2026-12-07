@@ -238,6 +238,11 @@ final class ClaudeReadLayerWorld: @unchecked Sendable {
 
     /// Writes a transcript: `<projectsRoot>/-tmp-proj/<sid>.jsonl` (in-line cwd=/tmp/proj,
     /// the source hits it via munge derivation).
+    static func transcriptURL(dirs: ClaudeReadLayerFixtureDirs, name: String) -> URL {
+        dirs.projectsRoot.appendingPathComponent("-tmp-proj", isDirectory: true)
+            .appendingPathComponent("\(name).jsonl")
+    }
+
     static func writeTranscript(
         dirs: ClaudeReadLayerFixtureDirs,
         name: String,

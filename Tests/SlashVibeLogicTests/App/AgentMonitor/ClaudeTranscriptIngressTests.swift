@@ -424,6 +424,34 @@ import SlashVibeDomain
         #expect(!(await world.ingress.isTracked(sessionKey: Self.defaultSessionName)))
     }
 
+    @Test(.bug(id: "docs/pitfalls/actor-double-discovery-across-await.md",
+               "Two list sources deliver one new session while its first discovery is suspended: the session is claimed twice and keeps a second tail"))
+    func concurrentDeliveriesOfOneNewSessionDiscoverItOnce() async throws {
+        // The registry source and a GUI store source can deliver the same session while the first discovery is suspended. A
+        // second discovery would start a second tail and emit the claim twice.
+        let name = "delivered-twice"
+        let modifiedAt = Self.now.addingTimeInterval(-3_600)
+        let world = try await ClaudeReadLayerWorld.make(
+            registryLivePIDs: { [6001] },
+            clock: { Self.now }
+        ) { dirs in
+            _ = try ClaudeReadLayerWorld.writeTranscript(
+                dirs: dirs, name: name, lines: [humanLine], modifiedAt: modifiedAt)
+        }
+        defer { Task { await world.teardown() } }
+        let sessionID = SessionID(product: .claudeCode, productSessionID: name)
+        let entry = SessionManifestEntry(
+            sessionID: sessionID, title: nil, lastActivityAt: modifiedAt,
+            recordPath: ClaudeReadLayerWorld.transcriptURL(dirs: world.dirs, name: name))
+
+        async let first: Void = world.ingress.admit(entry, origin: .registry, now: Self.now)
+        async let second: Void = world.ingress.admit(entry, origin: .registry, now: Self.now)
+        _ = await (first, second)
+
+        let observations = await world.flatBatches()
+        #expect(observations.filter { $0.payload == .session(.started) }.count == 1)
+    }
+
     @Test
     func evictSkippedWhileDeactivated() async throws {
         // While the gate is deactivated the eviction tick must idle: no eviction, no reachability probe (pgrep, etc.) —

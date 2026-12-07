@@ -337,6 +337,9 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
         } else {
             anchor = nil
         }
+        // The registry source and a GUI store source are separate streams and can both deliver a session while the first
+        // discovery is suspended above. The second delivery must not start a second tail.
+        guard tracked[sessionKey] == nil else { return }
         tracked[sessionKey] = TrackedTranscript(
             fileURL: transcriptURL,
             title: meta.title,
@@ -369,6 +372,8 @@ public actor ClaudeTranscriptIngress: PersistedSessionOwner {
         now: Date
     ) async {
         guard let guiEntry = await guiSessionEntry(forCliSessionID: sessionKey) else { return }
+        // A concurrent delivery may have discovered the session meanwhile, as a GUI-only session or through its transcript.
+        guard trackedGuiOnly[sessionKey] == nil, tracked[sessionKey] == nil else { return }
         trackedGuiOnly[sessionKey] = TrackedGUIOnlySession(
             fileURL: guiEntry.fileURL,
             title: guiEntry.title,
