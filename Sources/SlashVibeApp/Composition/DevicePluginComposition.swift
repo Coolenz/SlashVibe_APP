@@ -65,6 +65,7 @@ enum DevicePluginComposition {
                      simulatedAudio: SimulatedDeviceAudio?,
                      simulatedDisplaySink: SimulatedDeviceDisplaySink,
                      systemMicAudioInputSource: any AudioInputSource,
+                     physicalSpeaker: any DevicePluginSpeakerSinkPort,
                      isSystemInputAvailable: @escaping @Sendable () -> Bool,
                      isMicrophonePermissionGranted: @escaping @Sendable () -> Bool,
                      language: String) -> Result {
@@ -82,9 +83,7 @@ enum DevicePluginComposition {
         // for the simulated device it is the input and output devices the user selected.
         let deviceAudio = ActiveDeviceAudio(
             physicalMicrophone: deviceMicrophone,
-            physicalSpeaker: UACSpeakerOutput(volumeProvider: {
-                SpeakerVolume.gain(from: .standard)
-            }),
+            physicalSpeaker: physicalSpeaker,
             simulatedMicrophone: simulatedAudio?.makeMicrophone(outputSampleRateProvider: { 16_000 }),
             simulatedSpeaker: simulatedAudio?.speaker)
         let coordinator = DevicePluginCoordinator(

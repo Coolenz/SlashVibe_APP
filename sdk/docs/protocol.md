@@ -840,10 +840,9 @@ playback only makes the host drop the excess. When KEY4 switches to another
 source, your display session ends (`switched`) and speaker playback stops; while
 the device shows its local menu, the host drops your audio and resumes later.
 
-The host plays your samples as sent, scaled only by one global volume that the
-user sets in the app, the same for every plugin. To make your audio louder or
-quieter than other plugins', scale the sample amplitudes yourself before
-sending.
+Playback uses the same user-controlled speaker volume for every plugin. To make
+your audio louder or quieter relative to other plugins, scale the sample
+amplitudes before sending.
 
 ## 6. Session and subscription rules
 

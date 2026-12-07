@@ -118,7 +118,8 @@ struct SettingsContinuousView: View {
                                     onRepair: { repairPresented = true },
                                     onConnectionHelp: { connectionHelpPresented = true })
                                 ScreenBrightnessSection(screenSettingsCoordinator: appServices.screenSettingsCoordinator)
-                                SpeakerVolumeSection()
+                                SpeakerVolumeSection(screenSettingsCoordinator: appServices.screenSettingsCoordinator,
+                                    device: appServices.displayCoordinator)
                                 // Ordering of the Agent session list on the device (it belongs to the device section).
                                 sessionOrderingSection
                                 // Ordinary users need only these in this chapter: whether it is connected, the firmware version, whether there is an update (the overview above).

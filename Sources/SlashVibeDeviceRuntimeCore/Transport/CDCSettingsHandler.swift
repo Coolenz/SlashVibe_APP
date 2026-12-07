@@ -30,11 +30,12 @@ final class CDCSettingsHandler: @unchecked Sendable {
 
     func send(
         _ command: ScreenSettingsCommand,
-        using control: CDCControlMessageClient
+        using control: CDCControlMessageClient,
+        writer: CDCControlMessageClient.FrameWriter? = nil
     ) async throws {
         switch command.kind {
         case .getSnapshot:
-            let snapshot = try await readSnapshot(using: control)
+            let snapshot = try await readSnapshot(using: control, writer: writer)
             publish(Self.response(
                 snapshot: snapshot,
                 requestID: command.requestID,
@@ -43,16 +44,19 @@ final class CDCSettingsHandler: @unchecked Sendable {
                 detail: 0
             ))
         case .applyPatch:
+            let allowsCachedReadback = command.speakerVolumeBasisPoints == nil && writer == nil
             let fields: [String: PluginLinkJSON]
             do {
                 fields = try await control.request(
                     USBScreenSettingsControl.apply,
                     args: USBScreenSettingsControl.args(for: command),
-                    timeout: Self.applyTimeout
+                    timeout: Self.applyTimeout,
+                    writer: writer
                 )
             } catch CDCControlMessageError.device(let failure) {
                 let status = USBScreenSettingsControl.status(forDeviceCode: failure.code)
-                let snapshot = try await reconciledSnapshot(using: control)
+                let snapshot = try await reconciledSnapshot(
+                    using: control, writer: writer, allowCached: allowsCachedReadback)
                 publish(Self.response(
                     snapshot: snapshot,
                     requestID: command.requestID,
@@ -64,7 +68,8 @@ final class CDCSettingsHandler: @unchecked Sendable {
             } catch CDCControlMessageError.timeout {
                 // The write may already have taken effect: read back first, then hand to the coordinator as result-unknown, to avoid blind replay.
                 do {
-                    let snapshot = try await reconciledSnapshot(using: control)
+                    let snapshot = try await reconciledSnapshot(
+                        using: control, writer: writer, allowCached: allowsCachedReadback)
                     publish(Self.response(
                         snapshot: snapshot,
                         requestID: command.requestID,
@@ -94,11 +99,12 @@ final class CDCSettingsHandler: @unchecked Sendable {
     }
 
     private func readSnapshot(
-        using control: CDCControlMessageClient
+        using control: CDCControlMessageClient,
+        writer: CDCControlMessageClient.FrameWriter?
     ) async throws -> ScreenSettingsSnapshot {
         let fields: [String: PluginLinkJSON]
         do {
-            fields = try await control.request(USBScreenSettingsControl.read, timeout: Self.readTimeout)
+            fields = try await control.request(USBScreenSettingsControl.read, timeout: Self.readTimeout, writer: writer)
         } catch {
             throw Self.transportError(error)
         }
@@ -118,12 +124,14 @@ final class CDCSettingsHandler: @unchecked Sendable {
     /// Read back the current settings after a write is rejected by the device. The device writes the new value only into the authoritative snapshot; for both conflicts and failures, read first,
     /// and the coordinator then merges the user's draft by state. When the read fails, keep the snapshot from the most recent successful read.
     private func reconciledSnapshot(
-        using control: CDCControlMessageClient
+        using control: CDCControlMessageClient,
+        writer: CDCControlMessageClient.FrameWriter?,
+        allowCached: Bool
     ) async throws -> ScreenSettingsSnapshot {
         do {
-            return try await readSnapshot(using: control)
+            return try await readSnapshot(using: control, writer: writer)
         } catch {
-            guard let lastSnapshot = lock.withLock({ lastSnapshot }) else { throw error }
+            guard allowCached, let lastSnapshot = lock.withLock({ lastSnapshot }) else { throw error }
             return lastSnapshot
         }
     }

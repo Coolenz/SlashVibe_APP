@@ -20,6 +20,8 @@ enum CDCControlMessageError: Error, Equatable, Sendable {
 /// the serial connection changes; `reset()` is not called during a maintenance handover or while re-binding the device business session.
 /// Requests are sent one at a time in call order: the device executes only one action at a time, and there are only two reply slots.
 final class CDCControlMessageClient: @unchecked Sendable {
+    typealias FrameWriter = @Sendable (Data) async throws -> Void
+
     struct Configuration: Sendable {
         /// Wait deadline of a read request. Action-type requests are given a longer deadline by the caller per the device's action deadline.
         var readTimeout: Duration
@@ -37,7 +39,7 @@ final class CDCControlMessageClient: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private let write: @Sendable (Data) async throws -> Void
+    private let write: FrameWriter
     private let configuration: Configuration
     private let queue = CDCAsyncLock()
     private var pending: [UInt32: Pending] = [:]
@@ -50,8 +52,8 @@ final class CDCControlMessageClient: @unchecked Sendable {
     /// Count of address 2 bodies that cannot be decoded, only increasing, zeroed by `reset()`.
     private(set) var malformedReplyCount: UInt = 0
 
-    /// `write` hands one complete frame of wire bytes to the serial port; the error it throws is returned to the caller unchanged.
-    init(write: @escaping @Sendable (Data) async throws -> Void, configuration: Configuration = Configuration()) {
+    /// `write` 负责把一帧完整的线上字节交给串口；它抛出的错误原样返回给调用方。
+    init(write: @escaping FrameWriter, configuration: Configuration = Configuration()) {
         self.write = write
         self.configuration = configuration
     }
@@ -76,12 +78,13 @@ final class CDCControlMessageClient: @unchecked Sendable {
     func request(
         _ method: USBControlMethod,
         args: PluginLinkJSON = .object([:]),
-        timeout: Duration? = nil
+        timeout: Duration? = nil,
+        writer: FrameWriter? = nil
     ) async throws -> [String: PluginLinkJSON] {
         try await serialized {
             let request = try USBControlMessageRequest(
                 id: self.allocateID(), target: method.target, method: method.name, args: args)
-            return try await self.exchange(request, timeout: timeout ?? self.configuration.readTimeout)
+            return try await self.exchange(request, timeout: timeout ?? self.configuration.readTimeout, writer: writer)
         }
     }
 
@@ -168,10 +171,12 @@ final class CDCControlMessageClient: @unchecked Sendable {
         }
     }
 
-    private func exchange(_ request: USBControlMessageRequest, timeout: Duration) async throws -> [String: PluginLinkJSON] {
+    private func exchange(
+        _ request: USBControlMessageRequest, timeout: Duration, writer: FrameWriter? = nil
+    ) async throws -> [String: PluginLinkJSON] {
         let waiting = try register(request)
         defer { _ = lock.withLock { pending.removeValue(forKey: request.id) } }
-        try await write(USBHDLCFrameCodec.encode(USBHDLCFrame(address: .controlMessage, body: request.body)))
+        try await (writer ?? write)(USBHDLCFrameCodec.encode(USBHDLCFrame(address: .controlMessage, body: request.body)))
         guard let reply = await waiting.response.wait(timeout: timeout) else {
             throw CDCControlMessageError.timeout(method: request.method)
         }

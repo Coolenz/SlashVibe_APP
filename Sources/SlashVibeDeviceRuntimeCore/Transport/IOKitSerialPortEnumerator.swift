@@ -27,14 +27,27 @@ enum IOKitSerialPortEnumerator {
                 path: path,
                 vendorID: registryNumber(usbDevice, key: "idVendor")?.uint16Value,
                 productID: registryNumber(usbDevice, key: "idProduct")?.uint16Value,
-                productName: registryString(usbDevice, key: "USB Product Name")
+                productName: registryString(usbDevice, key: "USB Product Name"),
+                physicalUSBRegistryID: registryEntryID(usbDevice)
             ))
         }
         return result
     }
 
-    /// USB device ancestor of a serial node: the AppleUSBACM parent chain is interface → device.
-    /// The returned reference is released by the caller; intermediate references are released while walking up.
+    static func physicalUSBRegistryID(forPath path: String) -> UInt64? {
+        let matching = candidates().filter { $0.path == path }
+        guard matching.count == 1 else { return nil }
+        return matching[0].physicalUSBRegistryID
+    }
+
+    private static func registryEntryID(_ entry: io_registry_entry_t) -> UInt64? {
+        var id: UInt64 = 0
+        guard IORegistryEntryGetRegistryEntryID(entry, &id) == KERN_SUCCESS, id != 0 else { return nil }
+        return id
+    }
+
+    /// 串口节点的 USB 设备祖先：AppleUSBACM 的父链是接口 → 设备。
+    /// 返回的引用由调用方释放；中间层引用在向上走时释放。
     private static func usbHostAncestor(of service: io_registry_entry_t) -> io_registry_entry_t? {
         var child = service
         var childOwned = false

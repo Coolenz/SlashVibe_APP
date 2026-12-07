@@ -334,7 +334,7 @@ The speaker is not an independent session, but the upstream PCM of the display s
 
 - The host sends PCM to the device's speaker via CoreAudio (V6's UAC2 output): the output device is found by SlashVibe's USB identity and does not change the system default output. The device's microphone and speaker are one CoreAudio device that the system manages under the microphone permission, so speaker output also requires the App to hold microphone authorization.
 - Output starts only on the first PCM chunk; when no new PCM arrives within 1 second after the queue drains, the output is released, and the device then resumes playing local cue sounds.
-- Volume has only one global value, owned by the user: the user adjusts it on the settings page (0…100%, default 25%), and the host scales the sample amplitude by a gain converted from the position via a square law, affecting only PCM submitted afterwards. For a plugin to change the loudness of its own sound, scaling samples before sending is enough; the two layers multiply and stack, unaware of each other.
+- The user controls the same speaker volume for all plugins. Mac sends PCM at the original amplitude when the Screen reports volume `set` and the control link and UAC2 output belong to the same USB device. The Screen applies its linear gain to playback and cues. Older firmware, the simulator, unavailable volume, and an unverified USB identity use the host slider’s square-law gain (default slider position 25%). A plugin can scale its own samples before sending.
 - Boundaries (not done): host-side resampling, playback notifications, playback progress.
 
 ## Verification

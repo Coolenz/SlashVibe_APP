@@ -12,7 +12,7 @@ The Device settings chapter separates everyday controls from developer-only cont
 | --- | --- | --- |
 | Device overview (connection state, running version, firmware update check/entry, repair) | All users (developer mode adds device ID, TX battery, last-received time) | Live reads from `DisplayCoordinator`, `UpdateBadgeStore`, and `TXPowerCoordinator` |
 | Screen brightness (20%–100%) | All users | Host-persisted (`AppPreferenceKeys.DeviceScreen.brightness`); `ScreenSettingsCoordinator` pushes it idempotently on write and on reconnect |
-| Speaker volume (0%–100%) | All users | Host-persisted (`AppPreferenceKeys.DeviceSpeaker.volume`); Mac scales plugin speaker PCM amplitude locally |
+| Speaker volume (0%–100%) | All users | The connected Screen owns the value on supported firmware; Mac applies the host gain only on legacy firmware or the simulated device |
 | Device session list ordering | All users | Host preference (`AgentSessionOrdering`) projected down to the Screen; builds with the firmware renderer show a live five-session firmware preview |
 | Audio input, full Screen settings, board LED, TX battery details, wired initialization, wireless Hall calibration | Developer mode only | Dedicated coordinators communicating through the single CDC owner |
 
@@ -25,6 +25,12 @@ Persisted Screen configuration uses address-2 control methods `settings.screen.r
 - **Host brightness convergence:** `ScreenSettingsCoordinator` stores the host's desired brightness through `BrightnessStore`. When the device is unreachable, a request is in flight, or an unsaved settings draft exists, it records the value and delivers it after the next read-back or acknowledgement; on `revisionConflict`, it resends once against the new revision. When an earlier patch outcome is unknown (`hasUncertainPatch`), reconnect only reconciles and adopts the device value instead of overwriting it.
 - **Startup preset encoding:** writes encode `PS5` (default) as `0` and `Mac` as `1`; decoding device replies accepts `0` and `2` as `PS5` and `1` as `Mac`, rejecting all other wire values as malformed.
 - **Board LED:** `ScreenLEDCoordinator` reads and writes LED state on demand over address-4 debug text while the panel is visible and the binding is ready. It never applies optimistic toggles; disconnect, timeout, or failure clears the cached state and reports an explicit status (`available`, `working`, `unknown`, `disconnected`, `busy`, `unsupported`, `failed`).
+
+## Screen speaker volume
+
+On firmware that advertises unified volume, address 2 `settings.screen.read` returns both `speaker_volume_bps` (0–10000) and `speaker_volume_state` (`unset`, `set`, or `unavailable`). Its linear gain applies to cues, startup sound and streaming audio. Mac uses `settings.screen.apply` with the current `expected_revision` and a `changes` object containing only `speaker_volume_bps`. The acknowledgement and read-back determine whether Settings reports the value as saved.
+
+Initialization uses the previous host gain, including mute, when the live reply reports `unset` and `ok.persistence=stored`. Mac confirms saving only after the current connection reports matching `set`, volume and `stored` values. Older firmware and the simulator use the host slider's square-law gain. The wire and persistence contract comes from the [Screen firmware speaker-volume specification](https://github.com/SlashVibeTeam/ESP32P4_LVGL_2Screen/blob/e0a07984ca1d5945aabed083a5029b31c66467f4/docs/development/cross_device_protocol.md#设备扬声器总音量).
 
 ## TX battery and connection status
 

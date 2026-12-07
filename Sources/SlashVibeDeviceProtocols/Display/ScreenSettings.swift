@@ -67,13 +67,43 @@ public struct ScreenSettingsValues: Sendable, Equatable, Codable {
     )
 }
 
+public struct EmbeddedScreenSpeakerVolume: Sendable, Equatable, Codable {
+    public static let maximumBasisPoints: UInt16 = 10_000
+
+    public enum State: String, Sendable, Equatable, Codable {
+        case unset
+        case set
+        case unavailable
+    }
+
+    public enum Persistence: String, Sendable, Equatable, Codable {
+        case pending
+        case stored
+        case failed
+        case unknown
+    }
+
+    public let basisPoints: UInt16
+    public let state: State
+    public let persistence: Persistence
+
+    public init(basisPoints: UInt16, state: State, persistence: Persistence) {
+        self.basisPoints = basisPoints
+        self.state = state
+        self.persistence = persistence
+    }
+}
+
 public struct ScreenSettingsSnapshot: Sendable, Equatable, Codable {
     public let revision: UInt32
     public let values: ScreenSettingsValues
+    public let speakerVolume: EmbeddedScreenSpeakerVolume?
 
-    public init(revision: UInt32, values: ScreenSettingsValues) {
+    public init(revision: UInt32, values: ScreenSettingsValues,
+                speakerVolume: EmbeddedScreenSpeakerVolume? = nil) {
         self.revision = revision
         self.values = values
+        self.speakerVolume = speakerVolume
     }
 }
 
@@ -102,19 +132,25 @@ public struct ScreenSettingsCommand: Sendable, Equatable, Codable {
     public let expectedRevision: UInt32
     public let fieldMask: ScreenSettingsFieldMask
     public let values: ScreenSettingsValues
+    public let speakerVolumeBasisPoints: UInt16?
+    public let expectedBindingGeneration: EndpointBindingGeneration?
 
     public init(
         kind: ScreenSettingsCommandKind,
         requestID: UInt32,
         expectedRevision: UInt32 = 0,
         fieldMask: ScreenSettingsFieldMask = [],
-        values: ScreenSettingsValues
+        values: ScreenSettingsValues,
+        speakerVolumeBasisPoints: UInt16? = nil,
+        expectedBindingGeneration: EndpointBindingGeneration? = nil
     ) {
         self.kind = kind
         self.requestID = requestID
         self.expectedRevision = expectedRevision
         self.fieldMask = fieldMask
         self.values = values
+        self.speakerVolumeBasisPoints = speakerVolumeBasisPoints
+        self.expectedBindingGeneration = expectedBindingGeneration
     }
 }
 
@@ -185,25 +221,40 @@ public enum ScreenSettingsFailure: Sendable, Equatable, Codable {
     case responseTimeout
 }
 
+public enum EmbeddedScreenSpeakerVolumeControl: Sendable, Equatable, Codable {
+    case unknown
+    case legacy
+    case unavailable
+    case ready(UInt16)
+    case saving(UInt16)
+    case unsaved(UInt16?)
+}
+
 public struct ScreenSettingsSyncSnapshot: Sendable, Equatable, Codable {
     public let phase: ScreenSettingsSyncPhase
     public let authoritative: ScreenSettingsSnapshot?
     public let draft: ScreenSettingsValues?
     public let pendingRequestID: UInt32?
     public let failure: ScreenSettingsFailure?
+    public var speakerVolume: EmbeddedScreenSpeakerVolumeControl
+    public var speakerVolumeBindingGeneration: EndpointBindingGeneration?
 
     public init(
         phase: ScreenSettingsSyncPhase,
         authoritative: ScreenSettingsSnapshot?,
         draft: ScreenSettingsValues?,
         pendingRequestID: UInt32?,
-        failure: ScreenSettingsFailure?
+        failure: ScreenSettingsFailure?,
+        speakerVolume: EmbeddedScreenSpeakerVolumeControl = .unknown,
+        speakerVolumeBindingGeneration: EndpointBindingGeneration? = nil
     ) {
         self.phase = phase
         self.authoritative = authoritative
         self.draft = draft
         self.pendingRequestID = pendingRequestID
         self.failure = failure
+        self.speakerVolume = speakerVolume
+        self.speakerVolumeBindingGeneration = speakerVolumeBindingGeneration
     }
 
     public static let reconnecting = Self(

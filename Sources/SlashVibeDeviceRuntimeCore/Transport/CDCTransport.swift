@@ -713,7 +713,14 @@ public final class CDCTransport: @unchecked Sendable {
 
     func sendSettingsCommand(_ command: ScreenSettingsCommand) async throws {
         try ensureRuntimeAvailable()
-        try await settingsHandler.send(command, using: controlClient)
+        guard let generation = command.expectedBindingGeneration else {
+            try await settingsHandler.send(command, using: controlClient)
+            return
+        }
+        try await settingsHandler.send(command, using: controlClient) { [weak self] data in
+            guard let self else { throw CDCTransportError.notConnected }
+            try await self.writeControlFrame(data, expectedGeneration: generation)
+        }
     }
 
     /// Host screen state is sent down via the device business body at address 1; the device does not send a confirmation after accepting it.
@@ -1217,13 +1224,17 @@ public final class CDCTransport: @unchecked Sendable {
         CDCDebugTextMapper.debugCommand(for: input)
     }
 
-    /// Write entry of the control message client: send one frame at address 2 with the runtime identity.
-    private func writeControlFrame(_ data: Data) async throws {
+    /// 控制消息客户端的写出入口：以运行时身份在地址 2 发一帧。
+    private func writeControlFrame(_ data: Data, expectedGeneration: EndpointBindingGeneration? = nil) async throws {
         let registered = try stateLock.withLock { () throws -> (
             connection: any CDCConnection,
             permit: CDCWritePermit
         ) in
             guard let connection else { throw CDCTransportError.notConnected }
+            if let expectedGeneration,
+               currentSessionBindingLocked(expectedGeneration: expectedGeneration.rawValue) == nil {
+                throw CDCTransportError.staleWrite
+            }
             return (connection, try runtimeWritePermitLocked(for: connection))
         }
         try await writer.write(data, to: registered.connection, permit: registered.permit, priority: .control)
@@ -1675,7 +1686,8 @@ public final class CDCTransport: @unchecked Sendable {
         connectionStateBroadcaster.publish(ScreenConnectionState(
             phase: .ready,
             deviceInfo: deviceInfo,
-            bindingGeneration: EndpointBindingGeneration(rawValue: generation)
+            bindingGeneration: EndpointBindingGeneration(rawValue: generation),
+            physicalUSBRegistryID: connection.physicalUSBRegistryID
         ))
         return nil
     }
