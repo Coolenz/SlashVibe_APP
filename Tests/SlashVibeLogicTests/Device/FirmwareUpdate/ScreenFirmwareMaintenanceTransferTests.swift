@@ -291,23 +291,25 @@ struct ScreenFirmwareMaintenanceTransferTests {
     }
 
     @Test(arguments: [
-        ("missing Screen OTA bit", UInt16(0x62), UInt16(512), false),
-        ("zero chunk limit", UInt16(0x63), UInt16(0), false),
-        ("chunk limit exceeds 512", UInt16(0x63), UInt16(513), false),
-        ("missing layout", UInt16(0x63), UInt16(512), true),
-        ("legacy V6 layout", UInt16(0xe3), UInt16(512), true),
-    ])
-    func unusableCapabilitiesStopBeforeTheStaleSessionAbort(
-        _ label: String, flags: UInt16, blockLength: UInt16, requiresMigration: Bool
-    ) async throws {
-        let oldLayout = USBMaintenanceScreenLayout(
+        ("missing Screen OTA bit", UInt16(0x62), UInt16(512), false, nil as USBMaintenanceScreenLayout?),
+        ("zero chunk limit", UInt16(0x63), UInt16(0), false, nil),
+        ("chunk limit exceeds 512", UInt16(0x63), UInt16(513), false, nil),
+        ("missing layout", UInt16(0x63), UInt16(512), true, nil),
+        ("legacy V6 layout", UInt16(0xe3), UInt16(512), true, USBMaintenanceScreenLayout(
             appSlotByteCount: 0x300000,
             layoutSHA256: "c689c2bb91d1bd2692503275fdc3a7eb9c0dba9a3af864ac8dd4354367905bba",
-            profile: "real_v6_boe_3_97_no_small"
-        )
+            profile: ScreenFirmwareLayout.profile)),
+        ("previous 6 MiB layout", UInt16(0x81), UInt16(512), true, USBMaintenanceScreenLayout(
+            appSlotByteCount: 0x600000,
+            layoutSHA256: "6cf0e014d76a6df89128436d8df35a65940df11948688354d5ef2c8104c398a7",
+            profile: ScreenFirmwareLayout.profile)),
+    ])
+    func unusableCapabilitiesStopBeforeTheStaleSessionAbort(
+        _ label: String, flags: UInt16, blockLength: UInt16, requiresMigration: Bool,
+        layout: USBMaintenanceScreenLayout?
+    ) async throws {
         let session = MaintenanceSessionDouble()
         session.responder = { request, _ in
-            let layout = flags & 0x80 == 0 ? nil : oldLayout
             return [.result(.capabilities(for: request, flags: flags, blockLength: blockLength, screenLayout: layout))]
         }
         let transfer = ScreenFirmwareMaintenanceTransfer(

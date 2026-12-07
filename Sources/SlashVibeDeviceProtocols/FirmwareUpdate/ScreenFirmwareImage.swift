@@ -80,8 +80,8 @@ public struct ScreenFirmwareLayoutManifest: Codable, Sendable, Equatable {
 
 public enum ScreenFirmwareLayout {
     public static let profile = "real_v6_boe_3_97_no_small"
-    public static let appMaximum = 0x600000
-    public static let sha256 = "6cf0e014d76a6df89128436d8df35a65940df11948688354d5ef2c8104c398a7"
+    public static let appMaximum = 0x7F0000
+    public static let sha256 = "dd46f8c28cfa1d5383f756166531fd25f1d62ae55772b3f506ab6d6764aa3da3"
 }
 
 public enum ScreenFirmwareLayoutError: Error, Sendable, Equatable, LocalizedError {
