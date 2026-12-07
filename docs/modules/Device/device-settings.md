@@ -28,9 +28,9 @@ Persisted Screen configuration uses address-2 control methods `settings.screen.r
 
 ## Screen speaker volume
 
-On firmware that advertises unified volume, address 2 `settings.screen.read` returns both `speaker_volume_bps` (0–10000) and `speaker_volume_state` (`unset`, `set`, or `unavailable`). Its linear gain applies to cues, startup sound and streaming audio. Mac uses `settings.screen.apply` with the current `expected_revision` and a `changes` object containing only `speaker_volume_bps`. The acknowledgement and read-back determine whether Settings reports the value as saved.
+On firmware that advertises unified volume, address 2 `settings.screen.read` returns both `speaker_volume_bps` (0–10000) and `speaker_volume_state` (`unset`, `set`, or `unavailable`). Its linear gain applies to cues, startup sound and streaming audio. Mac uses `settings.screen.apply` with the current `expected_revision` and a `changes` object containing only `speaker_volume_bps`. Audio and other Screen settings share one request lane. Volume readback follows an unconfirmed write or initialization, and pending settings resume when readback ends.
 
-Initialization uses the previous host gain, including mute, when the live reply reports `unset` and `ok.persistence=stored`. Mac confirms saving only after the current connection reports matching `set`, volume and `stored` values. Older firmware and the simulator use the host slider's square-law gain. The wire and persistence contract comes from the [Screen firmware speaker-volume specification](https://github.com/SlashVibeTeam/SlashVibe_Screen/blob/main/docs/development/cross_device_protocol.md#device-speaker-volume).
+Initialization uses the previous host gain, including mute, when the live reply reports `unset` and `ok.persistence=stored`. Mac confirms saving only after the current connection reports matching `set`, volume and `stored` values. Older firmware and the simulator use the host slider's square-law gain. See the [Screen speaker-volume specification](https://github.com/SlashVibeTeam/SlashVibe_Screen/blob/main/docs/development/cross_device_protocol.md#device-speaker-volume).
 
 ## TX battery and connection status
 
