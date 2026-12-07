@@ -198,8 +198,8 @@ struct AgentHookBridgeRelayTests {
     @Test(arguments: AgentProduct.allCases)
     func relayAnswersInTheHookLanguageOfEveryAgentWithHooks(product: AgentProduct) async throws {
         // The hook configuration starts the relay with the agent's provider string (`AgentProduct.hookSpec`). A source the relay
-        // cannot translate ends every blocking hook of that agent without a reply (design/data-plane.md "Where an agent is
-        // registered"). An agent without hooks starts no relay.
+        // cannot translate is refused before it connects, and every hook of that agent ends with an error
+        // (design/data-plane.md "Where an agent is registered"). An agent without hooks starts no relay.
         guard product.hookSpec != nil else { return }
         let stdin = Data("""
         {"session_id":"session-1","prompt_id":"turn-1","hook_event_name":"PermissionRequest",\
@@ -210,6 +210,42 @@ struct AgentHookBridgeRelayTests {
         let reply = try await runBlockingRelay(product: product, stdin: stdin, wire: wire)
 
         #expect(reply.isEmpty == false)
+    }
+
+    @Test
+    func relayRefusesASourceItCannotTranslateBeforeItConnects() async throws {
+        // A source the relay cannot translate is refused before it connects: the socket receives no frame, and the provider
+        // reads the reason on stderr.
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sv-relay-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let socketURL = directory.appendingPathComponent("relay.sock")
+        let transport = HookTransport(sockets: [.claudeCode: socketURL])
+        await transport.activate()
+        defer { Task { await transport.shutdown() } }
+
+        for _ in 0..<40 where !FileManager.default.fileExists(atPath: socketURL.path) {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try #require(FileManager.default.fileExists(atPath: socketURL.path))
+
+        let relay = try startRelay(source: "grok", socketURL: socketURL)
+        defer { if relay.process.isRunning { relay.process.terminate() } }
+        // The relay refuses before it reads stdin, so its end of the pipe can be closed by the time the payload is written.
+        try? relay.input.fileHandleForWriting.write(contentsOf: Data("""
+        {"session_id":"session-1","prompt_id":"turn-1","hook_event_name":"PermissionRequest",\
+        "tool_name":"Bash","tool_input":{"command":"echo hi"}}
+        """.utf8))
+        try? relay.input.fileHandleForWriting.close()
+        try await waitForProcessExit(relay.process)
+
+        #expect(relay.process.terminationStatus == 1)
+        #expect(relay.output.fileHandleForReading.readDataToEndOfFile().isEmpty)
+        let stderr = relay.error.fileHandleForReading.readDataToEndOfFile()
+        #expect(String(data: stderr, encoding: .utf8)?.contains(#"unknown --source "grok""#) == true)
+        let frame = try? await nextHookFrame(from: await transport.frames, timeout: .milliseconds(300))
+        #expect(frame == nil)
     }
 
     // MARK: - Plan approval writeback (translation of ExitPlanMode's four options)
@@ -234,40 +270,44 @@ struct AgentHookBridgeRelayTests {
         }
         #expect(FileManager.default.fileExists(atPath: socketURL.path))
 
-        let process = Process()
-        process.executableURL = helperURL()
-        process.arguments = [
-            "--source", spec.provider,
-            "--socket-path", socketURL.path,
-            "--blocking",
-        ]
-        let inputPipe = Pipe()
-        let outputPipe = Pipe()
-        let errorPipe = Pipe()
-        process.standardInput = inputPipe
-        process.standardOutput = outputPipe
-        process.standardError = errorPipe
-        try process.run()
-        defer {
-            if process.isRunning {
-                process.terminate()
-            }
-        }
-        inputPipe.fileHandleForWriting.write(stdin)
-        try inputPipe.fileHandleForWriting.close()
+        let relay = try startRelay(source: spec.provider, socketURL: socketURL)
+        defer { if relay.process.isRunning { relay.process.terminate() } }
+        relay.input.fileHandleForWriting.write(stdin)
+        try relay.input.fileHandleForWriting.close()
 
         let frameStream = await transport.frames
         let (connectionID, _) = try #require(await nextHookFrame(from: frameStream))
         #expect(await transport.sendResponse(wire, on: connectionID))
-        try await waitForProcessExit(process)
+        try await waitForProcessExit(relay.process)
 
-        let stdout = outputPipe.fileHandleForReading.readDataToEndOfFile()
-        let stderr = errorPipe.fileHandleForReading.readDataToEndOfFile()
-        #expect(process.terminationStatus == EXIT_SUCCESS)
+        let stdout = relay.output.fileHandleForReading.readDataToEndOfFile()
+        let stderr = relay.error.fileHandleForReading.readDataToEndOfFile()
+        #expect(relay.process.terminationStatus == EXIT_SUCCESS)
         #expect(stderr.isEmpty)
         return try #require(
             JSONSerialization.jsonObject(with: stdout) as? [String: Any]
         )
+    }
+
+    /// Starts the relay in blocking mode with a source string. The caller writes the payload into `input` and closes it.
+    private func startRelay(source: String, socketURL: URL) throws -> (
+        process: Process, input: Pipe, output: Pipe, error: Pipe
+    ) {
+        let process = Process()
+        process.executableURL = helperURL()
+        process.arguments = [
+            "--source", source,
+            "--socket-path", socketURL.path,
+            "--blocking",
+        ]
+        let input = Pipe()
+        let output = Pipe()
+        let error = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = error
+        try process.run()
+        return (process, input, output, error)
     }
 
     enum PlanApprovalExpectation: Sendable {
@@ -401,17 +441,14 @@ private func nextHookFrame(
     from stream: AsyncStream<(HookTransportConnectionID, HookIngestFrame)>,
     timeout: Duration = .seconds(5)
 ) async throws -> (HookTransportConnectionID, HookIngestFrame)? {
-    let frameTask = Task {
-        var iterator = stream.makeAsyncIterator()
-        return await iterator.next()
-    }
-    defer { frameTask.cancel() }
-
+    // The wait for the frame reads the stream inside its group child. A child that awaited an unstructured task would not end
+    // with `cancelAll()`, and the group would stay open for as long as no frame came.
     return try await withThrowingTaskGroup(
         of: (HookTransportConnectionID, HookIngestFrame)?.self
     ) { group in
         group.addTask {
-            await frameTask.value
+            var iterator = stream.makeAsyncIterator()
+            return await iterator.next()
         }
         group.addTask {
             try await Task.sleep(for: timeout)

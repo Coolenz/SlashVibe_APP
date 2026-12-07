@@ -14,7 +14,7 @@ import Foundation
 // The exit code reflects only the relay process's own health; business results (approve/deny) are in the stdout JSON.
 
 private struct RelayArgs {
-    let source: String
+    let source: RelaySource
     let socketPath: String
     let blocking: Bool
     let statusLine: Bool
@@ -29,11 +29,17 @@ private func parseRelayArgs(_ args: [String]) -> RelayArgs? {
         let v = trim ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : raw
         return v.isEmpty ? nil : v
     }
-    guard let source = value(for: "--source"),
+    guard let sourceName = value(for: "--source"),
           let socketPath = value(for: "--socket-path") else { return nil }
     let statusLine = args.contains("--statusline")
     let blocking = args.contains("--blocking")
-    guard !statusLine || (source == "claude" && !blocking) else { return nil }
+    guard !statusLine || (sourceName == RelaySource.claude.rawValue && !blocking) else { return nil }
+    // A source without a translation can only come from a hand-edited hook configuration. Nothing is sent: the frame would
+    // reach no lane, and a blocking hook would wait for a reply that never comes.
+    guard let source = RelaySource(rawValue: sourceName) else {
+        let known = RelaySource.allCases.map(\.rawValue).joined(separator: ", ")
+        die("unknown --source \"\(sourceName)\": this relay translates writebacks for \(known)")
+    }
     return RelayArgs(
         source: source, socketPath: socketPath, blocking: blocking,
         statusLine: statusLine, forwardCommand: value(for: "--forward-command", trim: false)
@@ -264,7 +270,7 @@ struct SlashVibeHookRelay {
 
         let arguments = CommandLine.arguments
         guard let args = parseRelayArgs(arguments) else {
-            die("argv parse failed: expected --source <claude|codex> --socket-path <path> [--blocking]")
+            die("argv parse failed: expected --source <claude|codex|opencode> --socket-path <path> [--blocking]")
         }
 
         let raw = FileHandle.standardInput.readDataToEndOfFile()

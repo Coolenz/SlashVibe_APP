@@ -6,7 +6,7 @@ enum RelayResponseSerializer {
 
     /// Translates the SlashVibe writeback wire into provider hook stdout bytes. Returns nil on failure.
     static func translate(
-        source: String,
+        source: RelaySource,
         wire: String,
         originalPayload: [String: Any]
     ) -> Data? {
@@ -15,10 +15,9 @@ enum RelayResponseSerializer {
             return nil
         }
         switch source {
-        case "claude": return translateClaude(object: object, originalPayload: originalPayload)
-        case "codex":  return translateCodex(object: object)
-        case "opencode": return translateOpenCode(object: object)
-        default: return nil
+        case .claude: return translateClaude(object: object, originalPayload: originalPayload)
+        case .codex: return translateCodex(object: object)
+        case .opencode: return translateOpenCode(object: object)
         }
     }
 
