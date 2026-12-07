@@ -238,13 +238,6 @@ public struct USBMaintenanceScreenLayout: Sendable, Equatable, Codable {
         self.layoutSHA256 = layoutSHA256
         self.profile = profile
     }
-
-    /// The version, the two slot limits, the layout digest and the hardware profile all match what the Mac knows.
-    public var isSupported: Bool {
-        appSlotByteCount == UInt32(ScreenFirmwareLayout.appMaximum)
-            && layoutSHA256 == ScreenFirmwareLayout.sha256
-            && profile == ScreenFirmwareLayout.profile
-    }
 }
 
 public enum USBMaintenanceCodec {

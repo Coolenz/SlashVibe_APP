@@ -170,7 +170,7 @@ public struct ESP32P4FirmwareImageInspector: ScreenFirmwareImageInspector, Senda
                 throw ScreenFirmwareLayoutError.invalidManifest
             }
             let manifest = try JSONDecoder().decode(ScreenFirmwareLayoutManifest.self, from: data)
-            guard manifest.sha256 == imageSHA256,
+            guard manifest.imageSHA256 == imageSHA256,
                   ScreenDebugLineParser.validDigest(manifest.layoutSHA256) == manifest.layoutSHA256 else {
                 throw ScreenFirmwareLayoutError.invalidManifest
             }

@@ -161,11 +161,14 @@ actor RecordedDouble {
 
 @Suite(.serialized)
 struct DeviceFirmwareRemoteUpdateFlowTests {
-    private func p4Target(version: String) -> P4FirmwareReleaseTarget {
+    private func p4Target(
+        version: String, layoutSHA256: String? = ScreenFirmwareLayout.sha256,
+        assets: UpdatePackageReference? = nil
+    ) -> P4FirmwareReleaseTarget {
         P4FirmwareReleaseTarget(version: P4FirmwareVersion(string: version)!,
                                 url: URL(string: "https://download.slashvibe.ai/firmware/p4/p4.bin")!,
                                 sha256: String(repeating: "a", count: 64), sizeBytes: 10,
-                                assets: nil, requiresTxVersion: nil)
+                                assets: assets, requiresTxVersion: nil, layoutSHA256: layoutSHA256)
     }
 
     private func txTarget(version: String) -> TXFirmwareReleaseTarget {
@@ -379,6 +382,63 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         #expect(plans.count == 1)
         #expect(plans.first?.p4 != nil)
         #expect(plans.first?.tx == nil)
+    }
+
+    @Test(.bug(id: "incompatible-screen-release-blocks-peripheral-updates",
+               "A Screen manifest for an unsupported layout prevented independent TX and RX updates."),
+          arguments: [(nil as String?, false), (String(repeating: "b", count: 64), false),
+                      (ScreenFirmwareLayout.sha256, true)])
+    func incompatibleScreenReleaseLeavesCompatiblePeripheralUpdatesAvailable(
+        layoutSHA256: String?, hasLegacyAssets: Bool
+    ) async throws {
+        let assets = hasLegacyAssets ? txTarget(version: "1.1.0.110").package : nil
+        let set = DeviceFirmwareReleaseSet(
+            id: "s1", minAppVersion: nil, notesZh: "n", notesEn: "n",
+            p4: p4Target(version: "0.3.60", layoutSHA256: layoutSHA256, assets: assets),
+            tx: txTarget(version: "1.1.0.110"),
+            rx: RXFirmwareReleaseTarget(version: RXFirmwareVersion(string: "1.0.0.38")!,
+                url: URL(string: "https://download.slashvibe.ai/firmware/rx/rx.bin")!,
+                sha256: String(repeating: "c", count: 64), sizeBytes: 10, requiresTxVersion: nil))
+        let made = make(manifestResult: .success(manifest(with: set)))
+        await made.stager.setFiles([
+            .tx: .init(imageURL: URL(fileURLWithPath: "/tmp/remote/tx.bin"), manifestURL: nil, totalBytes: 10),
+            .rx: .init(imageURL: URL(fileURLWithPath: "/tmp/remote/rx.bin"), manifestURL: nil, totalBytes: 10),
+        ])
+        await made.flow.refreshLive()
+        let ready = await made.flow.snapshot()
+        #expect(ready.installableTargets == [.tx, .rx])
+        #expect(ready.screenReleaseIssue == ScreenFirmwareLayoutError.incompatibleRemoteManifest.localizedDescription)
+
+        try await made.flow.stageAndStart()
+
+        #expect(await made.engine.installed == [.tx, .rx])
+        let afterInstall = await made.flow.snapshot()
+        #expect(afterInstall.status == .failed(description: ScreenFirmwareLayoutError.incompatibleRemoteManifest.localizedDescription,
+                                              retryable: false))
+    }
+
+    @Test(.bug(id: "screen-release-layout-failure-retries-stale-plan",
+               "Re-check must replace an invalid Screen manifest before any download can start."))
+    func invalidScreenOnlyReleaseRequiresRecheckBeforeStaging() async throws {
+        let invalid = DeviceFirmwareReleaseSet(
+            id: "s1", minAppVersion: nil, notesZh: "n", notesEn: "n",
+            p4: p4Target(version: "0.3.60", layoutSHA256: nil), tx: nil, rx: nil)
+        let made = make(manifestResult: .success(manifest(with: invalid)))
+        await made.flow.refreshLive()
+        let rejected = await made.flow.snapshot()
+        #expect(rejected.status == .failed(description: ScreenFirmwareLayoutError.incompatibleRemoteManifest.localizedDescription,
+                                           retryable: false))
+        await #expect(throws: DeviceFirmwareRemoteUpdateFlowError.noApplicablePlan) {
+            try await made.flow.stageAndStart()
+        }
+        #expect(await made.stager.stagedCalls.isEmpty)
+
+        await made.source.setResult(.success(manifestWithP4("0.3.60")))
+        await made.flow.refreshLive()
+        let corrected = await made.flow.snapshot()
+        #expect(corrected.status == .update(setID: "s1", targets: [.p4]))
+        #expect(corrected.installableTargets == [.p4])
+        #expect(corrected.screenReleaseIssue == nil)
     }
 
     @Test

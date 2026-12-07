@@ -1,4 +1,5 @@
 import Foundation
+import SlashVibeDomain
 
 public struct ScreenFirmwareImageMetadata: Codable, Sendable, Equatable {
     public let url: URL
@@ -33,13 +34,11 @@ public struct ScreenFirmwareImageMetadata: Codable, Sendable, Equatable {
         self.layoutSHA256 = layoutSHA256
     }
 
-    @discardableResult
-    public func requireInstallableLayout() throws -> String {
+    public func requireInstallableLayout() throws {
         guard let layoutSHA256 else { throw ScreenFirmwareLayoutError.missingManifest }
         guard layoutSHA256 == ScreenFirmwareLayout.sha256 else {
             throw ScreenFirmwareLayoutError.incompatibleImage
         }
-        return layoutSHA256
     }
 }
 
@@ -64,16 +63,20 @@ public extension ScreenFirmwareImageInspector {
 }
 
 public struct ScreenFirmwareLayoutManifest: Codable, Sendable, Equatable {
-    public let sha256: String
+    public let imageSHA256: String
     public let layoutSHA256: String
 
-    public init(sha256: String, layoutSHA256: String) {
-        self.sha256 = sha256
-        self.layoutSHA256 = layoutSHA256
+    public init(release: P4FirmwareReleaseTarget) throws(ScreenFirmwareLayoutError) {
+        guard let layout = release.layoutSHA256, layout == ScreenFirmwareLayout.sha256,
+              release.assets == nil else {
+            throw .incompatibleRemoteManifest
+        }
+        imageSHA256 = release.sha256.lowercased()
+        layoutSHA256 = layout
     }
 
     private enum CodingKeys: String, CodingKey {
-        case sha256
+        case imageSHA256 = "sha256"
         case layoutSHA256 = "layout_sha256"
     }
 }
@@ -82,12 +85,19 @@ public enum ScreenFirmwareLayout {
     public static let profile = "real_v6_boe_3_97_no_small"
     public static let appMaximum = 0x7F0000
     public static let sha256 = "dd46f8c28cfa1d5383f756166531fd25f1d62ae55772b3f506ab6d6764aa3da3"
+
+    public static func matches(_ layout: USBMaintenanceScreenLayout) -> Bool {
+        layout.appSlotByteCount == UInt32(appMaximum)
+            && layout.layoutSHA256 == sha256
+            && layout.profile == profile
+    }
 }
 
 public enum ScreenFirmwareLayoutError: Error, Sendable, Equatable, LocalizedError {
     case missingManifest
     case invalidManifest
     case incompatibleImage
+    case incompatibleRemoteManifest
     case deviceRequiresROMMigration
 
     public var errorDescription: String? {
@@ -98,6 +108,8 @@ public enum ScreenFirmwareLayoutError: Error, Sendable, Equatable, LocalizedErro
             "The Screen partition layout manifest is invalid or does not match the firmware image."
         case .incompatibleImage:
             "This firmware image targets a different Screen partition layout."
+        case .incompatibleRemoteManifest:
+            "The Screen update requires a compatible single-image release. Re-check after the release is corrected."
         case .deviceRequiresROMMigration:
             "This Screen needs a one-time ROM migration. Use the board’s BOOT button and the V6 maintenance tool."
         }

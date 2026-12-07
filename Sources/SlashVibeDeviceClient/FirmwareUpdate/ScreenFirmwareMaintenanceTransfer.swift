@@ -17,7 +17,7 @@ public struct ScreenFirmwareMaintenanceTransferConfiguration: Sendable, Equatabl
 }
 
 /// Host driver for P4 application updates over maintenance address 5.
-/// STATUS reconciliation after a lost DATA reply follows the firmware sender in `scripts/send_usb_ota.py`.
+/// After a lost DATA reply, reconcile with STATUS. See docs/modules/Device/device-firmware-update.md, “P4 single-image installation.”
 public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareTransferPort {
     /// Maximum number of recovery windows for lost DATA replies in one install.
     private static let dataRecoveryLimit = 6
@@ -71,7 +71,7 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareTransferPort {
                 contents: image.contents.count
             )
         }
-        let requiredLayout = try image.metadata.requireInstallableLayout()
+        try image.metadata.requireInstallableLayout()
         let digest = try Self.digestBytes(from: image.metadata.sha256)
         guard Data(SHA256.hash(data: image.contents)) == digest else {
             throw ScreenFirmwareMaintenanceTransferError.imageDigestMismatch
@@ -84,8 +84,7 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareTransferPort {
         installEventPump(for: acquiredSession)
 
         let capabilities = try await exchangeCapabilities()
-        guard let layout = capabilities.screenLayout, layout.isSupported,
-              layout.layoutSHA256 == requiredLayout else {
+        guard let layout = capabilities.screenLayout, ScreenFirmwareLayout.matches(layout) else {
             throw ScreenFirmwareLayoutError.deviceRequiresROMMigration
         }
         let chunkSize = min(Int(capabilities.maximumBlockLength), configuration.localPayloadCap)

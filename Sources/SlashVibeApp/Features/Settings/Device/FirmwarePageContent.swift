@@ -182,7 +182,7 @@ struct FirmwarePageContent: View {
                     .foregroundStyle(Theme.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 diagnosticsBlock(diagnostics)
-            } else if let description = failureDescription {
+            } else if let description = failureDescription, description != uiState.remote.screenReleaseIssue {
                 // The raw text of download and write failures is for developers: the conclusion is already in the title and hint, so the raw text goes into technical details;
                 // the others (recording in progress, another update in progress, and other mutual-exclusion conflicts) are already plain language and are shown as usual.
                 if isFailurePhase {
@@ -192,6 +192,10 @@ struct FirmwarePageContent: View {
                         .foregroundStyle(Theme.Colors.error)
                         .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
+            } else if let issue = uiState.remote.screenReleaseIssue, !isBusy {
+                Text(issue).font(Typography.caption())
+                    .foregroundStyle(Theme.Colors.error)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 123, alignment: .top)
     }
@@ -307,10 +311,14 @@ struct FirmwarePageContent: View {
     @ViewBuilder private var actions: some View {
         if phase == .available {
             SVPageButton(title: CreatorCopy.cancel, action: onBack)
-            SVPageButton(title: CreatorCopy.firmwareUpdateNow, primary: true, disabled: !canInstall) {
-                guard canInstall else { return }
-                installRequested = true
-                perform(.install)
+            if !canInstall, uiState.remote.screenReleaseIssue != nil {
+                SVPageButton(title: CreatorCopy.firmwareRefresh, primary: true, disabled: isBusy) { perform(.refresh) }
+            } else {
+                SVPageButton(title: CreatorCopy.firmwareUpdateNow, primary: true, disabled: !canInstall) {
+                    guard canInstall else { return }
+                    installRequested = true
+                    perform(.install)
+                }
             }
         } else if case .stagingFailed(_, let retryable) = phase {
             SVPageButton(title: CreatorCopy.close, action: onBack)

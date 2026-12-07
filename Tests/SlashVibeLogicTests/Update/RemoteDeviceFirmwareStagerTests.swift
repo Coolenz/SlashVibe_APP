@@ -113,9 +113,8 @@ struct RemoteDeviceFirmwareStagerTests {
 
         let files = try #require(staged[.p4])
         let sidecar = try #require(files.manifestURL)
-        let binding = try JSONDecoder().decode(ScreenFirmwareLayoutManifest.self, from: Data(contentsOf: sidecar))
-        #expect(binding.layoutSHA256 == ScreenFirmwareLayout.sha256)
-        #expect(binding.sha256 == sha256Hex(of: image))
+        let bindings = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: sidecar)) as? [String: String])
+        #expect(bindings == ["layout_sha256": ScreenFirmwareLayout.sha256, "sha256": sha256Hex(of: image)])
         #expect(files.totalBytes == Int64(image.count))
         #expect(progress.values.last == Int64(image.count))
         // Progress must be monotonic across packages.
@@ -153,7 +152,7 @@ struct RemoteDeviceFirmwareStagerTests {
         #expect(artifact.contents == payload)
     }
 
-    /// Multi-target (P4+assets and RX) staging: cross-package progress is based on the total bytes of the preceding packages, and is monotonic without regression.
+    /// Multi-target (P4 and RX) staging: cross-package progress is based on the total bytes of the preceding packages, and is monotonic without regression.
     @Test
     func multiTargetStagingAccumulatesProgressAcrossPackages() async throws {
         let image = Data(repeating: 0x11, count: 300)

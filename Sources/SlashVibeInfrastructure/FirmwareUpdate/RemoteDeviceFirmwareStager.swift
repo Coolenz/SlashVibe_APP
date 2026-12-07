@@ -28,10 +28,7 @@ public struct RemoteDeviceFirmwareStager: RemoteDeviceFirmwareStagingPort {
         var completedBytes: Int64 = 0
 
         if let release = targets.p4 {
-            guard let layout = release.layoutSHA256 else { throw ScreenFirmwareLayoutError.missingManifest }
-            guard release.assets == nil, layout == ScreenFirmwareLayout.sha256 else {
-                throw ScreenFirmwareLayoutError.incompatibleImage
-            }
+            let manifest = try ScreenFirmwareLayoutManifest(release: release)
             let p4Base = completedBytes
             let imageURL = try await downloader.download(
                 release.package, manifestSource: manifestSource,
@@ -39,9 +36,8 @@ public struct RemoteDeviceFirmwareStager: RemoteDeviceFirmwareStagingPort {
                 progress: { byte in progress?(p4Base + byte) })
             completedBytes += release.sizeBytes
             progress?(completedBytes)
-            let manifest = ScreenFirmwareLayoutManifest(sha256: release.sha256.lowercased(), layoutSHA256: layout)
             let manifestURL = imageURL.deletingLastPathComponent()
-                .appendingPathComponent("\(imageURL.lastPathComponent).\(layout).p4-manifest.json")
+                .appendingPathComponent("\(imageURL.lastPathComponent).\(manifest.layoutSHA256).p4-manifest.json")
             try JSONEncoder().encode(manifest).write(to: manifestURL, options: .atomic)
             staged[.p4] = StagedDeviceFirmwareFiles(
                 imageURL: imageURL, manifestURL: manifestURL, totalBytes: release.sizeBytes)
