@@ -28,7 +28,8 @@ struct SpeakerVolumeSection: View {
             SVSettingsCard {
                 Group {
                     SVSettingsRow(title: L10n.AppDevice.deviceSpeakerVolume,
-                                  hint: volumeHint, hintBelow: true, showsDivider: false) {
+                                  hint: L10n.AppDevice.deviceSpeakerVolumeHint,
+                                  hintBelow: true, showsDivider: false) {
                         Text(volumePercent).foregroundStyle(Theme.Colors.textMuted).monospacedDigit()
                         Slider(value: Binding(
                             get: { dragPercentage ?? percentage ?? 0 },
@@ -82,18 +83,5 @@ struct SpeakerVolumeSection: View {
         guard let value = percentage else { return L10n.AppDevice.deviceAudioUnavailable }
         let position = (dragPercentage ?? value) / Self.maximumPercentage
         return position.formatted(.percent.precision(.fractionLength(0)).locale(interfaceLocale))
-    }
-
-    private var volumeHint: String {
-        if usesHostVolume { return L10n.AppDevice.deviceSpeakerVolumeHint }
-        let effect = L10n.AppDevice.deviceSpeakerMasterVolumeHint
-        switch model.snapshot.speakerVolume {
-        case .saving:
-            return effect + " " + L10n.AppDevice.deviceSettingsStatusSaving
-        case .unsaved:
-            return effect + " " + L10n.AppDevice.deviceSpeakerVolumeUnsaved
-        default:
-            return effect
-        }
     }
 }
