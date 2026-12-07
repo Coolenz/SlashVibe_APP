@@ -28,26 +28,23 @@ public struct RemoteDeviceFirmwareStager: RemoteDeviceFirmwareStagingPort {
         var completedBytes: Int64 = 0
 
         if let release = targets.p4 {
-            // Cumulative progress across packages: the full byte count of earlier packages is the immutable offset base for subsequent packages' callbacks.
+            guard let layout = release.layoutSHA256 else { throw ScreenFirmwareLayoutError.missingManifest }
+            guard release.assets == nil, layout == ScreenFirmwareLayout.sha256 else {
+                throw ScreenFirmwareLayoutError.incompatibleImage
+            }
             let p4Base = completedBytes
             let imageURL = try await downloader.download(
                 release.package, manifestSource: manifestSource,
                 appVersion: appVersion, channel: channel,
                 progress: { byte in progress?(p4Base + byte) })
-            var assetsURL: URL?
-            var totalBytes = release.package.sizeBytes
-            if let assets = release.assets {
-                let assetsBase = p4Base + release.package.sizeBytes
-                assetsURL = try await downloader.download(
-                    assets, manifestSource: manifestSource,
-                    appVersion: appVersion, channel: channel,
-                    progress: { byte in progress?(assetsBase + byte) })
-                totalBytes += assets.sizeBytes
-            }
-            completedBytes += totalBytes
+            completedBytes += release.sizeBytes
             progress?(completedBytes)
+            let manifest = ScreenFirmwareLayoutManifest(sha256: release.sha256.lowercased(), layoutSHA256: layout)
+            let manifestURL = imageURL.deletingLastPathComponent()
+                .appendingPathComponent("\(imageURL.lastPathComponent).\(layout).p4-manifest.json")
+            try JSONEncoder().encode(manifest).write(to: manifestURL, options: .atomic)
             staged[.p4] = StagedDeviceFirmwareFiles(
-                imageURL: imageURL, manifestURL: nil, assetsURL: assetsURL, totalBytes: totalBytes)
+                imageURL: imageURL, manifestURL: manifestURL, totalBytes: release.sizeBytes)
         }
         if let release = targets.tx {
             let files = try await stageMic(target: .tx, package: release.package,
@@ -85,7 +82,7 @@ public struct RemoteDeviceFirmwareStager: RemoteDeviceFirmwareStagingPort {
             target: target, versionText: versionText,
             packageSHA256: package.sha256, imageURL: imageURL)
         return StagedDeviceFirmwareFiles(
-            imageURL: imageURL, manifestURL: manifestURL, assetsURL: nil,
+            imageURL: imageURL, manifestURL: manifestURL,
             totalBytes: package.sizeBytes)
     }
 

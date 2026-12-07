@@ -46,7 +46,7 @@ enum ScreenFirmwareUpdateComposition {
             }
         )
         let imageInspector = ESP32P4FirmwareImageInspector(policy: .init(
-            maximumImageSize: 5 * 1024 * 1024,
+            maximumImageSize: ScreenFirmwareLayout.appMaximum,
             allowedProjectNames: ["lvgl_demo_v9"]
         ))
         let hallCoordinator = WirelessHallCalibrationCoordinator(
@@ -66,9 +66,8 @@ enum ScreenFirmwareUpdateComposition {
             },
             isVoiceBusy: isVoiceBusy
         )
-        let assetsInspector = ScreenUIAssetImageInspector()
         let deviceCoordinator = DeviceFirmwareUpdateCoordinator(screen: coordinator, controller: maintenance,
-            screenInspector: imageInspector, assetsInspector: assetsInspector,
+            screenInspector: imageInspector,
             micInspector: TXRXFirmwareImageInspector(), provider: MicFirmwareMaintenanceSessionStarter(provider: provider),
             journal: micJournal)
         let workflowCoordinator = DeviceFirmwareWorkflowCoordinator(device: deviceCoordinator, screen: coordinator,
@@ -79,7 +78,6 @@ enum ScreenFirmwareUpdateComposition {
             deviceCoordinator: deviceCoordinator,
             workflowCoordinator: workflowCoordinator,
             imageInspector: imageInspector,
-            assetsInspector: assetsInspector,
             inspectTXUSB: {
                 try await ScreenTXUSBDiagnostics.query(provider: provider)
             }

@@ -33,7 +33,7 @@ struct ScreenFirmwareMaintenanceTransferTests {
             + expectedChunkSizes.map { _ in .screenData } + [.screenStatus])
         let begin = try #require(session.requests.first { $0.operation == .screenBegin })
         #expect(begin.argument == UInt32(contents.count))
-        #expect(try begin.payload == ScreenUIResourceBundleCodec.digest(artifact.metadata.sha256))
+        #expect(begin.payload == Data(SHA256.hash(data: artifact.contents)))
         let dataRequests = session.requests.filter { $0.operation == .screenData }
         #expect(dataRequests.map { $0.payload.count } == expectedChunkSizes)
         #expect(dataRequests.map { Int($0.argument) } == [0] + expectedChunkSizes.dropLast().scan)
@@ -178,8 +178,8 @@ struct ScreenFirmwareMaintenanceTransferTests {
                 return [
                     // Late old reply: the sequence number does not match, so it cannot end this exchange.
                     .result(USBMaintenanceResult(operation: .capabilities, sequence: 65535,
-                        detail: .capabilities(.init(maximumBlockLength: 512, flags: 0x63, resources: nil)))),
-                    .result(.capabilities(for: request, flags: 0x63)),
+                        detail: .capabilities(.init(maximumBlockLength: 512, flags: 0x63, screenLayout: nil)))),
+                    .result(.capabilities(for: request, flags: 0xe3, screenLayout: migratedScreenLayout)),
                 ]
             case .screenAbort:
                 return [.result(.acknowledgement(for: request, argument: 0, acceptedLength: 0))]
@@ -209,7 +209,7 @@ struct ScreenFirmwareMaintenanceTransferTests {
         session.responder = { request, _ in
             switch request.operation {
             case .capabilities:
-                return [.result(.capabilities(for: request, flags: 0x63))]
+                return [.result(.capabilities(for: request, flags: 0xe3, screenLayout: migratedScreenLayout))]
             case .screenBegin:
                 return [
                     .disconnected(reason: "USB removed"),
@@ -290,24 +290,41 @@ struct ScreenFirmwareMaintenanceTransferTests {
         #expect(session.releaseCount == 1)
     }
 
-    /// A capability reply whose chunk-length limit is 0 or exceeds the single-frame limit violates the contract and is treated as unsupported, so ABORT is not sent either.
-    @Test(arguments: [("no Screen OTA bit", UInt16(0x62), UInt16(512)),
-                      ("chunk-length limit is zero", UInt16(0x63), UInt16(0)),
-                      ("chunk-length limit exceeds 512", UInt16(0x63), UInt16(513))])
+    @Test(arguments: [
+        ("missing Screen OTA bit", UInt16(0x62), UInt16(512), false),
+        ("zero chunk limit", UInt16(0x63), UInt16(0), false),
+        ("chunk limit exceeds 512", UInt16(0x63), UInt16(513), false),
+        ("missing layout", UInt16(0x63), UInt16(512), true),
+        ("legacy V6 layout", UInt16(0xe3), UInt16(512), true),
+    ])
     func unusableCapabilitiesStopBeforeTheStaleSessionAbort(
-        _ label: String, flags: UInt16, blockLength: UInt16
+        _ label: String, flags: UInt16, blockLength: UInt16, requiresMigration: Bool
     ) async throws {
+        let oldLayout = USBMaintenanceScreenLayout(
+            appSlotByteCount: 0x300000,
+            layoutSHA256: "c689c2bb91d1bd2692503275fdc3a7eb9c0dba9a3af864ac8dd4354367905bba",
+            profile: "real_v6_boe_3_97_no_small"
+        )
         let session = MaintenanceSessionDouble()
         session.responder = { request, _ in
-            [.result(.capabilities(for: request, flags: flags, blockLength: blockLength))]
+            let layout = flags & 0x80 == 0 ? nil : oldLayout
+            return [.result(.capabilities(for: request, flags: flags, blockLength: blockLength, screenLayout: layout))]
         }
         let transfer = ScreenFirmwareMaintenanceTransfer(
             provider: session, configuration: .init(responseTimeout: .milliseconds(50)))
+        let image = firmwareArtifact(contents: Data(repeating: 1, count: 16))
 
-        await #expect(throws: ScreenFirmwareMaintenanceTransferError.unsupportedDevice, "\(label)") {
-            try await transfer.prepare(image: firmwareArtifact(contents: Data(repeating: 1, count: 16))) { _ in }
+        if requiresMigration {
+            await #expect(throws: ScreenFirmwareLayoutError.deviceRequiresROMMigration, "\(label)") {
+                try await transfer.prepare(image: image) { _ in }
+            }
+        } else {
+            await #expect(throws: ScreenFirmwareMaintenanceTransferError.unsupportedDevice, "\(label)") {
+                try await transfer.prepare(image: image) { _ in }
+            }
         }
         #expect(session.operations == [.capabilities])
+        #expect(session.requests.first?.argument == 1)
         await transfer.release()
     }
 
@@ -384,7 +401,8 @@ private func firmwareArtifact(contents: Data) -> ScreenFirmwareImageArtifact {
             version: "2.4.1",
             buildDate: "Aug 13 2026 20:00:00",
             byteCount: contents.count,
-            sha256: SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
+            sha256: SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined(),
+            layoutSHA256: ScreenFirmwareLayout.sha256
         ),
         contents: contents
     )

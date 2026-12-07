@@ -419,14 +419,6 @@ public actor DeviceRuntimeIPCServer {
             try await ports.settings.sendSettingsCommand(
                 DeviceRuntimeIPCJSON.decode(ScreenSettingsCommand.self, from: args))
             return nil
-        case .settingsUploadSoundAsset:
-            let wire = try DeviceRuntimeIPCJSON.decode(DeviceRuntimeIPCUploadSoundAssetArgs.self, from: args)
-            try await ports.settings.uploadSoundAsset(slot: wire.slot, pcm: wire.pcm, requestID: wire.requestID)
-            return nil
-        case .settingsClearSoundAsset:
-            let wire = try DeviceRuntimeIPCJSON.decode(DeviceRuntimeIPCClearSoundAssetArgs.self, from: args)
-            try await ports.settings.clearSoundAsset(slot: wire.slot, requestID: wire.requestID)
-            return nil
         case .debugQueryRunningFirmwareHealth:
             return DeviceRuntimeIPCJSON.encode(try await ports.debug.queryRunningFirmwareHealth())
         case .debugQueryRunningFirmwareVersion:

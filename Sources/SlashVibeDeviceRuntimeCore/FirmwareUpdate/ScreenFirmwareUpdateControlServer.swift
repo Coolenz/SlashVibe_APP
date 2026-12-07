@@ -587,7 +587,7 @@ public actor ScreenFirmwareUpdateControlServer: ScreenFirmwareUpdateControlLifec
             throw ScreenFirmwareUpdateControlWireError.requestMustBeObject
         }
         let allowedKeys: Set<String> = [
-            "version", "id", "command", "path", "assetsPath", "target", "manifestPath",
+            "version", "id", "command", "path", "target", "manifestPath",
             "hallValue", "hallCondition"
         ]
         let unexpectedKeys = Set(object.keys).subtracting(allowedKeys)

@@ -36,7 +36,6 @@ enum ScreenFirmwareUpdateOTACommand {
     private struct Invocation {
         let operation: Operation
         let imagePath: String?
-        let assetsPath: String?
         let target: DeviceFirmwareTarget?
         let manifestPath: String?
         let socketPath: String
@@ -102,7 +101,6 @@ enum ScreenFirmwareUpdateOTACommand {
                         id: requestID,
                         command: controlCommand(for: invocation.operation),
                         path: invocation.imagePath,
-                        assetsPath: invocation.assetsPath,
                         target: invocation.target,
                         manifestPath: invocation.manifestPath
                     )
@@ -141,14 +139,13 @@ enum ScreenFirmwareUpdateOTACommand {
         }
 
         var imagePath: String?
-        var assetsPath: String?
         var target: DeviceFirmwareTarget?
         var manifestPath: String?
         var socketPath: String?
         var index = 2
         while index < arguments.count {
             let flag = arguments[index]
-            guard ["--image", "--assets", "--socket-path", "--target", "--manifest"].contains(flag),
+            guard ["--image", "--socket-path", "--target", "--manifest"].contains(flag),
                   arguments.indices.contains(index + 1) else {
                 throw CommandError.usage(usage)
             }
@@ -168,9 +165,6 @@ enum ScreenFirmwareUpdateOTACommand {
             } else if flag == "--image" {
                 guard imagePath == nil else { throw CommandError.usage(usage) }
                 imagePath = value
-            } else if flag == "--assets" {
-                guard assetsPath == nil else { throw CommandError.usage(usage) }
-                assetsPath = value
             } else {
                 guard socketPath == nil else { throw CommandError.usage(usage) }
                 socketPath = value
@@ -183,21 +177,14 @@ enum ScreenFirmwareUpdateOTACommand {
             guard let imagePath, imagePath.hasPrefix("/"), imagePath.utf8.count <= maximumImagePathBytes else {
                 throw CommandError.usage(usage)
             }
-        } else if imagePath != nil || assetsPath != nil {
+        } else if imagePath != nil {
             throw CommandError.usage(usage)
         }
-        if let assetsPath {
-            guard assetsPath.hasPrefix("/"), assetsPath.utf8.count <= maximumImagePathBytes else {
-                throw CommandError.usage(usage)
-            }
-        }
-
-        if let target {
-            guard !operation.isWorkflow, operation != .restart, operation != .txusb,
-                  target == .p4 ? manifestPath == nil : assetsPath == nil else { throw CommandError.usage(usage) }
+        if target != nil {
+            guard !operation.isWorkflow, operation != .restart, operation != .txusb else { throw CommandError.usage(usage) }
         }
         if manifestPath != nil {
-            guard target == .tx || target == .rx, operation.requiresImage else { throw CommandError.usage(usage) }
+            guard operation.requiresImage else { throw CommandError.usage(usage) }
         }
         let resolvedSocketPath = socketPath ?? defaultSocketPath()
         guard resolvedSocketPath.hasPrefix("/") else {
@@ -206,7 +193,6 @@ enum ScreenFirmwareUpdateOTACommand {
         return Invocation(
             operation: operation,
             imagePath: imagePath,
-            assetsPath: assetsPath,
             target: target,
             manifestPath: manifestPath,
             socketPath: resolvedSocketPath
@@ -252,7 +238,7 @@ enum ScreenFirmwareUpdateOTACommand {
         guard let object = value as? [String: Any],
               Set(object.keys).isSubset(of: [
                 "version", "id", "ok", "snapshot", "image", "activation",
-                "confirmation", "inspection", "diagnostics", "error", "resources", "deviceSnapshot", "workflowSnapshot", "hallSnapshot",
+                "confirmation", "inspection", "diagnostics", "error", "deviceSnapshot", "workflowSnapshot", "hallSnapshot",
               ]) else {
             throw CommandError.malformedResponse
         }
@@ -377,13 +363,13 @@ enum ScreenFirmwareUpdateOTACommand {
     usage: slashvibe-device-bridge ota <workflow-status|cancel-waiting|workflow-reconcile|reset-failed> [--socket-path <absolute-path>]
            slashvibe-device-bridge ota <status|inspect|reconcile> --target <p4|tx|rx> [--socket-path <absolute-path>]
            slashvibe-device-bridge ota <preflight|install> --target <p4|tx|rx> --image <absolute-bin>
-             [--manifest <absolute-json>] [--assets <absolute-pack>] [--socket-path <absolute-path>]
+             [--manifest <absolute-json>] [--socket-path <absolute-path>]
            slashvibe-device-bridge ota txusb [--socket-path <absolute-path>]
            slashvibe-device-bridge ota status [--socket-path <absolute-path>]
            slashvibe-device-bridge ota inspect [--socket-path <absolute-path>]
            slashvibe-device-bridge ota restart [--socket-path <absolute-path>]
-           slashvibe-device-bridge ota preflight --image <absolute-bin> [--assets <absolute-pack>] [--socket-path <absolute-path>]
-           slashvibe-device-bridge ota install --image <absolute-bin> [--assets <absolute-pack>] [--socket-path <absolute-path>]
+           slashvibe-device-bridge ota preflight --image <absolute-bin> [--manifest <absolute-json>] [--socket-path <absolute-path>]
+           slashvibe-device-bridge ota install --image <absolute-bin> [--manifest <absolute-json>] [--socket-path <absolute-path>]
            slashvibe-device-bridge ota reconcile [--socket-path <absolute-path>]
     """
 }

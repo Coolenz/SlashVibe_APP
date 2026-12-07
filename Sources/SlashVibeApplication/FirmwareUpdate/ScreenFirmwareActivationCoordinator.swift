@@ -43,14 +43,16 @@ public actor ScreenFirmwareActivationCoordinator {
         }
         reconciliationInProgress = true
         defer { reconciliationInProgress = false }
+        if let record = try? await journal.load(), record.bundle != nil {
+            throw ScreenFirmwareActivationError.pendingActivationRequiresReconciliation(record.operationID)
+        }
         try await journal.archiveFailedUpdate()
     }
 
     @discardableResult
     public func sendActivationEndOnce(
         image: ScreenFirmwareImageMetadata,
-        targetPartition: String,
-        reservedBundleRecord: ScreenFirmwareActivationRecord? = nil
+        targetPartition: String
     ) async throws -> ScreenFirmwareActivationRecord {
         guard !activationInProgress, !reconciliationInProgress else {
             throw ScreenFirmwareActivationError.activationAlreadyInProgress
@@ -58,32 +60,23 @@ public actor ScreenFirmwareActivationCoordinator {
         activationInProgress = true
         defer { activationInProgress = false }
 
-        var record = ScreenFirmwareActivationRecord(
+        let record = ScreenFirmwareActivationRecord(
             operationID: makeOperationID(),
             imageSHA256: image.sha256,
             imageProjectName: image.projectName,
             imageVersion: image.version,
             imageByteCount: image.byteCount,
             targetPartition: targetPartition,
-            createdAt: now()
+            createdAt: now(),
+            imageELFSHA256: image.elfSHA256
         )
 
         do {
             // This is a write-ahead barrier: once persisted, END must never be replayed.
-            if let reservedBundleRecord {
-                guard reservedBundleRecord.targetPartition == targetPartition,
-                      reservedBundleRecord.imageSHA256 == image.sha256,
-                      reservedBundleRecord.bundle != nil,
-                      try await journal.load() == reservedBundleRecord else {
-                    throw ScreenFirmwareActivationError.activationOutcomeUnknown("Bundle journal changed before END.")
-                }
-                record = try await journal.markBundleEndAttempted(operationID: reservedBundleRecord.operationID)
-            } else {
-                switch try await journal.reserve(record) {
-                case .reserved: break
-                case .existing(let existing):
-                    throw ScreenFirmwareActivationError.pendingActivationRequiresReconciliation(existing.operationID)
-                }
+            switch try await journal.reserve(record) {
+            case .reserved: break
+            case .existing(let existing):
+                throw ScreenFirmwareActivationError.pendingActivationRequiresReconciliation(existing.operationID)
             }
         } catch let error as ScreenFirmwareActivationError {
             throw error
@@ -100,33 +93,6 @@ public actor ScreenFirmwareActivationCoordinator {
             throw ScreenFirmwareActivationError.activationOutcomeUnknown(
                 "The Screen did not confirm the firmware commit (operation \(record.operationID.uuidString)); the result is checked automatically on the next connection."
             )
-        }
-    }
-
-    public func reserveBundle(
-        image: ScreenFirmwareImageMetadata,
-        targetPartition: String,
-        bundle: ScreenFirmwareBundleActivation
-    ) async throws -> ScreenFirmwareActivationRecord {
-        guard !activationInProgress, !reconciliationInProgress else {
-            throw ScreenFirmwareActivationError.activationAlreadyInProgress
-        }
-        activationInProgress = true
-        defer { activationInProgress = false }
-        let record = ScreenFirmwareActivationRecord(operationID: makeOperationID(),
-            imageSHA256: image.sha256, imageProjectName: image.projectName,
-            imageVersion: image.version, imageByteCount: image.byteCount,
-            targetPartition: targetPartition, createdAt: now(), bundle: bundle)
-        do {
-            switch try await journal.reserve(record) {
-            case .reserved: return record
-            case .existing(let existing):
-                throw ScreenFirmwareActivationError.pendingActivationRequiresReconciliation(existing.operationID)
-            }
-        } catch let error as ScreenFirmwareActivationError {
-            throw error
-        } catch {
-            throw ScreenFirmwareActivationError.activationJournalUnreadable(error.localizedDescription)
         }
     }
 
@@ -211,13 +177,8 @@ public actor ScreenFirmwareActivationCoordinator {
         for observation: ScreenFirmwareDeviceObservation
     ) async throws {
         let endpoint = await currentScreenEndpoint()
-        let factoryRecoveryObservation =
-            observation.applicationName == "slashvibe_recovery"
-            && observation.runningPartition == "factory"
-            && observation.configuredPartition == "factory"
-            && observation.health?.state.lowercased() == "factory"
         let endpointStatusAccepted = endpoint?.status == .ready
-            || (endpoint?.status == .degraded && factoryRecoveryObservation)
+            || (endpoint?.status == .degraded && observation.isLegacyFactory)
         guard endpoint?.descriptor.role == .screen,
               endpointStatusAccepted,
               endpoint?.bindingGeneration == observation.bindingGeneration else {

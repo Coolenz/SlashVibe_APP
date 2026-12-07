@@ -6,9 +6,6 @@ import SlashVibeDeviceProtocols
 @MainActor
 final class ScreenSettingsModel: ObservableObject {
     @Published private(set) var snapshot = ScreenSettingsSyncSnapshot.reconnecting
-    @Published private(set) var soundAssetBusySlot: ScreenSoundSlot?
-    @Published private(set) var soundAssetOperationFailed = false
-    @Published private(set) var supportsSoundAssets = false
 
     private let coordinator: ScreenSettingsCoordinator
     private var settingsTask: Task<Void, Never>?
@@ -23,7 +20,6 @@ final class ScreenSettingsModel: ObservableObject {
         for await next in snapshots {
             guard !Task.isCancelled else { return }
             snapshot = next
-            supportsSoundAssets = await coordinator.soundAssetsAvailable()
         }
     }
 
@@ -60,18 +56,6 @@ final class ScreenSettingsModel: ObservableObject {
         enqueue { coordinator in await coordinator.setBrightness(percent) }
     }
 
-    func uploadSoundAsset(slot: ScreenSoundSlot, from url: URL) {
-        enqueueSoundAsset(slot: slot) { coordinator in
-            await coordinator.uploadSoundAsset(slot: slot, from: url)
-        }
-    }
-
-    func clearSoundAsset(slot: ScreenSoundSlot) {
-        enqueueSoundAsset(slot: slot) { coordinator in
-            await coordinator.clearSoundAsset(slot: slot)
-        }
-    }
-
     func waitForPendingOperations() async {
         await settingsTask?.value
     }
@@ -93,24 +77,6 @@ final class ScreenSettingsModel: ObservableObject {
             await previous?.value
             guard !Task.isCancelled else { return }
             await operation(coordinator)
-        }
-    }
-
-    private func enqueueSoundAsset(
-        slot: ScreenSoundSlot,
-        _ operation: @escaping @Sendable (ScreenSettingsCoordinator) async -> Bool
-    ) {
-        guard soundAssetBusySlot == nil else { return }
-        soundAssetBusySlot = slot
-        soundAssetOperationFailed = false
-        let previous = settingsTask
-        let coordinator = coordinator
-        settingsTask = Task { @MainActor [weak self] in
-            await previous?.value
-            guard !Task.isCancelled else { return }
-            let succeeded = await operation(coordinator)
-            self?.soundAssetBusySlot = nil
-            self?.soundAssetOperationFailed = !succeeded
         }
     }
 }

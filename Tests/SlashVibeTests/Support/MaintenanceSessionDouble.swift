@@ -104,10 +104,10 @@ extension USBMaintenanceResult {
         for request: USBMaintenanceRequest,
         flags: UInt16,
         blockLength: UInt16 = 512,
-        resources: USBMaintenanceResourceLayout? = nil
+        screenLayout: USBMaintenanceScreenLayout? = nil
     ) -> USBMaintenanceResult {
         USBMaintenanceResult(operation: request.operation, sequence: request.sequence,
-                             detail: .capabilities(.init(maximumBlockLength: blockLength, flags: flags, resources: resources)))
+                             detail: .capabilities(.init(maximumBlockLength: blockLength, flags: flags, screenLayout: screenLayout)))
     }
 
     static func screenStatus(
@@ -144,33 +144,14 @@ extension USBMaintenanceResult {
                   maximumChunkLength: maximumChunkLength, revision: revision)))
     }
 
-    static func resources(
-        for request: USBMaintenanceRequest,
-        state: UInt8 = USBResourceTransactionStatus.idleState,
-        runningSlot: UInt8 = 0,
-        configuredSlot: UInt8 = 0,
-        targetSlot: UInt8 = 1,
-        accepted: UInt32 = 0,
-        durable: UInt32 = 0,
-        expected: UInt32 = 0,
-        bundleID: Data? = nil
-    ) -> USBMaintenanceResult {
-        USBMaintenanceResult(operation: request.operation, sequence: request.sequence, detail: .resources(
-            .init(state: state, runningSlot: runningSlot, configuredSlot: configuredSlot, targetSlot: targetSlot,
-                  accepted: accepted, durable: durable, expected: expected, bundleID: bundleID)))
-    }
 }
 
 /// Maintenance capability bits of a normal application (HELLO branch of `usb_ota_binary_adapter.c`): Screen OTA, TX, RX, plus two reserved bits.
 let screenApplicationCapabilities: UInt16 = 0x01 | 0x02 | 0x20 | 0x40
 
-/// Device-side UI resource layout consistent with `ScreenUIResourceBundleCodec`.
-let matchingResourceLayout = USBMaintenanceResourceLayout(
-    schema: 1,
-    assetSlotByteCount: UInt32(ScreenUIResourceBundleCodec.assetsMaximum),
-    appSlotByteCount: UInt32(ScreenUIResourceBundleCodec.appMaximum),
-    layoutSHA256: ScreenUIResourceBundleCodec.layout,
-    profile: "real_v6_boe_3_97_no_small")
+let migratedScreenLayout = USBMaintenanceScreenLayout(
+    appSlotByteCount: UInt32(ScreenFirmwareLayout.appMaximum),
+    layoutSHA256: ScreenFirmwareLayout.sha256, profile: ScreenFirmwareLayout.profile)
 
 /// Scripted device that answers P4 application upgrade per firmware semantics (`usb_ota_binary_adapter.c`).
 final class ScreenOTADeviceScript: @unchecked Sendable {
@@ -190,9 +171,9 @@ final class ScreenOTADeviceScript: @unchecked Sendable {
     }
 
     struct Options: Sendable {
-        var capabilitiesFlags: UInt16 = screenApplicationCapabilities
+        var capabilitiesFlags: UInt16 = screenApplicationCapabilities | 0x80
         var blockLength: UInt16 = 512
-        var resources: USBMaintenanceResourceLayout? = nil
+        var screenLayout: USBMaintenanceScreenLayout? = migratedScreenLayout
         var faults: [Fault] = []
         /// Number of written bytes reported by STATUS; nil means the number of bytes actually received.
         var statusWritten: UInt32? = nil
@@ -237,7 +218,7 @@ final class ScreenOTADeviceScript: @unchecked Sendable {
         switch request.operation {
         case .capabilities:
             return [.result(.capabilities(for: request, flags: options.capabilitiesFlags,
-                                           blockLength: options.blockLength, resources: options.resources))]
+                                           blockLength: options.blockLength, screenLayout: options.screenLayout))]
         case .screenAbort:
             return [.result(.acknowledgement(for: request, argument: 0, acceptedLength: 0))]
         case .screenBegin:

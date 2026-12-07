@@ -82,7 +82,7 @@ struct ScreenDebugLineParserTests {
         ) == .uiOTASlot(ScreenUIOTASlotObservation(
             slot: "ota_0", phase: "none", bundleID: nil, appSHA256: nil, assetSHA256: nil, assetByteCount: 0)))
         #expect(ScreenDebugLineParser.parse("SVDBG:UI_OTA slot=ota_2 phase=none bundle=- app_sha256=- asset_sha256=- asset_size=0") == nil)
-        #expect(ScreenDebugLineParser.parse("SVDBG:UI_ASSETS partition=ui_assets_1 size=\(ScreenUIResourceBundleCodec.assetsMaximum + 1) sha256=- schema=1 pack_version=- ready=0 verified=0 bundle=-") == nil)
+        #expect(ScreenDebugLineParser.parse("SVDBG:UI_ASSETS partition=ui_assets_1 size=\(0x380000 + 1) sha256=- schema=1 pack_version=- ready=0 verified=0 bundle=-") == nil)
     }
 
     @Test

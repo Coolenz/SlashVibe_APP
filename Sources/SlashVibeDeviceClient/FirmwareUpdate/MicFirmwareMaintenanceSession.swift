@@ -264,7 +264,7 @@ actor MicFirmwareMaintenanceSession: MicFirmwareSession {
             switch result.detail {
             case .rejected(let code, let reason):
                 throw Self.transportError(code: code, reason: reason, statuses: [])
-            case .acknowledgement, .capabilities, .bridge, .screenStatus, .screenDone, .resources:
+            case .acknowledgement, .capabilities, .bridge, .screenStatus, .screenDone:
                 return result.detail
             }
         }

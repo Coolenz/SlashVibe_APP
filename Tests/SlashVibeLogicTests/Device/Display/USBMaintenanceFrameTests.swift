@@ -22,6 +22,8 @@ struct USBMaintenanceFrameTests {
                                         detail: .acknowledgement(argument: 514, acceptedLength: 0)),
             "screen_ota_done": .init(operation: .screenEnd, sequence: 8,
                                      detail: .screenDone(written: 514, partition: "ota_1")),
+            "screen_v6_single_image_layout_capabilities": .init(operation: .capabilities, sequence: 10,
+                detail: .capabilities(.init(maximumBlockLength: 512, flags: 0x81, screenLayout: migratedScreenLayout))),
             "tx_bridge_status": .init(operation: .controllerStatus, sequence: 17, detail: .bridge(bridge)),
             "rx_bridge_status": .init(operation: .receiverStatus, sequence: 17, detail: .bridge(bridge)),
         ]
@@ -36,6 +38,10 @@ struct USBMaintenanceFrameTests {
                     operation: .screenData, sequence: 7, argument: 512, payload: Data([0x7E, 0x7D]))
                 #expect(request.encoded() == body)
                 #expect(USBMaintenanceRequest(body: body) == request)
+            } else if vector.name == "screen_v6_single_image_layout_query" {
+                let request = try USBMaintenanceRequest(operation: .capabilities, sequence: 10, argument: 1)
+                #expect(request.encoded() == body)
+                #expect(USBMaintenanceRequest(body: body) == request)
             } else {
                 #expect(try USBMaintenanceCodec.decodeResult(body) == expected[vector.name], "\(vector.name)")
             }
@@ -43,53 +49,20 @@ struct USBMaintenanceFrameTests {
     }
 
     @Test
-    func capabilitiesCarryTheResourceLayoutOnlyWhenFlag3IsSet() throws {
+    func bridgeCapabilitiesAndLegacyResourceTailDoNotAdvertiseScreenLayout() throws {
         let basic = Data([0x85, 0x01, 0x39, 0x05, 0x00, 0x02, 0x63, 0x00])
         #expect(try USBMaintenanceCodec.decodeResult(basic) == USBMaintenanceResult(
             operation: .capabilities, sequence: 0x0539,
-            detail: .capabilities(.init(maximumBlockLength: 512, flags: 0x63, resources: nil))))
+            detail: .capabilities(.init(maximumBlockLength: 512, flags: 0x63))))
 
-        var extended = Data([0x85, 0x01, 0x2A, 0x00, 0x00, 0x02, 0x7F, 0x00, 0x01])
-        extended += littleEndian(0x380000)
-        extended += littleEndian(0x300000)
-        extended += try ScreenUIResourceBundleCodec.digest(ScreenUIResourceBundleCodec.layout)
-        extended += Data("real_v6_boe_3_97_no_small".utf8)
-        let layout = USBMaintenanceResourceLayout(
-            schema: 1, assetSlotByteCount: 0x380000, appSlotByteCount: 0x300000,
-            layoutSHA256: ScreenUIResourceBundleCodec.layout, profile: "real_v6_boe_3_97_no_small")
-        let result = try USBMaintenanceCodec.decodeResult(extended)
-        #expect(result == USBMaintenanceResult(
+        var legacy = Data([0x85, 0x01, 0x2A, 0x00, 0x00, 0x02, 0x7F, 0x00, 0x01])
+        legacy += littleEndian(0x380000)
+        legacy += littleEndian(0x340000)
+        legacy += Data(repeating: 0, count: 32)
+        legacy += Data(ScreenFirmwareLayout.profile.utf8)
+        #expect(try USBMaintenanceCodec.decodeResult(legacy) == USBMaintenanceResult(
             operation: .capabilities, sequence: 42,
-            detail: .capabilities(.init(maximumBlockLength: 512, flags: 0x7F, resources: layout))))
-        guard case .capabilities(let capabilities) = result.detail else {
-            Issue.record("expected capabilities")
-            return
-        }
-        #expect(capabilities.supportsScreenOTA && capabilities.supportsControllerOTA
-            && capabilities.supportsReceiverOTA && capabilities.supportsUIResources
-            && capabilities.supportsWorkflowDisplay)
-        #expect(capabilities.resources?.isSupported == true)
-    }
-
-    @Test
-    func resourceStatusCarriesTheBundleIDOnlyForAnActiveTransaction() throws {
-        let header = Data([0x86, 0x64, 0x44, 0x33, 0x01, 0x00, 0x01, 0x01])
-        let idle = header + littleEndian(2048) + littleEndian(1024) + littleEndian(4096)
-        #expect(try USBMaintenanceCodec.decodeResult(idle) == USBMaintenanceResult(
-            operation: .resourceStatus, sequence: 0x3344,
-            detail: .resources(.init(
-                state: 1, runningSlot: 0, configuredSlot: 1, targetSlot: 1,
-                accepted: 2048, durable: 1024, expected: 4096, bundleID: nil))))
-
-        let bundleID = Data(repeating: 0xAB, count: 32)
-        let active = idle + bundleID
-        let decoded = try USBMaintenanceCodec.decodeResult(active)
-        guard case .resources(let status) = decoded.detail else {
-            Issue.record("expected resource status")
-            return
-        }
-        #expect(status.bundleID == bundleID)
-        #expect(status.state == USBResourceTransactionStatus.receivingState)
+            detail: .capabilities(.init(maximumBlockLength: 512, flags: 0x7F))))
     }
 
     @Test
@@ -162,8 +135,8 @@ struct USBMaintenanceFrameTests {
             ("capabilities shorter than 8 bytes", shortCapabilities),
             ("resources flag set but no layout", resourcesFlagWithoutLayout),
             ("no resources flag but extra bytes", noResourcesFlagWithExtraBytes),
-            ("wrong resource status length", wrongResourceLength),
-            ("resource status slot out of range", slotOutOfRange),
+            ("retired resource transaction result", wrongResourceLength),
+            ("retired resource operation", slotOutOfRange),
         ]
     }
 

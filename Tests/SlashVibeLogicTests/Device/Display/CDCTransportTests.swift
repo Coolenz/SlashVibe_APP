@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import SlashVibeDomain
 import SlashVibeDeviceProtocols
@@ -40,7 +39,6 @@ struct CDCTransportTests {
         #expect(deviceInfo.taskCapacity == 16)
         #expect(deviceInfo.controlMethods.contains(.hello))
         #expect(deviceInfo.supportsConfigSyncV2 == false)
-        #expect(deviceInfo.soundAssetsSupported == true)
         #expect(ready.bindingGeneration == EndpointBindingGeneration(rawValue: 1))
         // The version query is a single address 2 diag.firmware.read: the id is allocated by the same control session, hello is not
         // resent, and the query does not touch the address 1 session (no degraded; the last status is still the first ready).
@@ -170,7 +168,7 @@ struct CDCTransportTests {
     }
 
     @Test
-    func recoveryModeSkipsMethodEnumerationAndSessionBinding() async throws {
+    func legacyFactoryBindingAllowsOnlyReadOnlyInspection() async throws {
         let connection = CDCConnectionDouble()
         connection.setIdentity { $0.mode = "recovery" }
         let transport = makeTransport([connection])
@@ -187,7 +185,15 @@ struct CDCTransportTests {
         let degraded = try #require(states.latest { $0.phase == .degraded })
         #expect(degraded.deviceInfo?.mode == .recovery)
         #expect(degraded.deviceInfo?.firmwareVersion == "0.3.186")
-        #expect(degraded.reason == "Screen recovery mode is ready for firmware installation.")
+        #expect(degraded.reason == ScreenFirmwareLayoutError.deviceRequiresROMMigration.localizedDescription)
+        await #expect(throws: ScreenFirmwareLayoutError.deviceRequiresROMMigration) {
+            try await transport.acquireFirmwareUpdateSession()
+        }
+        await #expect(throws: ScreenFirmwareDeviceRestartError.deviceNotReady) {
+            try await transport.restartCurrentDevice()
+        }
+        #expect(connection.bodies(at: .maintenance).isEmpty)
+        #expect(connection.bodies(at: .debug).isEmpty)
         #expect(!states.contains(phase: .ready))
     }
 
@@ -1036,106 +1042,6 @@ struct CDCTransportTests {
         #expect(Array(requests.map(\.method).suffix(2)) == [
             "settings.screen.apply", "settings.screen.read",
         ])
-    }
-
-    @Test
-    func soundAssetUploadUsesTheAddressOneTransactionAndWaitsForItsResult() async throws {
-        let connection = CDCConnectionDouble()
-        let transport = makeTransport([connection])
-        let states = CDCStateRecorder(stream: transport.connectionStates)
-        await transport.start()
-        defer { Task { await transport.stop() } }
-        try await screenLinkEventually { states.contains(phase: .ready) }
-
-        let pcm = Data((0..<600).map { UInt8($0 % 251) })
-        try await transport.uploadSoundAsset(slot: .ready, pcm: pcm, requestID: 9)
-
-        let bodies = connection.bodies(at: .deviceBusiness)
-        let begin = try #require(bodies.first { $0.first == 0x34 })
-        #expect(Array(begin.prefix(10)) == [
-            0x34, 0x02, 0x09, 0x00, 0x00, 0x00, 0x58, 0x02, 0x00, 0x00,
-        ])
-        #expect(Data(begin.suffix(32)) == Data(SHA256.hash(data: pcm)))
-
-        let dataFrames = bodies.filter { $0.first == 0x35 }
-        #expect(dataFrames.count == 2)
-        #expect(dataFrames[0].count == 10 + 512)
-        #expect(Array(dataFrames[0].prefix(10)) == [
-            0x35, 0x02, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        ])
-        #expect(Data(dataFrames[0].dropFirst(10)) == Data(pcm.prefix(512)))
-        #expect(Array(dataFrames[1].prefix(10)) == [
-            0x35, 0x02, 0x09, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00,
-        ])
-        #expect(Data(dataFrames[1].dropFirst(10)) == Data(pcm.dropFirst(512)))
-
-        let end = try #require(bodies.last(where: { $0.first == 0x36 }))
-        #expect(Array(end) == [0x36, 0x02, 0x09, 0x00, 0x00, 0x00])
-    }
-
-    @Test
-    func aRejectedSoundAssetUploadReportsTheDeviceCode() async throws {
-        let connection = CDCConnectionDouble()
-        let transport = makeTransport([connection])
-        let states = CDCStateRecorder(stream: transport.connectionStates)
-        await transport.start()
-        defer { Task { await transport.stop() } }
-        try await screenLinkEventually { states.contains(phase: .ready) }
-
-        connection.failNextSoundAsset(errorCode: 0x103)
-        await #expect(throws: CDCTransportError.soundAssetFailed(0x103)) {
-            try await transport.uploadSoundAsset(
-                slot: .startup,
-                pcm: Data(repeating: 0x11, count: 4),
-                requestID: 10
-            )
-        }
-    }
-
-    @Test
-    func clearingASoundAssetWaitsForItsResult() async throws {
-        let connection = CDCConnectionDouble()
-        let transport = makeTransport([connection])
-        let states = CDCStateRecorder(stream: transport.connectionStates)
-        await transport.start()
-        defer { Task { await transport.stop() } }
-        try await screenLinkEventually { states.contains(phase: .ready) }
-
-        try await transport.clearSoundAsset(slot: .attention, requestID: 11)
-        #expect(connection.bodies(at: .deviceBusiness).last == Data([
-            0x37, 0x01, 0x0B, 0x00, 0x00, 0x00,
-        ]))
-
-        connection.failNextSoundAsset(errorCode: 0x104)
-        await #expect(throws: CDCTransportError.soundAssetFailed(0x104)) {
-            try await transport.clearSoundAsset(slot: .attention, requestID: 12)
-        }
-    }
-
-    @Test
-    func aDisconnectEndsAnInFlightSoundAssetUpload() async throws {
-        let connection = CDCConnectionDouble()
-        let transport = makeTransport([connection])
-        let states = CDCStateRecorder(stream: transport.connectionStates)
-        await transport.start()
-        defer { Task { await transport.stop() } }
-        try await screenLinkEventually { states.contains(phase: .ready) }
-
-        connection.stopAnsweringSoundAssets()
-        let upload = Task {
-            try await transport.uploadSoundAsset(
-                slot: .error,
-                pcm: Data(repeating: 0x22, count: 4),
-                requestID: 13
-            )
-        }
-        try await connection.waitUntil { frames in
-            frames.contains { $0.address == .deviceBusiness && $0.body.first == 0x36 }
-        }
-        await transport.stop()
-        await #expect(throws: CDCTransportError.notConnected) {
-            try await upload.value
-        }
     }
 
     @Test

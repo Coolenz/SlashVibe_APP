@@ -70,8 +70,7 @@ public final class SimulatedDevice: SimulatedEndpointLifecycle {
         transportKind: .loopback,
         supportsInputReturn: true,
         supportsConfigSyncV2: false,
-        supportsSemanticInteraction: true,
-        soundAssetsSupported: false)
+        supportsSemanticInteraction: true)
 
     public nonisolated var inboundEvents: AsyncStream<ScreenInboundObservation> { inboundHub.subscribe(.unbounded) }
     public nonisolated var connectionStates: AsyncStream<ScreenConnectionState> {

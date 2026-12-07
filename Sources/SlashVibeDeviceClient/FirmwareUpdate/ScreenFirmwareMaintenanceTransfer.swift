@@ -16,10 +16,10 @@ public struct ScreenFirmwareMaintenanceTransferConfiguration: Sendable, Equatabl
     }
 }
 
-/// Host driver for P4 application and UI resource upgrade, sending and receiving maintenance frames on address 5.
-/// For requests and replies see `usb-pw-hdlc-v1/wire.md`; the STATUS check after a lost DATA reply matches the firmware repo's `scripts/send_usb_ota.py`.
-public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort {
-    /// Total recovery windows allowed for lost DATA replies within one install.
+/// Host driver for P4 application updates over maintenance address 5.
+/// STATUS reconciliation after a lost DATA reply follows the firmware sender in `scripts/send_usb_ota.py`.
+public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareTransferPort {
+    /// Maximum number of recovery windows for lost DATA replies in one install.
     private static let dataRecoveryLimit = 6
 
     private struct PreparedState {
@@ -50,27 +50,6 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
         image: ScreenFirmwareImageArtifact,
         progress: @escaping @Sendable (ScreenFirmwareTransferProgress) async -> Void
     ) async throws -> ScreenFirmwarePreparedTransfer {
-        try await prepareTransfer(image: image, assets: nil, original: nil, beforeBegin: nil, progress: progress)
-    }
-
-    public func prepareBundle(
-        image: ScreenFirmwareImageArtifact,
-        assets: ScreenUIAssetArtifact,
-        original: ScreenFirmwareDeviceObservation,
-        beforeBegin: @escaping @Sendable (String, ScreenFirmwareBundleActivation) async throws -> ScreenFirmwareActivationRecord,
-        progress: @escaping @Sendable (ScreenFirmwareTransferProgress) async -> Void
-    ) async throws -> ScreenFirmwarePreparedTransfer {
-        try await prepareTransfer(image: image, assets: assets, original: original,
-                                  beforeBegin: beforeBegin, progress: progress)
-    }
-
-    private func prepareTransfer(
-        image: ScreenFirmwareImageArtifact,
-        assets: ScreenUIAssetArtifact?,
-        original: ScreenFirmwareDeviceObservation?,
-        beforeBegin: (@Sendable (String, ScreenFirmwareBundleActivation) async throws -> ScreenFirmwareActivationRecord)?,
-        progress: @escaping @Sendable (ScreenFirmwareTransferProgress) async -> Void
-    ) async throws -> ScreenFirmwarePreparedTransfer {
         guard session == nil else {
             throw ScreenFirmwareMaintenanceTransferError.operationAlreadyActive
         }
@@ -83,7 +62,7 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
             throw ScreenFirmwareMaintenanceTransferError.invalidResponseTimeout
         }
         guard !image.contents.isEmpty,
-              image.contents.count <= Int(UInt32.max) else {
+              image.contents.count <= ScreenFirmwareLayout.appMaximum else {
             throw ScreenFirmwareMaintenanceTransferError.invalidImageSize(image.contents.count)
         }
         guard image.contents.count == image.metadata.byteCount else {
@@ -92,6 +71,7 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
                 contents: image.contents.count
             )
         }
+        let requiredLayout = try image.metadata.requireInstallableLayout()
         let digest = try Self.digestBytes(from: image.metadata.sha256)
         guard Data(SHA256.hash(data: image.contents)) == digest else {
             throw ScreenFirmwareMaintenanceTransferError.imageDigestMismatch
@@ -104,68 +84,14 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
         installEventPump(for: acquiredSession)
 
         let capabilities = try await exchangeCapabilities()
+        guard let layout = capabilities.screenLayout, layout.isSupported,
+              layout.layoutSHA256 == requiredLayout else {
+            throw ScreenFirmwareLayoutError.deviceRequiresROMMigration
+        }
         let chunkSize = min(Int(capabilities.maximumBlockLength), configuration.localPayloadCap)
         // The previous session may still be hanging on the device (the App crashed mid-transfer, the device was not powered off). ABORT is idempotent,
         // and with no session the device likewise replies ACK; clear it first so the new BEGIN is not rejected.
         try await abortStaleSession()
-
-        var activationRecord: ScreenFirmwareActivationRecord?
-        let resourceBytes = assets?.contents.count ?? 0
-        let totalBytes = image.contents.count + resourceBytes
-        if let assets {
-            // The resource BEGIN descriptor is exactly 192 bytes, so the chunk length cap must be able to fit it.
-            guard let layout = capabilities.resources, layout.isSupported,
-                  capabilities.maximumBlockLength >= 192,
-                  let original, let originalELF = original.elfSHA256,
-                  ScreenDebugLineParser.validDigest(originalELF) != nil,
-                  original.health?.state == "valid", original.health?.pendingVerify == false,
-                  let appELF = image.metadata.elfSHA256, let beforeBegin else {
-                throw ScreenUIAssetError.unsupportedDevice
-            }
-            let bundlePayload = try ScreenUIResourceBundleCodec.beginPayload(image: image, assets: assets,
-                                                                              profile: layout.profile)
-            let before = try await exchangeResourceStatus()
-            let target = original.runningPartition == "ota_0" ? "ota_1" : "ota_0"
-            let targetAssets = target == "ota_1" ? "ui_assets_1" : "ui_assets_0"
-            guard ["ota_0", "ota_1"].contains(original.runningPartition),
-                  original.runningPartition == original.configuredPartition,
-                  Self.partitionLabel(before.runningSlot) == original.runningPartition,
-                  Self.partitionLabel(before.configuredSlot) == original.configuredPartition,
-                  Self.partitionLabel(before.targetSlot) == target,
-                  [USBResourceTransactionStatus.idleState, USBResourceTransactionStatus.failedState,
-                   USBResourceTransactionStatus.abortedState].contains(before.state) else {
-                throw ScreenUIAssetError.inconsistentDevice("inactive resource target or current state")
-            }
-            let bundleID = ScreenUIResourceBundleCodec.identity(resourceBytes: resourceBytes, payload: bundlePayload)
-            let bundle = ScreenFirmwareBundleActivation(bundleID: bundleID, resources: assets.metadata,
-                targetAssetsPartition: targetAssets, originalRunningPartition: original.runningPartition,
-                originalConfiguredPartition: original.configuredPartition, originalELFSHA256: originalELF,
-                appELFSHA256: appELF, hardwareProfile: layout.profile)
-            // Durable journal admission is owned by Application and precedes the first BEGIN.
-            activationRecord = try await beforeBegin(target, bundle)
-            try await exchangeAcknowledgement(.resourceBegin, argument: UInt32(resourceBytes), payload: bundlePayload)
-            var offset = 0
-            while offset < resourceBytes {
-                let end = min(offset + min(chunkSize, USBMaintenanceRequest.maximumPayloadLength), resourceBytes)
-                try await exchangeAcknowledgement(.resourceData, argument: UInt32(offset),
-                                                  payload: assets.contents.subdata(in: offset..<end))
-                offset = end
-                await progress(.init(completedByteCount: offset, totalByteCount: totalBytes))
-            }
-            try await exchangeAcknowledgement(.resourceEnd, acknowledgementArgument: UInt32(resourceBytes))
-            let verified = try await exchangeSettledResourceStatus()
-            let bundleDigest = try ScreenUIResourceBundleCodec.digest(bundleID)
-            guard verified.state == USBResourceTransactionStatus.verifiedState,
-                  verified.accepted == UInt32(resourceBytes),
-                  verified.durable == UInt32(resourceBytes),
-                  verified.expected == UInt32(resourceBytes),
-                  Self.partitionLabel(verified.runningSlot) == original.runningPartition,
-                  Self.partitionLabel(verified.configuredSlot) == original.configuredPartition,
-                  Self.partitionLabel(verified.targetSlot) == target,
-                  verified.bundleID == bundleDigest else {
-                throw ScreenUIAssetError.inconsistentDevice("resource verification did not match the bundle")
-            }
-        }
 
         try await exchangeAcknowledgement(
             .screenBegin,
@@ -183,8 +109,8 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
             )
             offset = end
             await progress(ScreenFirmwareTransferProgress(
-                completedByteCount: resourceBytes + offset,
-                totalByteCount: totalBytes
+                completedByteCount: offset,
+                totalByteCount: image.contents.count
             ))
         }
 
@@ -202,13 +128,9 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
                 partition: status.partition
             )
         }
-        if let activationRecord, status.partition != activationRecord.targetPartition {
-            throw ScreenUIAssetError.inconsistentDevice("App target differs from the resource pair")
-        }
-
         let transferProgress = ScreenFirmwareTransferProgress(
-            completedByteCount: totalBytes,
-            totalByteCount: totalBytes
+            completedByteCount: image.contents.count,
+            totalByteCount: image.contents.count
         )
         preparedState = PreparedState(
             targetPartition: status.partition,
@@ -217,8 +139,7 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
         )
         return ScreenFirmwarePreparedTransfer(
             targetPartition: status.partition,
-            progress: transferProgress,
-            activationRecord: activationRecord
+            progress: transferProgress
         )
     }
 
@@ -349,7 +270,7 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
     }
 
     private func exchangeCapabilities() async throws -> USBMaintenanceCapabilities {
-        let result = try await exchange(try makeRequest(.capabilities))
+        let result = try await exchange(try makeRequest(.capabilities, argument: 1))
         switch result.detail {
         case .capabilities(let capabilities):
             guard capabilities.supportsScreenOTA,
@@ -357,6 +278,8 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
                 throw ScreenFirmwareMaintenanceTransferError.unsupportedDevice
             }
             return capabilities
+        case .rejected(let code, _) where code == 0x102 || code == 0x106:
+            throw ScreenFirmwareLayoutError.deviceRequiresROMMigration
         case .rejected:
             throw deviceRejection(result)
         default:
@@ -376,43 +299,17 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
         }
     }
 
-    private func exchangeResourceStatus() async throws -> USBResourceTransactionStatus {
-        let result = try await exchange(try makeRequest(.resourceStatus))
-        switch result.detail {
-        case .resources(let status):
-            return status
-        case .rejected:
-            throw deviceRejection(result)
-        default:
-            throw unexpectedResult(result)
-        }
-    }
-
-    /// When END's ACK comes back the device may still be verifying resources; re-read to the terminal state within the deadline.
-    private func exchangeSettledResourceStatus() async throws -> USBResourceTransactionStatus {
-        let deadline = responseDeadline()
-        while true {
-            let status = try await exchangeResourceStatus()
-            guard status.state == USBResourceTransactionStatus.verifyingState else { return status }
-            guard ContinuousClock.now < deadline else {
-                throw ScreenFirmwareMaintenanceTransferError.responseTimeout
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-    }
-
     private func exchangeAcknowledgement(
         _ operation: USBMaintenanceOperation,
         argument: UInt32 = 0,
-        payload: Data = Data(),
-        acknowledgementArgument: UInt32? = nil
+        payload: Data = Data()
     ) async throws {
         let request = try makeRequest(operation, argument: argument, payload: payload)
         let result = try await exchange(request)
         switch result.detail {
         case .acknowledgement(let receivedArgument, let receivedLength):
             try validateAcknowledgement(
-                argument: acknowledgementArgument ?? argument,
+                argument: argument,
                 acceptedLength: payload.count,
                 receivedArgument: receivedArgument,
                 receivedLength: receivedLength)
@@ -521,11 +418,6 @@ public actor ScreenFirmwareMaintenanceTransfer: ScreenFirmwareBundleTransferPort
 
     private func unexpectedResult(_ result: USBMaintenanceResult) -> ScreenFirmwareMaintenanceTransferError {
         .unexpectedResult("operation 0x\(String(result.operation.rawValue, radix: 16)) was answered with \(result.detail)")
-    }
-
-    /// Partition label for the app slot number. Factory partitions and unknown slots have no installable partition.
-    private static func partitionLabel(_ slot: UInt8) -> String? {
-        slot <= 1 ? "ota_\(slot)" : nil
     }
 
     private static func nextSequence(after current: UInt16) -> UInt16 {

@@ -179,7 +179,6 @@ public struct ScreenDeviceInfo: Sendable, Equatable, Codable {
     public var supportsInputReturn: Bool
     public var supportsConfigSyncV2: Bool
     public var supportsSemanticInteraction: Bool
-    public var soundAssetsSupported: Bool?
 
     public init(
         deviceID: String = "SlashVibe-P4",
@@ -195,7 +194,6 @@ public struct ScreenDeviceInfo: Sendable, Equatable, Codable {
     supportsInputReturn: Bool = false,
     supportsConfigSyncV2: Bool = false,
     supportsSemanticInteraction: Bool = false,
-    soundAssetsSupported: Bool? = nil
     ) {
         self.deviceID = deviceID
         self.firmwareVersion = firmwareVersion
@@ -210,7 +208,6 @@ public struct ScreenDeviceInfo: Sendable, Equatable, Codable {
         self.supportsInputReturn = supportsInputReturn
         self.supportsConfigSyncV2 = supportsConfigSyncV2
         self.supportsSemanticInteraction = supportsSemanticInteraction
-        self.soundAssetsSupported = soundAssetsSupported
     }
 }
 

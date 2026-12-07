@@ -61,16 +61,6 @@ public actor ScreenFirmwareActivationJournal: ScreenFirmwareActivationJournalSto
         }
     }
 
-    public func markBundleEndAttempted(operationID: UUID) throws -> ScreenFirmwareActivationRecord {
-        guard case .pending(var record) = try storedState(), record.operationID == operationID,
-              record.bundle != nil, record.bundle?.activationEndAttempted == false else {
-            throw ScreenFirmwareActivationError.activationOutcomeUnknown("Bundle END is already attempted or journal identity changed.")
-        }
-        record.bundle?.activationEndAttempted = true
-        try writePending(record)
-        return record
-    }
-
     private func storedState() throws -> StoredState {
         guard fileManager.fileExists(atPath: fileURL.path) else { return .empty }
         let data = try Data(contentsOf: fileURL)

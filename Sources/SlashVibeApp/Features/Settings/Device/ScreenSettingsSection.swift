@@ -1,14 +1,11 @@
 import SlashVibeDomain
 import SlashVibeDeviceProtocols
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct ScreenSettingsSection: View {
     @ObservedObject var model: ScreenSettingsModel
-    @State private var soundImportSlot: ScreenSoundSlot?
-    @State private var isImportingSound = false
-    /// Continuous value while dragging: slider rendering follows it by hand, and the quantized integer is committed only when crossing an integer boundary,
-    /// to avoid rounding write-back and read-back, and a reconcile reply resetting the draft and making the thumb bounce.
+    /// Keep the drag position continuous and submit only when it crosses a whole-number boundary.
+    /// Rounding or a readback during the drag would make the thumb jump.
     @State private var draggingBrightness: Double?
 
     /// Startup preset, re-read, and event cue sound upload are for troubleshooting and customization and are shown only in developer mode.
@@ -56,7 +53,6 @@ struct ScreenSettingsSection: View {
             .foregroundStyle(footerColor)
         }
 
-        if showsEngineering { engineering }
     }
 
     private var orientationOptions: [(ScreenJoystickOrientation, String)] {
@@ -84,59 +80,6 @@ struct ScreenSettingsSection: View {
         switch model.snapshot.phase {
         case .error, .outcomeUnknown: Theme.Colors.error
         default: Theme.Colors.textMuted
-        }
-    }
-
-    @ViewBuilder private var engineering: some View {
-        if model.supportsSoundAssets {
-            SectionLabel(
-                title: L10n.AppDevice.deviceSettingsSoundsSection,
-                topSpacingAmount: 20,
-                bottomSpacing: 12
-            )
-            VStack(spacing: Theme.Spacing.sm) {
-                ForEach(ScreenSoundSlot.allCases, id: \.rawValue) { slot in
-                    HStack(spacing: Theme.Spacing.md) {
-                        Text(soundSlotTitle(slot))
-                            .font(Typography.control())
-                        Text(slot == .startup ? "≤ 5 s" : "≤ 3 s")
-                            .font(Typography.micro(.medium))
-                            .foregroundStyle(Theme.Colors.textMuted)
-                        Spacer()
-                        SVPageButton(title: L10n.AppDevice.deviceSettingsSoundsDefault) {
-                            model.clearSoundAsset(slot: slot)
-                        }
-                        .disabled(model.snapshot.phase != .loaded || model.soundAssetBusySlot != nil)
-                        SVButton(
-                            title: model.soundAssetBusySlot == slot
-                                ? L10n.AppDevice.deviceSettingsSoundsUploading
-                                : L10n.AppDevice.deviceSettingsSoundsUpload,
-                            size: .row, variant: .accent,
-                            disabled: model.snapshot.phase != .loaded || model.soundAssetBusySlot != nil
-                        ) {
-                            soundImportSlot = slot
-                            isImportingSound = true
-                        }
-                    }
-                    .padding(.vertical, Theme.Spacing.xs)
-                }
-                if model.soundAssetOperationFailed {
-                    Text(L10n.AppDevice.deviceSettingsSoundsFailed)
-                        .font(Typography.micro(.medium))
-                        .foregroundStyle(Theme.Colors.error)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .fileImporter(
-                isPresented: $isImportingSound,
-                allowedContentTypes: [.audio],
-                allowsMultipleSelection: false
-            ) { result in
-                guard let slot = soundImportSlot,
-                      case .success(let urls) = result,
-                      let url = urls.first else { return }
-                model.uploadSoundAsset(slot: slot, from: url)
-            }
         }
     }
 
@@ -204,14 +147,5 @@ struct ScreenSettingsSection: View {
             get: { model.snapshot.draft?.startupPreset ?? .ps5 },
             set: { value in model.update { $0.startupPreset = value } }
         )
-    }
-
-    private func soundSlotTitle(_ slot: ScreenSoundSlot) -> String {
-        switch slot {
-        case .startup: L10n.AppDevice.deviceSettingsSoundsStartup
-        case .attention: L10n.AppDevice.deviceSettingsSoundsAttention
-        case .ready: L10n.AppDevice.deviceSettingsSoundsReady
-        case .error: L10n.AppDevice.deviceSettingsSoundsError
-        }
     }
 }

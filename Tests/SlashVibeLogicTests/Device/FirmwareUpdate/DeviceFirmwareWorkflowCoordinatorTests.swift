@@ -436,7 +436,7 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
         Dictionary(uniqueKeysWithValues: targets.map { target in
             (target, StagedDeviceFirmwareFiles(imageURL: URL(fileURLWithPath: "/tmp/staged/\(target.rawValue).bin"),
                 manifestURL: target == .p4 ? nil : URL(fileURLWithPath: "/tmp/staged/\(target.rawValue).json"),
-                assetsURL: nil, totalBytes: 10))
+                totalBytes: 10))
         })
     }
 

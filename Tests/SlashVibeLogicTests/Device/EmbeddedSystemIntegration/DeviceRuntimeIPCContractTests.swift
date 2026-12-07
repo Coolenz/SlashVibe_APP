@@ -194,9 +194,6 @@ struct DeviceRuntimeIPCContractTests {
                 joystickOrientation: .normal, brightnessPercent: 80,
                 soundEffectsEnabled: true, startupSoundEnabled: false, startupPreset: .mac))
         try await client.settings.sendSettingsCommand(command)
-        let pcm = Data(repeating: 0x11, count: 200_000)
-        try await client.settings.uploadSoundAsset(slot: .startup, pcm: pcm, requestID: 9)
-        try await client.settings.clearSoundAsset(slot: .attention, requestID: 10)
 
         harness.settings.emit(ScreenSettingsResponse(
             kind: .patchResult, status: .ok, requestID: 5,
@@ -205,9 +202,6 @@ struct DeviceRuntimeIPCContractTests {
         let response = await firstElement(of: responses)
 
         #expect(harness.settings.commands == [command])
-        #expect(harness.settings.uploads.map(\.0) == [.startup])
-        #expect(harness.settings.uploads.first?.1 == pcm)
-        #expect(harness.settings.clears.count == 1 && harness.settings.clears[0].0 == .attention && harness.settings.clears[0].1 == 10)
         #expect(response?.status == .ok)
         #expect(response?.requestID == 5)
         await client.shutdown()
@@ -387,7 +381,7 @@ struct DeviceRuntimeIPCContractTests {
         try await harness.start()
         let client = DeviceRuntimeIPCClient(
             budgets: DeviceRuntimeIPCRequestBudgets(
-                general: 0.5, uploadSoundAsset: 0.5, acquireSession: 0.5,
+                general: 0.5, acquireSession: 0.5,
                 otaSendRequest: 0.5, inspectScreenDebug: 0.5))
         try await client.connect(socketPath: harness.socketPath)
         harness.settings.hangCommands = true

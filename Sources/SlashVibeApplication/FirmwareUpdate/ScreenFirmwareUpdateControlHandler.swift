@@ -32,7 +32,6 @@ public actor ScreenFirmwareUpdateControlHandler {
     private let coordinator: ScreenFirmwareUpdateCoordinator
     private let inspectTXUSB: @Sendable () async throws -> [String]
     private let imageInspector: any ScreenFirmwareImageInspector
-    private let assetsInspector: (any ScreenUIAssetInspector)?
 
     public init(
         coordinator: ScreenFirmwareUpdateCoordinator,
@@ -40,7 +39,6 @@ public actor ScreenFirmwareUpdateControlHandler {
         deviceCoordinator: DeviceFirmwareUpdateCoordinator? = nil,
         workflowCoordinator: DeviceFirmwareWorkflowCoordinator? = nil,
         imageInspector: any ScreenFirmwareImageInspector,
-        assetsInspector: (any ScreenUIAssetInspector)? = nil,
         inspectTXUSB: @escaping @Sendable () async throws -> [String] = {
             throw ScreenFirmwareUpdateControlHandlerError.txUSBDiagnosticsUnavailable
         }
@@ -51,7 +49,6 @@ public actor ScreenFirmwareUpdateControlHandler {
         self.inspectTXUSB = inspectTXUSB
         self.coordinator = coordinator
         self.imageInspector = imageInspector
-        self.assetsInspector = assetsInspector
     }
 
     public func handle(
@@ -69,9 +66,6 @@ public actor ScreenFirmwareUpdateControlHandler {
                 return await handleWorkflow(request)
             }
             if request.target != nil { return await handleDevice(request) }
-            guard request.manifestPath == nil else {
-                throw DeviceFirmwareUpdateError.invalidRequest("Microphone options require an explicit target.")
-            }
             switch request.command {
             case .hallQuery, .hallStart, .hallCancel, .hallStatus, .hallRange, .hallStream, .hallLED, .hallCapture, .hallCaptureStop, .hallLabel, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
                 throw DeviceFirmwareUpdateError.invalidRequest("Use the workflow control path.")
@@ -109,7 +103,7 @@ public actor ScreenFirmwareUpdateControlHandler {
             case .preflight:
                 try await requireImageSelectionAvailable()
                 let artifact = try inspectImage(for: request)
-                let assets = try inspectAssets(for: request, image: artifact)
+                try artifact.metadata.requireInstallableLayout()
                 let snapshot = await coordinator.snapshot()
                 guard snapshot.allowsImageSelection else {
                     throw ScreenFirmwareUpdateControlHandlerError.imageSelectionBlocked
@@ -117,23 +111,20 @@ public actor ScreenFirmwareUpdateControlHandler {
                 return success(
                     id: request.id,
                     snapshot: snapshot,
-                    image: artifact.metadata,
-                    resources: assets?.metadata
+                    image: artifact.metadata
                 )
 
             case .install:
                 try await requireImageSelectionAvailable()
                 let artifact = try inspectImage(for: request)
-                let assets = try inspectAssets(for: request, image: artifact)
-                let result = try await coordinator.installAndActivate(image: artifact, assets: assets)
+                let result = try await coordinator.installAndActivate(image: artifact)
                 let snapshot = await coordinator.snapshot()
                 return success(
                     id: request.id,
                     snapshot: snapshot,
                     image: artifact.metadata,
                     activation: result.activation,
-                    confirmation: result.confirmation,
-                    resources: assets?.metadata
+                    confirmation: result.confirmation
                 )
 
             case .reconcile:
@@ -162,7 +153,7 @@ public actor ScreenFirmwareUpdateControlHandler {
     private func handleHall(_ request: ScreenFirmwareUpdateControlRequest) async -> ScreenFirmwareUpdateControlResponse {
         do {
             guard let hallCoordinator, request.target == nil, request.path == nil,
-                  request.assetsPath == nil, request.manifestPath == nil else {
+                  request.manifestPath == nil else {
                 throw WirelessHallCalibrationError.unsupported
             }
             guard request.hallValue == nil || [.hallStart, .hallRange, .hallStream, .hallLED, .hallCapture].contains(request.command),
@@ -215,7 +206,7 @@ public actor ScreenFirmwareUpdateControlHandler {
     private func handleWorkflow(_ request: ScreenFirmwareUpdateControlRequest) async -> ScreenFirmwareUpdateControlResponse {
         do {
             guard let workflowCoordinator, request.target == nil, request.path == nil,
-                  request.assetsPath == nil, request.manifestPath == nil else {
+                  request.manifestPath == nil else {
                 throw DeviceFirmwareUpdateError.invalidRequest("Workflow commands accept no target or image options.")
             }
             switch request.command {
@@ -244,7 +235,7 @@ public actor ScreenFirmwareUpdateControlHandler {
             let result: DeviceFirmwareUpdateSnapshot
             switch request.command {
             case .status, .inspect, .reconcile:
-                guard request.path == nil, request.assetsPath == nil, request.manifestPath == nil else {
+                guard request.path == nil, request.manifestPath == nil else {
                     throw DeviceFirmwareUpdateError.invalidRequest("This command does not accept image paths.")
                 }
                 switch request.command {
@@ -255,19 +246,17 @@ public actor ScreenFirmwareUpdateControlHandler {
             case .preflight, .install:
                 guard let path = request.path else { throw ScreenFirmwareUpdateControlHandlerError.pathRequired(request.command) }
                 guard path.hasPrefix("/"),
-                      request.manifestPath.map({ $0.hasPrefix("/") }) ?? true,
-                      request.assetsPath.map({ $0.hasPrefix("/") }) ?? true else {
-                    throw DeviceFirmwareUpdateError.invalidRequest("Absolute image / manifest / assets paths required.")
+                      request.manifestPath.map({ $0.hasPrefix("/") }) ?? true else {
+                    throw DeviceFirmwareUpdateError.invalidRequest("Absolute image and manifest paths required.")
                 }
                 let manifest = request.manifestPath.map { URL(fileURLWithPath: $0) }
-                let assets = request.assetsPath.map { URL(fileURLWithPath: $0) }
                 if request.command == .preflight {
                     let metadata = try await deviceCoordinator.preflight(target: target,
-                        imageURL: URL(fileURLWithPath: path), manifestURL: manifest, assetsURL: assets)
+                        imageURL: URL(fileURLWithPath: path), manifestURL: manifest)
                     result = .init(target: target, image: metadata)
                 } else {
                     result = try await deviceCoordinator.install(target: target,
-                        imageURL: URL(fileURLWithPath: path), manifestURL: manifest, assetsURL: assets)
+                        imageURL: URL(fileURLWithPath: path), manifestURL: manifest)
                 }
             case .hallQuery, .hallStart, .hallCancel, .hallStatus, .hallRange, .hallStream, .hallLED, .hallCapture, .hallCaptureStop, .hallLabel, .restart, .txusb, .workflowStatus, .cancelWaiting, .workflowReconcile, .resetFailed:
                 throw DeviceFirmwareUpdateError.invalidRequest("Use the existing P4 command without --target.")
@@ -287,7 +276,11 @@ public actor ScreenFirmwareUpdateControlHandler {
               path.hasPrefix("/") else {
             throw ScreenFirmwareUpdateControlHandlerError.pathRequired(request.command)
         }
-        return try imageInspector.inspectImage(at: URL(fileURLWithPath: path))
+        guard request.manifestPath.map({ $0.hasPrefix("/") }) ?? true else {
+            throw DeviceFirmwareUpdateError.invalidRequest("Use an absolute path for the Screen firmware manifest.")
+        }
+        return try imageInspector.inspectImage(at: URL(fileURLWithPath: path),
+                                               manifestURL: request.manifestPath.map { URL(fileURLWithPath: $0) })
     }
 
     private func requireImageSelectionAvailable() async throws {
@@ -297,21 +290,10 @@ public actor ScreenFirmwareUpdateControlHandler {
         }
     }
 
-    private func inspectAssets(for request: ScreenFirmwareUpdateControlRequest,
-                               image: ScreenFirmwareImageArtifact) throws -> ScreenUIAssetArtifact? {
-        guard let path = request.assetsPath else { return nil }
-        guard path.hasPrefix("/"), let assetsInspector,
-              image.metadata.projectName == "lvgl_demo_v9", image.metadata.byteCount <= 0x300000,
-              image.metadata.elfSHA256?.count == 64 else {
-            throw ScreenUIAssetError.invalidArtifact("bundle requires a Screen App and an absolute resource path")
-        }
-        return try assetsInspector.inspectAssets(at: URL(fileURLWithPath: path))
-    }
-
     private func rejectPath(
         in request: ScreenFirmwareUpdateControlRequest
     ) throws {
-        guard request.path == nil, request.assetsPath == nil else {
+        guard request.path == nil, request.manifestPath == nil else {
             throw ScreenFirmwareUpdateControlHandlerError.pathNotAllowed(request.command)
         }
     }
@@ -322,8 +304,7 @@ public actor ScreenFirmwareUpdateControlHandler {
         image: ScreenFirmwareImageMetadata? = nil,
         activation: ScreenFirmwareActivationRecord? = nil,
         confirmation: ScreenFirmwareActivationConfirmation? = nil,
-        inspection: ScreenFirmwareDeviceInspection? = nil,
-        resources: ScreenUIAssetMetadata? = nil
+        inspection: ScreenFirmwareDeviceInspection? = nil
     ) -> ScreenFirmwareUpdateControlResponse {
         ScreenFirmwareUpdateControlResponse(
             id: id,
@@ -332,8 +313,7 @@ public actor ScreenFirmwareUpdateControlHandler {
             image: image,
             activation: activation,
             confirmation: confirmation,
-            inspection: inspection,
-            resources: resources
+            inspection: inspection
         )
     }
 
@@ -347,10 +327,8 @@ public actor ScreenFirmwareUpdateControlHandler {
         case is DeviceFirmwareUpdateError: "device_update_failed"
         case is ScreenFirmwareUpdateControlHandlerError:
             "invalid_request"
-        case is ScreenFirmwareImagePreflightError:
+        case is ScreenFirmwareImagePreflightError, is ScreenFirmwareLayoutError:
             "image_preflight_failed"
-        case is ScreenUIAssetError:
-            "resources_failed"
         case is ScreenFirmwareUpdateError:
             "install_failed"
         case is ScreenFirmwareActivationError:

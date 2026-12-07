@@ -291,7 +291,7 @@ public actor DeviceFirmwareWorkflowCoordinator {
         guard !images.isEmpty else { return nil }
         var weights: [DeviceFirmwareTarget: Int64] = [:]
         for image in images {
-            weights[image.target] = Int64(image.byteCount) + Int64(image.assetsByteCount ?? 0)
+            weights[image.target] = Int64(image.byteCount)
         }
         return weights
     }

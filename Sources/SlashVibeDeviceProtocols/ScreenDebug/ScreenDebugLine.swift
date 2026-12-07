@@ -187,7 +187,7 @@ public enum ScreenDebugLineParser {
         guard line.utf8.count <= 1024, let fields = keyValueFields(in: line) else { return nil }
         if line.hasPrefix("SVDBG:UI_ASSETS ") {
             guard let partition = fields["partition"], ["ui_assets_0", "ui_assets_1"].contains(partition),
-                  let count = number(fields["size"]), count <= ScreenUIResourceBundleCodec.assetsMaximum,
+                  let count = number(fields["size"]), count <= 0x380000,
                   let schema = number(fields["schema"]), let ready = bit(fields["ready"]),
                   let verified = bit(fields["verified"]),
                   fields["sha256"] == "-" || validDigest(fields["sha256"]) != nil,
@@ -202,7 +202,7 @@ public enum ScreenDebugLineParser {
             guard let slot = fields["slot"], ["ota_0", "ota_1"].contains(slot),
                   let phase = fields["phase"],
                   ["none", "corrupt", "staging", "assets_verified", "app_prepared", "aborted"].contains(phase),
-                  let size = number(fields["asset_size"]), size <= ScreenUIResourceBundleCodec.assetsMaximum,
+                  let size = number(fields["asset_size"]), size <= 0x380000,
                   ["bundle", "app_sha256", "asset_sha256"].allSatisfy({ fields[$0] == "-" || validDigest(fields[$0]) != nil }) else { return nil }
             return .uiOTASlot(.init(slot: slot, phase: phase, bundleID: validDigest(fields["bundle"]),
                 appSHA256: validDigest(fields["app_sha256"]), assetSHA256: validDigest(fields["asset_sha256"]),

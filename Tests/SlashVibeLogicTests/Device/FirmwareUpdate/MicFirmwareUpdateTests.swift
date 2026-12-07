@@ -901,7 +901,7 @@ private func makeCoordinator(session: MicSessionDouble, journal: MicJournalDoubl
             guard try await journal.load() == nil else { throw DeviceFirmwareUpdateError.unresolvedActivation }
         })
     let device = DeviceFirmwareUpdateCoordinator(screen: screen, controller: controller, screenInspector: screenInspector,
-        assetsInspector: ScreenUIAssetImageInspector(), micInspector: TXRXFirmwareImageInspector(), provider: session,
+        micInspector: TXRXFirmwareImageInspector(), provider: session,
         journal: journal, stableDuration: stableDuration,
         confirmationTimeout: { _ in timeout }, confirmationPollInterval: pollInterval)
     return (device, screen)
@@ -909,7 +909,7 @@ private func makeCoordinator(session: MicSessionDouble, journal: MicJournalDoubl
 
 /// The fixture's image as the target's staged package; the inspector reads the manifest sidecar next to the image.
 private func stagedPackage(_ fixture: MicImageFixture) -> StagedDeviceFirmwareFiles {
-    .init(imageURL: fixture.image, manifestURL: nil, assetsURL: nil, totalBytes: Int64(fixture.bytes.count))
+    .init(imageURL: fixture.image, manifestURL: nil, totalBytes: Int64(fixture.bytes.count))
 }
 
 actor MicTestGate {
@@ -946,7 +946,7 @@ actor WorkflowDisplayDouble: DeviceFirmwareWorkflowPresentationPort {
     func presentFirmwareWorkflow(_ state: DeviceFirmwareDisplayState) { phases.append(state.phase) }
 }
 private struct WorkflowP4Inspector: ScreenFirmwareImageInspector {
-    func inspectImage(at url: URL) throws -> ScreenFirmwareImageArtifact {
+    func inspectImage(at url: URL, manifestURL: URL?) throws -> ScreenFirmwareImageArtifact {
         .init(metadata: .init(url: url, displayName: "p4.bin", projectName: "lvgl_demo_v9", version: "1.0.0",
             buildDate: "test", byteCount: 1, sha256: String(repeating: "a", count: 64), elfSHA256: String(repeating: "b", count: 64)), contents: Data([1]))
     }
