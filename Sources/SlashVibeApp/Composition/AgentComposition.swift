@@ -284,7 +284,6 @@ enum AgentComposition {
         screenDisplay = displayCoordinator
         let screenSettingsCoordinator = ScreenSettingsCoordinator(
             transport: settingsPort,
-            soundAssetPreparer: AVFoundationScreenSoundAssetPreparer(),
             brightnessStore: ScreenSettingsCoordinator.BrightnessStore(
                 // A missing key falls back to the default brightness; out-of-range stored values are clamped back to 20…100 (protocol quantization).
                 load: {

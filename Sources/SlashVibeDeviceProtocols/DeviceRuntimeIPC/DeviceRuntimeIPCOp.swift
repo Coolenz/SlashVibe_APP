@@ -16,8 +16,6 @@ public enum DeviceRuntimeIPCOp: String, Sendable, CaseIterable, Equatable {
     case projectionPublishProjection = "projection.publishProjection"
 
     case settingsSendSettingsCommand = "settings.sendSettingsCommand"
-    case settingsUploadSoundAsset = "settings.uploadSoundAsset"
-    case settingsClearSoundAsset = "settings.clearSoundAsset"
 
     case debugQueryRunningFirmwareHealth = "debug.queryRunningFirmwareHealth"
     case debugQueryRunningFirmwareVersion = "debug.queryRunningFirmwareVersion"

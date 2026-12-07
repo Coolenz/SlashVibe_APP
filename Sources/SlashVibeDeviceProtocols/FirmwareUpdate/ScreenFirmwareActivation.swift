@@ -37,6 +37,11 @@ public struct ScreenFirmwareDeviceObservation: Codable, Sendable, Equatable {
     public let uiAssets: ScreenUIAssetObservation?
     public let uiOTASlots: [ScreenUIOTASlotObservation]?
 
+    public var isLegacyFactory: Bool {
+        applicationName == "slashvibe_recovery" || runningPartition == "factory"
+            || configuredPartition == "factory"
+    }
+
     public init(
         bindingGeneration: EndpointBindingGeneration,
         applicationName: String?,
@@ -66,6 +71,7 @@ public struct ScreenFirmwareActivationRecord: Codable, Sendable, Equatable {
     public let imageProjectName: String
     public let imageVersion: String
     public let imageByteCount: Int
+    public let imageELFSHA256: String?
     public let targetPartition: String
     public let createdAt: Date
     public var bundle: ScreenFirmwareBundleActivation?
@@ -78,13 +84,15 @@ public struct ScreenFirmwareActivationRecord: Codable, Sendable, Equatable {
         imageByteCount: Int,
         targetPartition: String,
         createdAt: Date,
-        bundle: ScreenFirmwareBundleActivation? = nil
+        bundle: ScreenFirmwareBundleActivation? = nil,
+        imageELFSHA256: String? = nil
     ) {
         self.operationID = operationID
         self.imageSHA256 = imageSHA256
         self.imageProjectName = imageProjectName
         self.imageVersion = imageVersion
         self.imageByteCount = imageByteCount
+        self.imageELFSHA256 = imageELFSHA256
         self.targetPartition = targetPartition
         self.createdAt = createdAt
         self.bundle = bundle
@@ -126,14 +134,12 @@ public protocol ScreenFirmwareActivationJournalStore: Sendable {
         _ record: ScreenFirmwareActivationRecord
     ) async throws -> ScreenFirmwareActivationReservation
     func resolve(operationID: UUID) async throws -> Bool
-    func markBundleEndAttempted(operationID: UUID) async throws -> ScreenFirmwareActivationRecord
     func archiveFailedUpdate() async throws
 }
 
 public extension ScreenFirmwareActivationJournalStore {
-    func archiveFailedUpdate() async throws { throw ScreenUIAssetError.journalUpdateUnsupported }
-    func markBundleEndAttempted(operationID: UUID) async throws -> ScreenFirmwareActivationRecord {
-        throw ScreenUIAssetError.journalUpdateUnsupported
+    func archiveFailedUpdate() async throws {
+        throw ScreenFirmwareActivationError.activationJournalUnreadable("The activation journal does not support archiving.")
     }
 }
 

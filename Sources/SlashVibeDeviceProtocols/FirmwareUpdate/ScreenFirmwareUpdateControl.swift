@@ -32,7 +32,6 @@ public struct ScreenFirmwareUpdateControlRequest: Codable, Sendable, Equatable {
     public let id: UUID
     public let command: ScreenFirmwareUpdateControlCommand
     public let path: String?
-    public let assetsPath: String?
     public let target: DeviceFirmwareTarget?
     public let hallValue: Int?
     public let hallCondition: WirelessHallCondition?
@@ -43,7 +42,6 @@ public struct ScreenFirmwareUpdateControlRequest: Codable, Sendable, Equatable {
         id: UUID,
         command: ScreenFirmwareUpdateControlCommand,
         path: String? = nil,
-        assetsPath: String? = nil,
         target: DeviceFirmwareTarget? = nil,
         manifestPath: String? = nil,
         hallValue: Int? = nil,
@@ -53,7 +51,6 @@ public struct ScreenFirmwareUpdateControlRequest: Codable, Sendable, Equatable {
         self.id = id
         self.command = command
         self.path = path
-        self.assetsPath = assetsPath
         self.target = target
         self.manifestPath = manifestPath
         self.hallValue = hallValue
@@ -79,7 +76,6 @@ public struct ScreenFirmwareUpdateControlResponse: Codable, Sendable, Equatable 
     public let image: ScreenFirmwareImageMetadata?
     public let workflowSnapshot: DeviceFirmwareWorkflowSnapshot?
     public let deviceSnapshot: DeviceFirmwareUpdateSnapshot?
-    public let resources: ScreenUIAssetMetadata?
     public let activation: ScreenFirmwareActivationRecord?
     public let confirmation: ScreenFirmwareActivationConfirmation?
     public let diagnostics: [String]?
@@ -98,7 +94,6 @@ public struct ScreenFirmwareUpdateControlResponse: Codable, Sendable, Equatable 
         inspection: ScreenFirmwareDeviceInspection? = nil,
         diagnostics: [String]? = nil,
         error: ScreenFirmwareUpdateControlError? = nil,
-        resources: ScreenUIAssetMetadata? = nil,
         deviceSnapshot: DeviceFirmwareUpdateSnapshot? = nil,
         workflowSnapshot: DeviceFirmwareWorkflowSnapshot? = nil,
         hallSnapshot: WirelessHallCalibrationSnapshot? = nil
@@ -116,6 +111,5 @@ public struct ScreenFirmwareUpdateControlResponse: Codable, Sendable, Equatable 
         self.error = error
         self.workflowSnapshot = workflowSnapshot
         self.deviceSnapshot = deviceSnapshot
-        self.resources = resources
     }
 }

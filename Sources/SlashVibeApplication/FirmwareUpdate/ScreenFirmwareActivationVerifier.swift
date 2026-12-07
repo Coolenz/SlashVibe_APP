@@ -26,7 +26,10 @@ public enum ScreenFirmwareActivationVerifier {
         record: ScreenFirmwareActivationRecord,
         observation: ScreenFirmwareDeviceObservation
     ) -> ScreenFirmwareActivationVerdict {
-        // While the device is self-verifying any conclusion is premature: the bootloader has not given its final ruling yet.
+        if observation.isLegacyFactory {
+            return .inconclusive(reasons: [ScreenFirmwareLayoutError.deviceRequiresROMMigration.localizedDescription])
+        }
+        // 设备正在自证时任何结论都为时过早：bootloader 还没给出最终裁定。
         if observation.health?.pendingVerify == true {
             return .inconclusive(reasons: ["OTA health is still pending verification"])
         }
@@ -36,11 +39,16 @@ public enum ScreenFirmwareActivationVerifier {
             return .installed
         }
         if observation.runningPartition == record.targetPartition {
-            // The target slot is running. When the transaction evidence of a bundle record is incomplete it cannot be judged "not in effect": the device would refuse to reopen BEGIN.
-            if record.bundle != nil { return .inconclusive(reasons: failures) }
+            // 目标槽在跑。bundle 记录的事务证据不全时不能判「未生效」：设备会拒绝重开 BEGIN。
+            if record.bundle != nil || (record.imageELFSHA256 != nil && observation.elfSHA256 == nil) {
+                return .inconclusive(reasons: failures)
+            }
             return .notApplied(targetPartition: record.targetPartition, reasons: failures)
         }
         if observation.configuredPartition == record.targetPartition {
+            if record.bundle != nil {
+                return .inconclusive(reasons: ["The legacy Screen update is awaiting restart. Reconcile it with the previous compatible software before ROM migration."])
+            }
             return .awaitingRestart
         }
         if confirmsRollback(record: record, observation: observation) {
@@ -79,9 +87,11 @@ public enum ScreenFirmwareActivationVerifier {
         if observation.configuredPartition != record.targetPartition {
             failures.append("configured partition does not match \(record.targetPartition)")
         }
+        if let elf = record.imageELFSHA256 ?? record.bundle?.appELFSHA256, observation.elfSHA256 != elf {
+            failures.append("App ELF SHA-256 does not match")
+        }
         if let bundle = record.bundle {
             if !bundle.activationEndAttempted { failures.append("bundle activation END was not attempted") }
-            if observation.elfSHA256 != bundle.appELFSHA256 { failures.append("App ELF SHA-256 does not match") }
             if let assets = observation.uiAssets {
                 if assets.partition != bundle.targetAssetsPartition || assets.byteCount != bundle.resources.byteCount
                     || assets.sha256 != bundle.resources.sha256 || assets.schema != bundle.resources.schema
@@ -140,15 +150,11 @@ public enum ScreenFirmwareActivationVerifier {
                   slot.assetSHA256 == bundle.resources.sha256 else { return false }
         }
         guard let health = observation.health, health.recovered, !health.pendingVerify else { return false }
-        let factoryRecovery =
-            observation.applicationName == "slashvibe_recovery"
-            && health.state.lowercased() == "factory"
-            && observation.runningPartition == "factory"
-        if factoryRecovery { return true }
         return observation.applicationName == record.imageProjectName
             && health.state.lowercased() == "valid"
             && health.lastInvalidPartition == record.targetPartition
             && observation.runningPartition == observation.configuredPartition
+            && ["ota_0", "ota_1"].contains(observation.runningPartition)
             && observation.runningPartition != record.targetPartition
     }
 

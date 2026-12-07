@@ -180,19 +180,17 @@ public actor ScreenFirmwareUpdateCoordinator {
 
     @discardableResult
     public func install(
-        image: ScreenFirmwareImageArtifact,
-        assets: ScreenUIAssetArtifact? = nil
+        image: ScreenFirmwareImageArtifact
     ) async throws -> ScreenFirmwareActivationRecord {
         guard let reservation = reserveOperation(.install) else {
             throw ScreenFirmwareUpdateError.installationAlreadyInProgress
         }
         defer { releaseOperation(reservation) }
-        return try await performInstall(image: image, assets: assets, reservation: reservation)
+        return try await performInstall(image: image, reservation: reservation)
     }
 
     private func performInstall(
         image: ScreenFirmwareImageArtifact,
-        assets: ScreenUIAssetArtifact? = nil,
         reservation: OperationReservation
     ) async throws -> ScreenFirmwareActivationRecord {
         precondition(activeOperation == reservation)
@@ -216,7 +214,7 @@ public actor ScreenFirmwareUpdateCoordinator {
             image: image.metadata,
             progress: ScreenFirmwareTransferProgress(
                 completedByteCount: 0,
-                totalByteCount: image.contents.count + (assets?.contents.count ?? 0)
+                totalByteCount: image.contents.count
             ),
             targetPartition: nil,
             failure: nil
@@ -232,18 +230,7 @@ public actor ScreenFirmwareUpdateCoordinator {
             let progress: @Sendable (ScreenFirmwareTransferProgress) async -> Void = { [weak self, reservation] progress in
                 await self?.publishProgress(progress, image: image.metadata, reservation: reservation)
             }
-            let prepared: ScreenFirmwarePreparedTransfer
-            if let assets {
-                guard let bundleTransfer = transfer as? any ScreenFirmwareBundleTransferPort else {
-                    throw ScreenUIAssetError.unsupportedDevice
-                }
-                prepared = try await bundleTransfer.prepareBundle(image: image, assets: assets, original: original,
-                    beforeBegin: { [activationCoordinator] target, bundle in
-                        try await activationCoordinator.reserveBundle(image: image.metadata, targetPartition: target, bundle: bundle)
-                    }, progress: progress)
-            } else {
-                prepared = try await transfer.prepare(image: image, progress: progress)
-            }
+            let prepared = try await transfer.prepare(image: image, progress: progress)
             currentSnapshot = ScreenFirmwareUpdateSnapshot(
                 phase: .transferring,
                 image: image.metadata,
@@ -254,8 +241,7 @@ public actor ScreenFirmwareUpdateCoordinator {
 
             let record = try await activationCoordinator.sendActivationEndOnce(
                 image: image.metadata,
-                targetPartition: prepared.targetPartition,
-                reservedBundleRecord: prepared.activationRecord
+                targetPartition: prepared.targetPartition
             )
             currentSnapshot = ScreenFirmwareUpdateSnapshot(
                 phase: .awaitingReconciliation,
@@ -297,17 +283,7 @@ public actor ScreenFirmwareUpdateCoordinator {
     /// END is sent only once; failures after END are closed out by device observation — rollback, abort and not-in-effect throw a retryable failure directly,
     /// and the undecided intent is kept only when the device is unreadable or still self-verifying, left for the next observation to converge automatically.
     public func installAndActivate(
-        image: ScreenFirmwareImageArtifact
-    ) async throws -> (
-        activation: ScreenFirmwareActivationRecord,
-        confirmation: ScreenFirmwareActivationConfirmation
-    ) {
-        try await installAndActivate(image: image, assets: nil)
-    }
-
-    public func installAndActivate(
         image: ScreenFirmwareImageArtifact,
-        assets: ScreenUIAssetArtifact?,
         workflowID: UUID? = nil
     ) async throws -> (
         activation: ScreenFirmwareActivationRecord,
@@ -320,7 +296,6 @@ public actor ScreenFirmwareUpdateCoordinator {
 
         let activation = try await performInstall(
             image: image,
-            assets: assets,
             reservation: reservation
         )
 
@@ -366,7 +341,6 @@ public actor ScreenFirmwareUpdateCoordinator {
         } catch {
             switch error {
             case ScreenFirmwareActivationError.activationRolledBack,
-                 ScreenFirmwareActivationError.activationAborted,
                  ScreenFirmwareActivationError.activationNotApplied:
                 // The journal was cleared when the conclusion was produced, and it is presented as a retryable failure.
                 throw error

@@ -43,17 +43,6 @@ struct DeviceRuntimeIPCRequestBoardLEDArgs: Codable {
     let enabled: Bool?
 }
 
-private struct DeviceRuntimeIPCUploadSoundAssetArgs: Codable {
-    let slot: ScreenSoundSlot
-    let pcm: Data
-    let requestID: UInt32
-}
-
-private struct DeviceRuntimeIPCClearSoundAssetArgs: Codable {
-    let slot: ScreenSoundSlot
-    let requestID: UInt32
-}
-
 private struct DeviceRuntimeIPCOTASendRequestArgs: Codable {
     let sessionId: String
     let request: USBMaintenanceRequest
@@ -85,20 +74,17 @@ private enum DeviceRuntimeIPCJSON {
 /// Slow ops (audio asset upload, maintenance requests, maintenance sessions, debug sweeps) are relaxed separately.
 public struct DeviceRuntimeIPCRequestBudgets: Sendable, Equatable {
     public var general: TimeInterval = 20
-    public var uploadSoundAsset: TimeInterval = 300
     public var acquireSession: TimeInterval = 60
     public var otaSendRequest: TimeInterval = 60
     public var inspectScreenDebug: TimeInterval = 60
 
     public init(
         general: TimeInterval = 20,
-        uploadSoundAsset: TimeInterval = 300,
         acquireSession: TimeInterval = 60,
         otaSendRequest: TimeInterval = 60,
         inspectScreenDebug: TimeInterval = 60
     ) {
         self.general = general
-        self.uploadSoundAsset = uploadSoundAsset
         self.acquireSession = acquireSession
         self.otaSendRequest = otaSendRequest
         self.inspectScreenDebug = inspectScreenDebug
@@ -305,21 +291,6 @@ public struct DeviceRuntimeIPCSettingsTransport: ScreenSettingsTransport, Sendab
             timeout: budgets.general)
     }
 
-    public func uploadSoundAsset(slot: ScreenSoundSlot, pcm: Data, requestID: UInt32) async throws {
-        _ = try await connection.request(
-            DeviceRuntimeIPCOp.settingsUploadSoundAsset.rawValue,
-            args: DeviceRuntimeIPCJSON.encode(
-                DeviceRuntimeIPCUploadSoundAssetArgs(slot: slot, pcm: pcm, requestID: requestID)),
-            timeout: budgets.uploadSoundAsset)
-    }
-
-    public func clearSoundAsset(slot: ScreenSoundSlot, requestID: UInt32) async throws {
-        _ = try await connection.request(
-            DeviceRuntimeIPCOp.settingsClearSoundAsset.rawValue,
-            args: DeviceRuntimeIPCJSON.encode(
-                DeviceRuntimeIPCClearSoundAssetArgs(slot: slot, requestID: requestID)),
-            timeout: budgets.general)
-    }
 }
 
 public struct DeviceRuntimeIPCDebugTransport: ScreenDebugTransport, Sendable {

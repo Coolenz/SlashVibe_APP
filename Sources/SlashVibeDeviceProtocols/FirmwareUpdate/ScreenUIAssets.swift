@@ -14,35 +14,6 @@ public struct ScreenUIAssetMetadata: Codable, Sendable, Equatable {
     }
 }
 
-public struct ScreenUIAssetArtifact: Sendable, Equatable {
-    public let metadata: ScreenUIAssetMetadata
-    public let contents: Data
-    public init(metadata: ScreenUIAssetMetadata, contents: Data) {
-        self.metadata = metadata
-        self.contents = contents
-    }
-}
-
-public protocol ScreenUIAssetInspector: Sendable {
-    func inspectAssets(at url: URL) throws -> ScreenUIAssetArtifact
-}
-
-public enum ScreenUIAssetError: Error, Sendable, Equatable, LocalizedError {
-    case invalidArtifact(String)
-    case unsupportedDevice
-    case inconsistentDevice(String)
-    case journalUpdateUnsupported
-
-    public var errorDescription: String? {
-        switch self {
-        case .invalidArtifact(let detail): "Invalid Screen UI resource image: \(detail)"
-        case .unsupportedDevice: "This Screen does not support the required UI resource bundle OTA contract."
-        case .inconsistentDevice(let detail): "Screen bundle evidence is inconsistent: \(detail)"
-        case .journalUpdateUnsupported: "The activation journal cannot persist a bundle activation barrier."
-        }
-    }
-}
-
 public struct ScreenUIAssetObservation: Codable, Sendable, Equatable {
     public let partition: String
     public let byteCount: Int
@@ -109,14 +80,4 @@ public struct ScreenFirmwareBundleActivation: Codable, Sendable, Equatable {
         self.hardwareProfile = hardwareProfile
         self.activationEndAttempted = activationEndAttempted
     }
-}
-
-public protocol ScreenFirmwareBundleTransferPort: ScreenFirmwareTransferPort {
-    func prepareBundle(
-        image: ScreenFirmwareImageArtifact,
-        assets: ScreenUIAssetArtifact,
-        original: ScreenFirmwareDeviceObservation,
-        beforeBegin: @escaping @Sendable (String, ScreenFirmwareBundleActivation) async throws -> ScreenFirmwareActivationRecord,
-        progress: @escaping @Sendable (ScreenFirmwareTransferProgress) async -> Void
-    ) async throws -> ScreenFirmwarePreparedTransfer
 }

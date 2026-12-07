@@ -23,7 +23,6 @@ public actor ScreenSettingsCoordinator {
     }
 
     private let transport: any ScreenSettingsTransport
-    private let soundAssetPreparer: (any ScreenSoundAssetPreparer)?
     private let responseTimeout: Duration
     private let maximumSendAttempts: Int
     private let retryBackoff: Duration
@@ -37,20 +36,17 @@ public actor ScreenSettingsCoordinator {
     private var nextRequestID: UInt32 = 1
     private var isReady = false
     private var supportsConfig = false
-    private var supportsSoundAssets = false
     private var activeBindingGeneration: EndpointBindingGeneration?
     private var hasUncertainPatch = false
 
     public init(
         transport: any ScreenSettingsTransport,
-        soundAssetPreparer: (any ScreenSoundAssetPreparer)? = nil,
         responseTimeout: Duration = .seconds(2),
         maximumSendAttempts: Int = 3,
         retryBackoff: Duration = .milliseconds(100),
         brightnessStore: BrightnessStore = .none
     ) {
         self.transport = transport
-        self.soundAssetPreparer = soundAssetPreparer
         self.responseTimeout = responseTimeout
         self.maximumSendAttempts = max(1, maximumSendAttempts)
         self.retryBackoff = retryBackoff
@@ -127,48 +123,6 @@ public actor ScreenSettingsCoordinator {
             preservingOutcomeUnknown: hasUncertainPatch,
             failure: hasUncertainPatch ? currentSnapshot.failure ?? .transport : nil
         )
-    }
-
-    @discardableResult
-    public func uploadSoundAsset(
-        slot: ScreenSoundSlot,
-        from url: URL
-    ) async -> Bool {
-        guard isReady,
-              supportsSoundAssets,
-              let soundAssetPreparer else { return false }
-        do {
-            let pcm = try await soundAssetPreparer.preparePCM(
-                from: url,
-                maximumDurationSeconds: slot.maximumDurationSeconds
-            )
-            try await transport.uploadSoundAsset(
-                slot: slot,
-                pcm: pcm,
-                requestID: allocateRequestID()
-            )
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    @discardableResult
-    public func clearSoundAsset(slot: ScreenSoundSlot) async -> Bool {
-        guard isReady, supportsSoundAssets else { return false }
-        do {
-            try await transport.clearSoundAsset(
-                slot: slot,
-                requestID: allocateRequestID()
-            )
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    public func soundAssetsAvailable() -> Bool {
-        isReady && supportsSoundAssets
     }
 
     public func save() async {
@@ -281,14 +235,11 @@ public actor ScreenSettingsCoordinator {
         case .ready:
             if isReady, activeBindingGeneration == state.bindingGeneration {
                 supportsConfig = state.deviceInfo?.supportsConfigSyncV2 == true
-                supportsSoundAssets =
-                    state.deviceInfo?.soundAssetsSupported == true
                 return
             }
             isReady = true
             activeBindingGeneration = state.bindingGeneration
             supportsConfig = state.deviceInfo?.supportsConfigSyncV2 == true
-            supportsSoundAssets = state.deviceInfo?.soundAssetsSupported == true
             guard supportsConfig else {
                 cancelPendingForDisconnect()
                 publish(ScreenSettingsSyncSnapshot(
@@ -313,7 +264,6 @@ public actor ScreenSettingsCoordinator {
         case .disconnected, .discovering, .connecting, .degraded, .failed:
             isReady = false
             supportsConfig = false
-            supportsSoundAssets = false
             cancelPendingForDisconnect()
             publish(ScreenSettingsSyncSnapshot(
                 phase: hasUncertainPatch ? .outcomeUnknown : .reconnecting,

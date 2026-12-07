@@ -14,7 +14,7 @@ The Device settings chapter separates everyday controls from developer-only cont
 | Screen brightness (20%–100%) | All users | Host-persisted (`AppPreferenceKeys.DeviceScreen.brightness`); `ScreenSettingsCoordinator` pushes it idempotently on write and on reconnect |
 | Speaker volume (0%–100%) | All users | Host-persisted (`AppPreferenceKeys.DeviceSpeaker.volume`); Mac scales plugin speaker PCM amplitude locally |
 | Device session list ordering | All users | Host preference (`AgentSessionOrdering`) projected down to the Screen; builds with the firmware renderer show a live five-session firmware preview |
-| Audio input, full Screen settings, custom cue sounds, board LED, TX battery details, wired initialization, wireless Hall calibration | Developer mode only | Dedicated coordinators communicating through the single CDC owner |
+| Audio input, full Screen settings, board LED, TX battery details, wired initialization, wireless Hall calibration | Developer mode only | Dedicated coordinators communicating through the single CDC owner |
 
 ## Screen configuration sync and board LED
 
@@ -25,13 +25,6 @@ Persisted Screen configuration uses address-2 control methods `settings.screen.r
 - **Host brightness convergence:** `ScreenSettingsCoordinator` stores the host's desired brightness through `BrightnessStore`. When the device is unreachable, a request is in flight, or an unsaved settings draft exists, it records the value and delivers it after the next read-back or acknowledgement; on `revisionConflict`, it resends once against the new revision. When an earlier patch outcome is unknown (`hasUncertainPatch`), reconnect only reconciles and adopts the device value instead of overwriting it.
 - **Startup preset encoding:** writes encode `PS5` (default) as `0` and `Mac` as `1`; decoding device replies accepts `0` and `2` as `PS5` and `1` as `Mac`, rejecting all other wire values as malformed.
 - **Board LED:** `ScreenLEDCoordinator` reads and writes LED state on demand over address-4 debug text while the panel is visible and the binding is ready. It never applies optimistic toggles; disconnect, timeout, or failure clears the cached state and reports an explicit status (`available`, `working`, `unknown`, `disconnected`, `busy`, `unsupported`, `failed`).
-
-## Custom cue sounds
-
-Custom cue sound controls appear inside the developer-mode `ScreenSettingsSection` when the connection is ready and `ScreenDeviceInfo.soundAssetsSupported` is true (always true in normal Screen V6 app mode).
-
-- **Slots and canonical format:** four fixed event slots — Startup (up to 5 s, 320,000 B limit), Attention, Ready/Complete, and Error (up to 3 s, 192,000 B limit each); navigation cues always use built-in short sounds. `AVFoundationScreenSoundAssetPreparer` decodes the user-selected file on Mac, validates duration and target frame count before resampling, and emits mono 32 kHz signed 16-bit little-endian PCM. Original paths and container files are never sent to the Screen.
-- **Transport and concurrency:** upload and reset-to-default run over regular address-1 device business frames (`soundAssetBegin`, `soundAssetData` up to 512 B per frame, `soundAssetEnd`, `soundAssetClear`, replying with `0x38` terminal status) through `runtimeGateway.acquireLease()` without opening a maintenance session. `ScreenSettingsModel` serializes operations via `soundAssetBusySlot`, ignores concurrent submissions while busy, and surfaces errors via `soundAssetOperationFailed`. If firmware OTA starts a maintenance session, writer fencing aborts uncommitted uploads. On the Screen, uploads write to the inactive A/B bank, verify length and SHA-256, and then switch active metadata, preserving the previous valid asset on failure, power loss, or voice preemption.
 
 ## TX battery and connection status
 

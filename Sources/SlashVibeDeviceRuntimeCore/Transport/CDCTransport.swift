@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import OSLog
 import SlashVibeDomain
@@ -42,14 +41,6 @@ public final class CDCTransport: @unchecked Sendable {
     let supportsBidirectionalEvents = true
 
     private static let inputReportHistoryLimit = 256
-    /// Terminal-state wait of a sound-effect transaction; the IPC sound-effect budget is 20 seconds, and this leaves margin for transport and the reply.
-    private static let soundAssetTerminalTimeout: Duration = .seconds(15)
-
-    private struct SoundAssetTransactionKey: Hashable {
-        let slot: ScreenSoundSlot
-        let requestID: UInt32
-    }
-
     private let inboundChannel = CDCInboundChannel(historyLimit: inputReportHistoryLimit)
     private let snapshotResultBroadcaster = CDCEventFanout<DisplaySnapshotResult>(
         bufferingPolicy: .bufferingOldest(256))
@@ -232,17 +223,11 @@ public final class CDCTransport: @unchecked Sendable {
             log: { message, level in Self.runtimeLog(message, level: level) })
     }
     private var sessionReady = false
-    private var recoveryModeReady = false
     private var lastDeviceInfo: ScreenDeviceInfo?
     /// Methods enumerated by `sys.protocol.list` in the handshake.
     private var controlMethods: Set<USBControlMethod> = []
     /// The binding awaiting the identity echo; only a `0x02` echoing the same session ID is accepted.
     private var bindWaiter: (sessionID: UInt64, response: CDCTimedResponse<Result<USBDeviceSessionIdentity, CDCTransportError>>)?
-    /// In-flight sound-effect transaction; the device identifies one by slot and request ID, and `0x38` is matched on those two values on arrival.
-    private var soundAssetWaiters: [
-        SoundAssetTransactionKey:
-            CDCTimedResponse<Result<USBSoundAssetResult, CDCTransportError>>
-    ] = [:]
     private let inspectionHandler = CDCInspectionHandler()
     private let boardLEDHandler = CDCLEDHandler()
     /// Light maintenance queries (TXUSB presence, address 5 status): complete under the runtime write permit and create no maintenance reservation.
@@ -331,6 +316,9 @@ public final class CDCTransport: @unchecked Sendable {
             guard !firmwareMaintenance.isActive else {
                 throw CDCTransportError.maintenanceSessionBusy
             }
+            guard lastDeviceInfo?.mode != .recovery else {
+                throw ScreenFirmwareLayoutError.deviceRequiresROMMigration
+            }
             guard let connection, let currentPath else {
                 throw CDCTransportError.notConnected
             }
@@ -401,7 +389,8 @@ public final class CDCTransport: @unchecked Sendable {
             events: reservation.events,
             sendRequest: { [weak self] request in
                 guard let self else { throw CDCTransportError.notConnected }
-                try await self.sendMaintenanceRequest(request, reservationID: reservationID)
+                try await self.sendMaintenanceRequest(
+                    request, reservationID: reservationID, initialGeneration: prepared.generation)
             },
             sendDebugCommand: { [weak self] command in
                 guard let self else { throw CDCTransportError.notConnected }
@@ -415,10 +404,19 @@ public final class CDCTransport: @unchecked Sendable {
 
     private func sendMaintenanceRequest(
         _ request: USBMaintenanceRequest,
-        reservationID: UUID
+        reservationID: UUID,
+        initialGeneration: UInt64
     ) async throws {
+        let expectedGeneration: UInt64?
+        switch request.operation {
+        case .screenBegin, .screenData, .screenEnd, .screenAbort:
+            expectedGeneration = initialGeneration
+        default:
+            expectedGeneration = nil
+        }
         try await writeFirmwareUpdateFrame(
-            USBHDLCFrame(address: .maintenance, body: request.encoded()), reservationID: reservationID)
+            USBHDLCFrame(address: .maintenance, body: request.encoded()),
+            reservationID: reservationID, expectedGeneration: expectedGeneration)
     }
 
     /// The device drops debug frames containing CR, LF, or NUL, so such a command sent out would only wait for the timeout.
@@ -435,7 +433,8 @@ public final class CDCTransport: @unchecked Sendable {
 
     private func writeFirmwareUpdateFrame(
         _ frame: USBHDLCFrame,
-        reservationID: UUID
+        reservationID: UUID,
+        expectedGeneration: UInt64? = nil
     ) async throws {
         let state = try stateLock.withLock { () throws -> (
             connection: any CDCConnection,
@@ -448,6 +447,10 @@ public final class CDCTransport: @unchecked Sendable {
                 throw CDCTransportError.maintenanceSessionReleased
             }
             guard let connection else { throw CDCTransportError.notConnected }
+            // Screen 的布局能力只对获得该维护会话时的串口连接有效。
+            guard expectedGeneration == nil || expectedGeneration == connectionGeneration else {
+                throw CDCTransportError.staleWrite
+            }
             return (
                 connection,
                 CDCWritePermit(
@@ -784,144 +787,6 @@ public final class CDCTransport: @unchecked Sendable {
         }
     }
 
-    func uploadSoundAsset(
-        slot: ScreenSoundSlot,
-        pcm: Data,
-        requestID: UInt32
-    ) async throws {
-        guard requestID != 0,
-              !pcm.isEmpty,
-              pcm.count.isMultiple(
-                  of: ScreenSoundAssetFormat.bytesPerSample
-              ),
-              pcm.count <= slot.maximumPCMByteCount,
-              pcm.count <= Int(UInt32.max) else {
-            throw CDCTransportError.invalidControlPayload
-        }
-        try ensureRuntimeAvailable()
-        let digest = Data(SHA256.hash(data: pcm))
-        let key = SoundAssetTransactionKey(slot: slot, requestID: requestID)
-        let waiter = registerSoundAssetWaiter(key)
-        defer { removeSoundAssetWaiter(key) }
-        let lease = try runtimeGateway.acquireLease()
-
-        try await writeSoundAsset(
-            .soundAssetBegin,
-            payload: USBSoundAssetTransaction.beginPayload(
-                slot: slot,
-                requestID: requestID,
-                length: UInt32(pcm.count),
-                sha256: digest
-            ),
-            using: lease
-        )
-        if try resolveSoundAssetIfReady(waiter) { return }
-
-        var offset = 0
-        while offset < pcm.count {
-            let end = min(offset + USBSoundAssetTransaction.maximumDataByteCount, pcm.count)
-            try await writeSoundAsset(
-                .soundAssetData,
-                payload: USBSoundAssetTransaction.dataPayload(
-                    slot: slot,
-                    requestID: requestID,
-                    offset: UInt32(offset),
-                    bytes: pcm.subdata(in: offset..<end)
-                ),
-                using: lease
-            )
-            offset = end
-            // A failure returns only one terminal state: stop writing the remaining fragments once an error is seen first.
-            if try resolveSoundAssetIfReady(waiter) { return }
-        }
-        try await writeSoundAsset(
-            .soundAssetEnd,
-            payload: USBSoundAssetTransaction.commandPayload(slot: slot, requestID: requestID),
-            using: lease
-        )
-        try await awaitSoundAssetTerminal(waiter)
-    }
-
-    func clearSoundAsset(
-        slot: ScreenSoundSlot,
-        requestID: UInt32
-    ) async throws {
-        guard requestID != 0 else {
-            throw CDCTransportError.invalidControlPayload
-        }
-        try ensureRuntimeAvailable()
-        let key = SoundAssetTransactionKey(slot: slot, requestID: requestID)
-        let waiter = registerSoundAssetWaiter(key)
-        defer { removeSoundAssetWaiter(key) }
-        let lease = try runtimeGateway.acquireLease()
-        try await writeSoundAsset(
-            .soundAssetClear,
-            payload: USBSoundAssetTransaction.commandPayload(slot: slot, requestID: requestID),
-            using: lease
-        )
-        try await awaitSoundAssetTerminal(waiter)
-    }
-
-    private func writeSoundAsset(
-        _ type: USBDeviceBusinessType,
-        payload: Data,
-        using lease: CDCRuntimeLease
-    ) async throws {
-        do {
-            try await runtimeGateway.writeDeviceBusiness(type, payload: payload, using: lease)
-        } catch {
-            if !Self.isFencedWriteError(error) {
-                await runtimeGateway.requestReconnect(for: lease, reason: error.localizedDescription)
-            }
-            throw error
-        }
-    }
-
-    private func registerSoundAssetWaiter(
-        _ key: SoundAssetTransactionKey
-    ) -> CDCTimedResponse<Result<USBSoundAssetResult, CDCTransportError>> {
-        stateLock.withLock {
-            precondition(
-                soundAssetWaiters[key] == nil,
-                "A sound asset transaction may have only one waiter.")
-            let waiter = CDCTimedResponse<Result<USBSoundAssetResult, CDCTransportError>>()
-            soundAssetWaiters[key] = waiter
-            return waiter
-        }
-    }
-
-    private func removeSoundAssetWaiter(_ key: SoundAssetTransactionKey) {
-        stateLock.withLock { _ = soundAssetWaiters.removeValue(forKey: key) }
-    }
-
-    /// The terminal state that has already arrived. Returns true on success and throws the device error code on failure.
-    private func resolveSoundAssetIfReady(
-        _ waiter: CDCTimedResponse<Result<USBSoundAssetResult, CDCTransportError>>
-    ) throws -> Bool {
-        guard let completion = waiter.recordedValue() else { return false }
-        try Self.finishSoundAsset(completion)
-        return true
-    }
-
-    private func awaitSoundAssetTerminal(
-        _ waiter: CDCTimedResponse<Result<USBSoundAssetResult, CDCTransportError>>
-    ) async throws {
-        guard let completion = await waiter.wait(timeout: Self.soundAssetTerminalTimeout) else {
-            throw CDCTransportError.reliableTimeout
-        }
-        try Self.finishSoundAsset(completion)
-    }
-
-    private static func finishSoundAsset(
-        _ completion: Result<USBSoundAssetResult, CDCTransportError>
-    ) throws {
-        let result = try completion.get()
-        guard result.errorCode == 0 else {
-            throw CDCTransportError.soundAssetFailed(result.errorCode)
-        }
-    }
-
-    /// Read the accepted controller input counts and direction, without display content.
     public func requestInputDiagnostics() async throws {
         try await sendDebugCommand("SVDBG:UI INPUT")
     }
@@ -1018,7 +883,7 @@ public final class CDCTransport: @unchecked Sendable {
             guard !firmwareMaintenance.isActive else {
                 throw ScreenFirmwareDeviceInspectionError.maintenanceActive
             }
-            guard let binding = controllableFirmwareBindingLocked() else {
+            guard let binding = inspectableFirmwareBindingLocked() else {
                 throw ScreenFirmwareDeviceInspectionError.deviceNotReady
             }
             return binding
@@ -1104,7 +969,7 @@ public final class CDCTransport: @unchecked Sendable {
             guard !firmwareMaintenance.isActive else {
                 throw ScreenFirmwareDeviceInspectionError.maintenanceActive
             }
-            guard controllableFirmwareBindingLocked() != nil else {
+            guard inspectableFirmwareBindingLocked() != nil else {
                 throw ScreenFirmwareDeviceInspectionError.deviceNotReady
             }
         }
@@ -1124,7 +989,7 @@ public final class CDCTransport: @unchecked Sendable {
             permit: CDCWritePermit
         ) in
             guard !firmwareMaintenance.isActive else { throw CDCTransportError.runtimeSuspended }
-            guard let connection, let binding = controllableFirmwareBindingLocked() else {
+            guard let connection, let binding = currentSessionBindingLocked() else {
                 throw CDCTransportError.notConnected
             }
             return (connection, binding, try runtimeWritePermitLocked(for: connection))
@@ -1165,7 +1030,7 @@ public final class CDCTransport: @unchecked Sendable {
             request: USBMaintenanceRequest
         ) in
             guard !firmwareMaintenance.isActive else { throw CDCTransportError.runtimeSuspended }
-            guard let connection, let binding = controllableFirmwareBindingLocked() else {
+            guard let connection, let binding = currentSessionBindingLocked() else {
                 throw CDCTransportError.notConnected
             }
             lightMaintenanceSequence = lightMaintenanceSequence == .max ? 1 : lightMaintenanceSequence + 1
@@ -1216,7 +1081,7 @@ public final class CDCTransport: @unchecked Sendable {
             guard !firmwareMaintenance.isActive else {
                 throw ScreenFirmwareDeviceInspectionError.maintenanceActive
             }
-            guard let connection, let binding = controllableFirmwareBindingLocked() else {
+            guard let connection, let binding = inspectableFirmwareBindingLocked() else {
                 throw ScreenFirmwareDeviceInspectionError.deviceNotReady
             }
             let permit = try runtimeWritePermitLocked(for: connection)
@@ -1319,7 +1184,7 @@ public final class CDCTransport: @unchecked Sendable {
             guard !firmwareMaintenance.isActive else {
                 throw ScreenFirmwareDeviceRestartError.maintenanceActive
             }
-            guard let connection, let binding = controllableFirmwareBindingLocked() else {
+            guard let connection, let binding = currentSessionBindingLocked() else {
                 throw ScreenFirmwareDeviceRestartError.deviceNotReady
             }
             let permit = try runtimeWritePermitLocked(for: connection)
@@ -1566,8 +1431,6 @@ public final class CDCTransport: @unchecked Sendable {
             handleDeviceInputFrame(businessType, body, generation: generation, from: sourceConnection)
         case .userAction:
             handleDeviceUserActionFrame(body, generation: generation, from: sourceConnection)
-        case .soundAssetResult:
-            handleSoundAssetResultFrame(body, generation: generation, from: sourceConnection)
         default:
             let typeHex = String(format: "%02x", type)
             Self.transportLogger.debug(
@@ -1635,30 +1498,7 @@ public final class CDCTransport: @unchecked Sendable {
         }
     }
 
-    /// The terminal state of a sound-effect transaction belongs only to the device business session of the current connection and current generation.
-    private func handleSoundAssetResultFrame(
-        _ body: Data,
-        generation: UInt64,
-        from sourceConnection: any CDCConnection
-    ) {
-        guard let binding = stateLock.withLock({
-            currentSessionBindingLocked(source: sourceConnection, expectedGeneration: generation)
-        }), runtimeGateway.isCurrent(binding) else { return }
-        guard let result = USBSoundAssetTransaction.result(from: body) else {
-            Self.transportLogger.notice(
-                "Sound asset result does not match the firmware layout bytes=\(body.count, privacy: .public) generation=\(generation)")
-            return
-        }
-        let key = SoundAssetTransactionKey(slot: result.slot, requestID: result.requestID)
-        guard let waiter = stateLock.withLock({ soundAssetWaiters[key] }) else {
-            Self.transportLogger.debug(
-                "Sound asset result matches no transaction slot=\(result.slot.rawValue, privacy: .public) request=\(result.requestID, privacy: .public)")
-            return
-        }
-        waiter.record(.success(result), receivedAt: DispatchTime.now().uptimeNanoseconds)
-    }
-
-    /// Snapshot results belong only to the device business session of the current connection and current generation.
+    /// 音效事务的终态只属于当前连接、当前代次的设备业务会话。
     private func publishSnapshotResult(
         _ result: USBSnapshotResult,
         generation: UInt64,
@@ -1690,9 +1530,6 @@ public final class CDCTransport: @unchecked Sendable {
         }
         let binding = stateLock.withLock {
             currentSessionBindingLocked(source: sourceConnection, expectedGeneration: receivedGeneration)
-                ?? (recoveryModeReady
-                    ? currentFirmwareBindingLocked(source: sourceConnection, expectedGeneration: receivedGeneration)
-                    : nil)
         }
         guard let binding else { return }
         if line.hasPrefix("SVDBG:TXUSB ") {
@@ -1776,7 +1613,6 @@ public final class CDCTransport: @unchecked Sendable {
             let accepted = stateLock.withLock { () -> UInt64? in
                 guard running, self.connection === connection, connectionGeneration == generation,
                       !firmwareMaintenance.isActive else { return nil }
-                recoveryModeReady = true
                 lastDeviceInfo = recoveryInfo
                 reconnectBackoffIndex = 0
                 validatedPath = currentPath
@@ -1787,7 +1623,7 @@ public final class CDCTransport: @unchecked Sendable {
                 phase: .degraded,
                 deviceInfo: recoveryInfo,
                 bindingGeneration: EndpointBindingGeneration(rawValue: accepted),
-                reason: "Screen recovery mode is ready for firmware installation."
+                reason: ScreenFirmwareLayoutError.deviceRequiresROMMigration.localizedDescription
             ))
             return nil
         }
@@ -1820,13 +1656,11 @@ public final class CDCTransport: @unchecked Sendable {
             supportsInputReturn: true,
             supportsConfigSyncV2: advertisedMethods.isSuperset(
                 of: [USBScreenSettingsControl.read, USBScreenSettingsControl.apply]),
-            supportsSemanticInteraction: true,
-            soundAssetsSupported: true)
+            supportsSemanticInteraction: true)
         let binding = stateLock.withLock { () -> SessionBinding? in
             guard running, self.connection === connection, connectionGeneration == generation,
                   self.sessionID == sessionID, !sessionReady, !firmwareMaintenance.isActive else { return nil }
             sessionReady = true
-            recoveryModeReady = false
             lastDeviceInfo = deviceInfo
             controlMethods = advertisedMethods
             validatedPath = currentPath
@@ -2219,7 +2053,7 @@ public final class CDCTransport: @unchecked Sendable {
                   connection === failed,
                   connectionGeneration == generation,
                   self.sessionID == sessionID,
-                  !sessionReady, !recoveryModeReady else { return nil }
+                  !sessionReady, lastDeviceInfo?.mode != .recovery else { return nil }
             if validatedPath == currentPath { validatedPath = nil }
             let value = delays[min(reconnectBackoffIndex, delays.count - 1)]
             reconnectBackoffIndex = min(reconnectBackoffIndex + 1, delays.count - 1)
@@ -2437,9 +2271,8 @@ public final class CDCTransport: @unchecked Sendable {
         )
     }
 
-    /// Binding shared by firmware inspection, reboot, and health queries: the normal app uses the session binding, and a standalone Recovery uses the firmware binding.
-    private func controllableFirmwareBindingLocked() -> SessionBinding? {
-        currentSessionBindingLocked() ?? (recoveryModeReady ? currentFirmwareBindingLocked() : nil)
+    private func inspectableFirmwareBindingLocked() -> SessionBinding? {
+        currentSessionBindingLocked() ?? (lastDeviceInfo?.mode == .recovery ? currentFirmwareBindingLocked() : nil)
     }
 
     private func bindingMatchesLocked(_ binding: SessionBinding) -> Bool {
@@ -2459,10 +2292,6 @@ public final class CDCTransport: @unchecked Sendable {
     /// Waiters taken away at session cleanup, to be settled outside `stateLock`.
     private struct SessionInvalidation {
         var bindWaiter: CDCTimedResponse<Result<USBDeviceSessionIdentity, CDCTransportError>>?
-        var soundAssetWaiters: [
-            SoundAssetTransactionKey:
-                CDCTimedResponse<Result<USBSoundAssetResult, CDCTransportError>>
-        ] = [:]
     }
 
     private func clearSessionLocked(
@@ -2470,15 +2299,12 @@ public final class CDCTransport: @unchecked Sendable {
     ) -> SessionInvalidation {
         sessionID = 0
         sessionReady = false
-        recoveryModeReady = false
         lastDeviceInfo = nil
         controlMethods = []
         displayMode = nil
         var invalidation = SessionInvalidation()
         invalidation.bindWaiter = bindWaiter?.response
         bindWaiter = nil
-        invalidation.soundAssetWaiters = soundAssetWaiters
-        soundAssetWaiters.removeAll()
         if !preservingCurrentPath { currentPath = nil }
         return invalidation
     }
@@ -2487,9 +2313,6 @@ public final class CDCTransport: @unchecked Sendable {
         let receivedAt = DispatchTime.now().uptimeNanoseconds
         invalidation.bindWaiter?.record(
             .failure(.notConnected), receivedAt: receivedAt)
-        for waiter in invalidation.soundAssetWaiters.values {
-            waiter.record(.failure(.notConnected), receivedAt: receivedAt)
-        }
         if let response = boardLEDHandler.invalidate() {
             Task { await response.resolve(.failure(.disconnected)) }
         }
@@ -2524,7 +2347,7 @@ public final class CDCTransport: @unchecked Sendable {
         case .maintenanceSessionReleased, .runtimeSuspended, .staleWrite:
             return true
         case .notConnected, .maintenanceSessionBusy, .unsupportedCapability,
-             .invalidControlPayload, .reliableTimeout, .soundAssetFailed:
+             .invalidControlPayload, .reliableTimeout:
             return false
         }
     }
@@ -2550,8 +2373,7 @@ public enum CDCTransportError: Error, Equatable, Sendable {
     case unsupportedCapability
     case invalidControlPayload
     case reliableTimeout
-    /// The sound-effect transaction ended by the device with an error code; the connection remains usable.
-    case soundAssetFailed(Int32)
+    /// 音效事务被设备以错误码结束；连接仍可用。
 }
 
 private extension NSLock {

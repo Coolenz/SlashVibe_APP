@@ -12,11 +12,6 @@ public enum USBDeviceBusinessType: UInt8, Sendable, Equatable {
     case otherDictationResult = 0x29
     case recordingState = 0x2a
     case hostDisplayState = 0x33
-    case soundAssetBegin = 0x34
-    case soundAssetData = 0x35
-    case soundAssetEnd = 0x36
-    case soundAssetClear = 0x37
-    case soundAssetResult = 0x38
     case snapshotCommitted = 0x7e
     case snapshotRejected = 0x7f
 }

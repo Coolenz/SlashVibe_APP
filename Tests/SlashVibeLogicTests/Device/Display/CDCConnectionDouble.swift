@@ -86,8 +86,6 @@ final class CDCConnectionDouble: CDCConnection, @unchecked Sendable {
     private var displayModeReadsSilent = false
     private var settingsRevision: UInt32 = 3
     private var settingsApplyFailure: (code: String, revision: UInt32?)?
-    private var answersSoundAssets = true
-    private var soundAssetFailureCode: Int32?
     private var withheldSnapshotReplies = 0
     /// A half-received snapshot: total length, chunk count and the chunks that have arrived.
     private var snapshotFragments: [UInt64: (total: Int, count: Int, chunks: [Int: Data])] = [:]
@@ -182,16 +180,6 @@ final class CDCConnectionDouble: CDCConnection, @unchecked Sendable {
     /// The next settings write ends with error; `conflict` may carry the current revision.
     func failNextSettingsApply(code: String, revision: UInt32? = nil) {
         lock.withLock { settingsApplyFailure = (code, revision) }
-    }
-
-    /// Stop finishing sound-effect transactions; the test decides when to disconnect or wait for the timeout.
-    func stopAnsweringSoundAssets() {
-        lock.withLock { answersSoundAssets = false }
-    }
-
-    /// The next sound-effect transaction ends with this device error code; a failure in BEGIN/DATA returns the terminal state early.
-    func failNextSoundAsset(errorCode: Int32) {
-        lock.withLock { soundAssetFailureCode = errorCode }
     }
 
     /// The next `count` fully received snapshots get no result, simulating the result being lost in transit.
@@ -367,10 +355,6 @@ final class CDCConnectionDouble: CDCConnection, @unchecked Sendable {
             identityReply.append(USBDeviceSession.screenRole)
             identityReply.append(identity.taskCapacity)
             return [USBHDLCFrame(address: .deviceBusiness, body: identityReply)]
-        case .deviceBusiness where Self.isSoundAssetFrame(frame.body):
-            guard answersSoundAssets,
-                  let reply = soundAssetReplyLocked(for: frame.body) else { return [] }
-            return [reply]
         case .deviceBusiness where frame.body.first == USBDeviceBusinessType.snapshotFragment.rawValue:
             guard let reply = snapshotResult(for: frame.body) else { return [] }
             return [reply]
@@ -402,36 +386,7 @@ final class CDCConnectionDouble: CDCConnection, @unchecked Sendable {
         }
     }
 
-    private static func isSoundAssetFrame(_ body: Data) -> Bool {
-        guard let type = body.first else { return false }
-        return (0x34...0x37).contains(type)
-    }
-
-    /// Called under the lock: silent on BEGIN/DATA success, replies with a terminal state on END/CLEAR; when a fault is configured, replies with an error early on the next frame.
-    private func soundAssetReplyLocked(for body: Data) -> USBHDLCFrame? {
-        guard body.count >= 6,
-              let type = body.first,
-              let slot = ScreenSoundSlot(rawValue: body[1]),
-              let requestID = USBBinaryCodec.readUInt32(body, offset: 2) else { return nil }
-        let code: Int32
-        switch type {
-        case 0x34, 0x35:
-            guard let failure = soundAssetFailureCode else { return nil }
-            soundAssetFailureCode = nil
-            code = failure
-        case 0x36, 0x37:
-            code = soundAssetFailureCode ?? 0
-            soundAssetFailureCode = nil
-        default:
-            return nil
-        }
-        var result = Data([USBDeviceBusinessType.soundAssetResult.rawValue, slot.rawValue])
-        result.append(USBBinaryCodec.uint32(requestID))
-        result.append(USBBinaryCodec.uint32(UInt32(bitPattern: code)))
-        return USBHDLCFrame(address: .deviceBusiness, body: result)
-    }
-
-    /// Called under the lock: replies with a result after collecting all snapshot chunks. A whole-snapshot CRC mismatch or length mismatch is rejected as illegal data.
+    /// 在锁内调用：收齐一笔快照的分片后回结果。整笔 CRC 不符或长度对不上，按非法数据拒绝。
     private func snapshotResult(for body: Data) -> USBHDLCFrame? {
         let headerLength = 1 + USBSnapshotFragmenter.headerLength
         guard body.count >= headerLength,

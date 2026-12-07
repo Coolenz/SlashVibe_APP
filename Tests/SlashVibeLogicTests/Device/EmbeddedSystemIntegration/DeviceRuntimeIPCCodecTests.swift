@@ -71,7 +71,7 @@ struct DeviceRuntimeIPCCodecTests {
         #expect(json.contains("\"op\":\"runtime.start\""))
 
         let args = Data("{\"slot\":1}".utf8)
-        let withArgs = DeviceRuntimeIPCRequest(id: UUID(), op: DeviceRuntimeIPCOp.settingsUploadSoundAsset.rawValue, args: args)
+        let withArgs = DeviceRuntimeIPCRequest(id: UUID(), op: DeviceRuntimeIPCOp.settingsSendSettingsCommand.rawValue, args: args)
         let decodedRequest = try decoder.decode(DeviceRuntimeIPCRequest.self, from: encoder.encode(withArgs))
         #expect(decodedRequest == withArgs)
 
@@ -103,7 +103,6 @@ struct DeviceRuntimeIPCCodecTests {
             "runtime.sendOtherDictationResult", "runtime.sendRecordingState",
             "projection.currentProjectionContext", "projection.publishProjection",
             "settings.sendSettingsCommand",
-            "settings.uploadSoundAsset", "settings.clearSoundAsset",
             "debug.queryRunningFirmwareHealth", "debug.queryRunningFirmwareVersion",
             "debug.sendInputCommand", "debug.inspectScreenDebug",
             "debug.readTXBattery",

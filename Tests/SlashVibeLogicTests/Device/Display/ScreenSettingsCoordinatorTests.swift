@@ -493,40 +493,6 @@ struct ScreenSettingsCoordinatorTests {
         #expect(transport.commands.isEmpty)
     }
 
-    @Test
-    func deviceCapabilitiesGateSoundAssetOperations() async throws {
-        let transport = SettingsTransportSpy()
-        let preparer = SoundAssetPreparerStub(pcm: Data([1, 2, 3, 4]))
-        let coordinator = ScreenSettingsCoordinator(
-            transport: transport,
-            soundAssetPreparer: preparer
-        )
-        await coordinator.start()
-        var state = readyState()
-        state.deviceInfo?.soundAssetsSupported = true
-        transport.emitConnection(state)
-        let get = try await transport.waitForCommand(count: 1)
-        transport.emitResponse(okResponse(requestID: get.requestID, revision: 1))
-        _ = try await waitForSnapshot(coordinator) { $0.phase == .loaded }
-        let available = await coordinator.soundAssetsAvailable()
-        #expect(available)
-
-        #expect(await coordinator.uploadSoundAsset(
-            slot: .ready,
-            from: URL(fileURLWithPath: "/tmp/ready.wav")
-        ))
-        #expect(await coordinator.clearSoundAsset(slot: .ready))
-
-        #expect(transport.soundUploads.count == 1)
-        #expect(transport.soundUploads.first?.slot == .ready)
-        #expect(transport.soundUploads.first?.pcm == Data([1, 2, 3, 4]))
-        #expect(transport.soundClears.map(\.slot) == [.ready])
-
-        transport.emitConnection(.disconnected)
-        _ = try await waitForSnapshot(coordinator) { $0.phase == .reconnecting }
-        let unavailable = await coordinator.soundAssetsAvailable()
-        #expect(!unavailable)
-    }
 }
 
 private let settingsValues = ScreenSettingsValues(
@@ -670,13 +636,8 @@ private enum SettingsSendBehavior: Sendable {
 private enum SettingsTransportError: Error { case sendFailed }
 
 private final class SettingsTransportSpy: ScreenSettingsTransport, @unchecked Sendable {
-    struct SoundOperation: Sendable, Equatable {
-        let slot: ScreenSoundSlot
-        let pcm: Data
-        let requestID: UInt32
-    }
-    /// The two streams each create an independent subscription per access (matching the subscription shape of the real `CDCTransport`:
-    /// the coordinator re-obtains the stream on each start, and cancelling a consumer task only terminates its own subscription).
+    /// 两条流按访问各建独立订阅（对齐真实 `CDCTransport` 的订阅形状：
+    /// 协调器每轮 start 重新取流，消费任务 cancel 只终结自己的订阅）。
     var settingsResponses: AsyncStream<ScreenSettingsResponse> {
         makeSubscription(&responseSubscribers)
     }
@@ -688,8 +649,6 @@ private final class SettingsTransportSpy: ScreenSettingsTransport, @unchecked Se
     private let lock = NSLock()
     private let sendBehavior: @Sendable (ScreenSettingsCommand, Int) -> SettingsSendBehavior
     private var storedCommands: [ScreenSettingsCommand] = []
-    private var storedSoundUploads: [SoundOperation] = []
-    private var storedSoundClears: [SoundOperation] = []
 
     init(
         sendBehavior: @escaping @Sendable (ScreenSettingsCommand, Int) -> SettingsSendBehavior = { _, _ in .none }
@@ -719,8 +678,6 @@ private final class SettingsTransportSpy: ScreenSettingsTransport, @unchecked Se
     }
 
     var commands: [ScreenSettingsCommand] { lock.withLock { storedCommands } }
-    var soundUploads: [SoundOperation] { lock.withLock { storedSoundUploads } }
-    var soundClears: [SoundOperation] { lock.withLock { storedSoundClears } }
 
     func sendSettingsCommand(_ command: ScreenSettingsCommand) async throws {
         let attempt = lock.withLock { () -> Int in
@@ -739,33 +696,6 @@ private final class SettingsTransportSpy: ScreenSettingsTransport, @unchecked Se
             throw SettingsTransportError.sendFailed
         case .fail:
             throw SettingsTransportError.sendFailed
-        }
-    }
-
-    func uploadSoundAsset(
-        slot: ScreenSoundSlot,
-        pcm: Data,
-        requestID: UInt32
-    ) async throws {
-        lock.withLock {
-            storedSoundUploads.append(SoundOperation(
-                slot: slot,
-                pcm: pcm,
-                requestID: requestID
-            ))
-        }
-    }
-
-    func clearSoundAsset(
-        slot: ScreenSoundSlot,
-        requestID: UInt32
-    ) async throws {
-        lock.withLock {
-            storedSoundClears.append(SoundOperation(
-                slot: slot,
-                pcm: Data(),
-                requestID: requestID
-            ))
         }
     }
 
@@ -792,18 +722,5 @@ private final class SettingsTransportSpy: ScreenSettingsTransport, @unchecked Se
             try await Task.sleep(for: .milliseconds(10))
         }
         throw SettingsTestError.timeout
-    }
-}
-
-struct SoundAssetPreparerStub: ScreenSoundAssetPreparer {
-    let pcm: Data
-
-    func preparePCM(
-        from url: URL,
-        maximumDurationSeconds: Double
-    ) async throws -> Data {
-        _ = url
-        _ = maximumDurationSeconds
-        return pcm
     }
 }

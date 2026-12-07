@@ -11,17 +11,6 @@ struct ScreenSettingsTests {
         #expect(ScreenSettingsValues.wireDefaults.startupPreset == .ps5)
     }
 
-    @Test
-    func soundSlotsExposeWireByteLimitsFromOneFormatContract() {
-        #expect(ScreenSoundAssetFormat.sampleRateHz == 32_000)
-        #expect(ScreenSoundAssetFormat.channelCount == 1)
-        #expect(ScreenSoundAssetFormat.bitsPerSample == 16)
-        #expect(ScreenSoundSlot.startup.maximumPCMByteCount == 320_000)
-        #expect(ScreenSoundSlot.attention.maximumPCMByteCount == 192_000)
-        #expect(ScreenSoundSlot.ready.maximumPCMByteCount == 192_000)
-        #expect(ScreenSoundSlot.error.maximumPCMByteCount == 192_000)
-    }
-
     @Test(arguments: [
         ("ps5", ScreenStartupPreset.ps5),
         ("mac", .mac),

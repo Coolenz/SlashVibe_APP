@@ -331,7 +331,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         let made = make(manifestResult: .success(manifestWithP4("0.3.60")))
         await made.stager.setFiles([.p4: StagedDeviceFirmwareFiles(
             imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"),
-            manifestURL: nil, assetsURL: nil, totalBytes: 10)])
+            manifestURL: nil, totalBytes: 10)])
         await made.flow.refreshLive()
 
         try await made.flow.stageAndStart()
@@ -360,10 +360,10 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         await made.stager.setFiles([
             .p4: StagedDeviceFirmwareFiles(
                 imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"),
-                manifestURL: nil, assetsURL: nil, totalBytes: 10),
+                manifestURL: nil, totalBytes: 10),
             .tx: StagedDeviceFirmwareFiles(
                 imageURL: URL(fileURLWithPath: "/tmp/remote/tx.bin"),
-                manifestURL: URL(fileURLWithPath: "/tmp/remote/tx.json"), assetsURL: nil, totalBytes: 10),
+                manifestURL: URL(fileURLWithPath: "/tmp/remote/tx.json"), totalBytes: 10),
         ])
         try await made.flow.stageAndStart()
 
@@ -403,7 +403,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         // The same ruled plan can be retried (the withdraw-window re-check lives in the downloader).
         await made.stager.setFiles([.p4: StagedDeviceFirmwareFiles(
             imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"),
-            manifestURL: nil, assetsURL: nil, totalBytes: 10)])
+            manifestURL: nil, totalBytes: 10)])
         try await made.flow.stageAndStart()
         #expect(await made.engine.installed == [.p4])
     }
@@ -541,6 +541,6 @@ private final class StagingBlocker: RemoteDeviceFirmwareStagingPort, @unchecked 
         progress?(targets.totalPackageBytes)
         return [.p4: StagedDeviceFirmwareFiles(
             imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"),
-            manifestURL: nil, assetsURL: nil, totalBytes: targets.totalPackageBytes)]
+            manifestURL: nil, totalBytes: targets.totalPackageBytes)]
     }
 }

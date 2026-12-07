@@ -104,15 +104,15 @@ private let verifierRows: [(String, ScreenFirmwareDeviceObservation, String, Str
         "ota_1"
     ),
     (
-        "factoryRecoveryCountsAsRollback",
+        "legacyFactoryLeavesOutcomeUnresolved",
         verifierObservation(
             applicationName: "slashvibe_recovery",
             version: "0.0.0",
             running: "factory",
             configured: "factory",
             health: .init(state: "factory", pendingVerify: false, recovered: true)),
-        "rolledBack",
-        "ota_1"
+        "inconclusive",
+        nil
     ),
     (
         "pendingVerificationIsInconclusive",

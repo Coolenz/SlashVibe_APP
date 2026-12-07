@@ -120,7 +120,7 @@ struct ScreenFirmwareActivationCoordinatorTests {
             )
         ), "factoryRecovery"),
     ])
-    func confirmedRollbackClearsJournalButReportsFailure(
+    func deviceObservationControlsWhetherTheJournalIsCleared(
         observation: ScreenFirmwareDeviceObservation, label: String
     ) async throws {
         let record = activationRecord()
@@ -132,6 +132,17 @@ struct ScreenFirmwareActivationCoordinatorTests {
                 readyScreenEndpoint(status: label == "factoryRecovery" ? .degraded : .ready)
             }
         )
+
+        if label == "factoryRecovery" {
+            await #expect(throws: ScreenFirmwareActivationError.reconciliationInconclusive([
+                ScreenFirmwareLayoutError.deviceRequiresROMMigration.localizedDescription
+            ])) {
+                try await coordinator.reconcile(observation: observation)
+            }
+            #expect(await journal.current() == record)
+            #expect(await coordinator.status() == .outcomeUnknown(record))
+            return
+        }
 
         await #expect(throws: ScreenFirmwareActivationError.activationRolledBack(
             targetPartition: record.targetPartition

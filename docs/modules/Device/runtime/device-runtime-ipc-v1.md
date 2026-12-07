@@ -38,7 +38,7 @@ Any header validation error (oversize payload, unknown `channel` or `kind`, nonz
 {"id":"<uuid>","ok":false,"error":{"code":"timeout","domainTag":"…","detail":"…"}}
 ```
 
-Both directions share the same envelope, distinguished by side and mutually exclusive fields (`op` on requests, `ok` on responses); each side generates independent UUIDs. The server defaults to 64 concurrent requests (`capacityExceeded` beyond that). Default client timeout budgets: `20 s` general, `60 s` for `acquireSession`, `otaSession.send*`, and `inspectScreenDebug`, `300 s` for `uploadSoundAsset`, `2 s` (`2.5 s` semaphore cap) for the synchronous `projection.currentProjectionContext` bridge, and `600 s` for reverse CLI forwarding.
+Both directions share the same envelope, distinguished by side and mutually exclusive fields (`op` on requests, `ok` on responses); each side generates independent UUIDs. The server defaults to 64 concurrent requests (`capacityExceeded` beyond that). Default client timeout budgets: `20 s` general, `60 s` for `acquireSession`, `otaSession.send*`, and `inspectScreenDebug`, `2 s` (`2.5 s` semaphore cap) for the synchronous `projection.currentProjectionContext` bridge, and `600 s` for reverse CLI forwarding.
 
 Reverse requests (subprocess → host; sending these host → subprocess returns `invalidPayload`):
 
@@ -62,8 +62,6 @@ Field schemas are authoritatively the `Codable` representations of the reference
 | `projection.currentProjectionContext` | `EndpointBindingGeneration` → `CDCProjectionContext?` | `DisplayProjectionTransport` (synchronous bridge) |
 | `projection.publishProjection` | `[ScreenPacketFrame]` + context → `DisplayProjectionReceipt` | `DisplayProjectionTransport` (returns once fragments are written; does not await device commit) |
 | `settings.sendSettingsCommand` | `ScreenSettingsCommand` | `ScreenSettingsTransport` |
-| `settings.uploadSoundAsset` | `ScreenSoundSlot` + `pcm: Data` (≤ 320 KB, single op) + `requestID` | `ScreenSettingsTransport` |
-| `settings.clearSoundAsset` | `ScreenSoundSlot` + `requestID` | `ScreenSettingsTransport` |
 | `debug.queryRunningFirmwareHealth` / `.queryRunningFirmwareVersion` / `.sendInputCommand` / `.inspectScreenDebug` | See `ScreenDebugTransport` | `ScreenDebugTransport` |
 | `debug.readTXBattery` | — → `TXBatteryObservation` | `TXBatterySource` (address-2 `TX/status.battery.read`; returns `unsupportedCapability` when omitted from `sys.protocol.list`) |
 | `debug.requestInputDiagnostics` | — | Tutorial polling call (response arrives on `inputDiagnostics`) |

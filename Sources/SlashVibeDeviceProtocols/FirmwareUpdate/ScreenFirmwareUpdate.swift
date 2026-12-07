@@ -22,13 +22,10 @@ public struct ScreenFirmwareTransferProgress: Codable, Sendable, Equatable {
 public struct ScreenFirmwarePreparedTransfer: Sendable, Equatable {
     public let targetPartition: String
     public let progress: ScreenFirmwareTransferProgress
-    public let activationRecord: ScreenFirmwareActivationRecord?
 
-    public init(targetPartition: String, progress: ScreenFirmwareTransferProgress,
-                activationRecord: ScreenFirmwareActivationRecord? = nil) {
+    public init(targetPartition: String, progress: ScreenFirmwareTransferProgress) {
         self.targetPartition = targetPartition
         self.progress = progress
-        self.activationRecord = activationRecord
     }
 }
 

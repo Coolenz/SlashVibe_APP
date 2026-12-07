@@ -111,9 +111,7 @@ final class FakeSettingsTransport: ScreenSettingsTransport, @unchecked Sendable 
 
     private let lock = NSLock()
     private(set) var commands: [ScreenSettingsCommand] = []
-    private(set) var uploads: [(ScreenSoundSlot, Data, UInt32)] = []
-    private(set) var clears: [(ScreenSoundSlot, UInt32)] = []
-    /// Suspend sendSettingsCommand (for disconnect/timeout tests); the op does not return until resumed.
+    /// 挂起 sendSettingsCommand（断连/超时测试用）；resume 前 op 不返回。
     var hangCommands = false
 
     func emit(_ response: ScreenSettingsResponse) {
@@ -129,13 +127,6 @@ final class FakeSettingsTransport: ScreenSettingsTransport, @unchecked Sendable 
         lock.withLock { commands.append(command) }
     }
 
-    func uploadSoundAsset(slot: ScreenSoundSlot, pcm: Data, requestID: UInt32) async throws {
-        lock.withLock { uploads.append((slot, pcm, requestID)) }
-    }
-
-    func clearSoundAsset(slot: ScreenSoundSlot, requestID: UInt32) async throws {
-        lock.withLock { clears.append((slot, requestID)) }
-    }
 }
 
 final class FakeDebugTransport: ScreenDebugTransport, @unchecked Sendable {

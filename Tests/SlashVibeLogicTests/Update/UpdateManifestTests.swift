@@ -38,6 +38,7 @@ struct UpdateManifestTests {
                 "url": "https://download.slashvibe.ai/firmware/p4/p4-0.3.55.bin",
                 "sha256": "\(String(repeating: "c", count: 64))",
                 "sizeBytes": 2363568,
+                "layout_sha256": "\(String(repeating: "a", count: 64))",
                 "assets": {
                   "url": "https://download.slashvibe.ai/firmware/p4/ui-assets-1.1.0.bin",
                   "sha256": "\(String(repeating: "d", count: 64))",
@@ -57,6 +58,7 @@ struct UpdateManifestTests {
         """
         let manifest = try JSONDecoder().decode(UpdateManifest.self, from: Data(json.utf8))
 
+        #expect(manifest.deviceSets.first?.p4?.layoutSHA256 == String(repeating: "a", count: 64))
         let app = try #require(manifest.app)
         #expect(app.version == "0.3.7")
         #expect(app.minMacOS == "13.0")

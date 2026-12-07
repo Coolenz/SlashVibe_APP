@@ -13,13 +13,11 @@ public struct DeviceFirmwareImageMetadata: Codable, Sendable, Equatable {
     public let byteCount: Int
     public let sha256: String
     public let crc16: UInt16?
-    /// Byte count of the UI resource bundle for the P4 target (needed for the unified progress weight); always nil for other targets.
-    /// Optional field: nil by default when decoding an old activation journal.
-    public let assetsByteCount: Int?
+    /// P4 目标的 UI 资源包字节数（统一进度权重要用到）；其他目标恒为 nil。
+    /// 可选字段：旧 activation journal 解码时缺省为 nil。
 
     public init(target: DeviceFirmwareTarget, productID: String, version: String,
-                revision: UInt32? = nil, byteCount: Int, sha256: String, crc16: UInt16? = nil,
-                assetsByteCount: Int? = nil) {
+                revision: UInt32? = nil, byteCount: Int, sha256: String, crc16: UInt16? = nil) {
         self.target = target
         self.productID = productID
         self.version = version
@@ -27,7 +25,6 @@ public struct DeviceFirmwareImageMetadata: Codable, Sendable, Equatable {
         self.byteCount = byteCount
         self.sha256 = sha256
         self.crc16 = crc16
-        self.assetsByteCount = assetsByteCount
     }
 }
 

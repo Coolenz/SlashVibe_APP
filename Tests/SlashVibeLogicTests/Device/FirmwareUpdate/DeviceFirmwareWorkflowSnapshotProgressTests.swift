@@ -50,11 +50,10 @@ struct DeviceFirmwareWorkflowSnapshotProgressTests {
             snapshot.currentUpdate = .init(target: .rx)
             snapshot.currentUpdate?.progress = .init(completedByteCount: 150, totalByteCount: 100)
         default:
-            // preflight metadata: image 300 + assets 200
             snapshot.plannedTargets = [.p4]
             snapshot.completedTargets = [.p4]
-            snapshot.packageByteWeights = [.p4: 500]
-            snapshot.downloadedBytesByTarget = [.p4: 500]
+            snapshot.packageByteWeights = [.p4: 300]
+            snapshot.downloadedBytesByTarget = [.p4: 300]
         }
         #expect(snapshot.unifiedProgress == expected)
     }

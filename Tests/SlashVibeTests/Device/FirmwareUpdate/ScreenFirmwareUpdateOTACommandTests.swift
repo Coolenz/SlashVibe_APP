@@ -30,7 +30,6 @@ struct ScreenFirmwareUpdateOTACommandTests {
         let arguments: [String]
         let command: ScreenFirmwareUpdateControlCommand
         let path: String?
-        var assetsPath: String? = nil
     }
 
     @Test(arguments: [
@@ -49,10 +48,6 @@ struct ScreenFirmwareUpdateOTACommandTests {
             path: "/tmp/screen.bin"
         ),
         CommandCase(arguments: ["reconcile"], command: .reconcile, path: nil),
-        CommandCase(arguments: ["preflight", "--image", "/tmp/screen.bin", "--assets", "/tmp/ui_assets.bin"],
-                    command: .preflight, path: "/tmp/screen.bin", assetsPath: "/tmp/ui_assets.bin"),
-        CommandCase(arguments: ["install", "--image", "/tmp/screen.bin", "--assets", "/tmp/ui_assets.bin"],
-                    command: .install, path: "/tmp/screen.bin", assetsPath: "/tmp/ui_assets.bin"),
     ])
     func routesEachCommandThroughThePrivateAppSocket(testCase: CommandCase) async throws {
         let fixture = try OTACommandServerFixture()
@@ -73,7 +68,6 @@ struct ScreenFirmwareUpdateOTACommandTests {
         #expect(request.version == ScreenFirmwareUpdateControlRequest.currentVersion)
         #expect(request.command == testCase.command)
         #expect(request.path == testCase.path)
-        #expect(request.assetsPath == testCase.assetsPath)
         let response = try JSONDecoder().decode(
             ScreenFirmwareUpdateControlResponse.self,
             from: result.stdout
@@ -97,12 +91,12 @@ struct ScreenFirmwareUpdateOTACommandTests {
                 ok: true, snapshot: nil, deviceSnapshot: snapshot))
         }
         var arguments = ["ota", "install", "--target", target.rawValue, "--image", "/tmp/update.bin"]
-        if target != .p4 { arguments += ["--manifest", "/tmp/update.json"] }
+        arguments += ["--manifest", "/tmp/update.json"]
         let result = try runHelper(arguments: arguments + ["--socket-path", fixture.socketURL.path])
         let request = try await requestTask.value
         #expect(result.exitCode == EXIT_SUCCESS)
         #expect(request.target == target)
-        #expect(request.manifestPath == (target == .p4 ? nil : "/tmp/update.json"))
+        #expect(request.manifestPath == "/tmp/update.json")
         let response = try JSONDecoder().decode(ScreenFirmwareUpdateControlResponse.self, from: result.stdout)
         #expect(response.deviceSnapshot?.phase == .succeeded)
         #expect(response.deviceSnapshot?.target == target)
@@ -285,7 +279,7 @@ struct ScreenFirmwareUpdateOTACommandTests {
         ["input", "pushToTalkPressed"],
         ["input", "switchBoardNext", "--image", "/tmp/screen.bin"],
         ["ota", "install", "--target", "rx", "--image", "/tmp/a.bin", "--assets", "/tmp/a.pack"],
-        ["ota", "install", "--target", "p4", "--image", "/tmp/a.bin", "--manifest", "/tmp/a.json"],
+        ["ota", "install", "--target", "p4", "--image", "/tmp/a.bin", "--manifest", "relative.json"],
         ["ota", "status", "--target", "tx", "--manifest", "/tmp/a.json"],
         ["ota", "install", "--target", "rx", "--manifest", "/tmp/a.json"],
         ["ota", "install", "--target", "p4", "--assets", "/tmp/a.pack"],
