@@ -91,7 +91,7 @@ public struct AgentMonitorDisplayProjection: Sendable {
         }
         return TaskCardSnapshot(
             id: Self.cardID(for: presence.id),
-            provider: Self.provider(for: presence.id.product),
+            provider: Self.provider(for: presence),
             title: Self.visibleText(presence.session.title)
                 ?? Self.visibleText(turn.taskPrompt)
                 ?? Self.fallbackTitle(for: presence.id.product),
@@ -197,6 +197,10 @@ public struct AgentMonitorDisplayProjection: Sendable {
         "\(productKey(id.product)):\(id.productSessionID)"
     }
 
+    public static func isSessionCard(_ card: TaskCardSnapshot, for product: AgentProduct) -> Bool {
+        card.id.hasPrefix("\(productKey(product)):")
+    }
+
     static func jumpAnchor(
         forTaskID taskID: UInt64,
         in snapshot: AgentMonitorSnapshot
@@ -220,15 +224,19 @@ public struct AgentMonitorDisplayProjection: Sendable {
         }
     }
 
-    private static func provider(for product: AgentProduct) -> AgentProvider {
-        switch product {
+    private static func provider(for presence: AgentPresence) -> ScreenTaskProvider {
+        switch presence.id.product {
         case .claudeCode: .claudeCode
-        case .codex: .codexApp
+        case .codex:
+            switch presence.surface {
+            case .cli: .codexCLI
+            case .gui: .codexApp
+            case .unknown: .unknown
+            }
         case .openCode:
             // The dashboard entry has excluded OpenCode; reaching here = the exclusion filter was bypassed, and the crash exposes the broken contract.
             preconditionFailure("OpenCode sessions are excluded from the board projection")
-        // The firmware has no provider encoding for Grok: reuse the icon asset of encoding 3 and add no new wire protocol encoding.
-        case .grokBot: .geminiCLI
+        case .grokBot: .grokBot
         }
     }
 

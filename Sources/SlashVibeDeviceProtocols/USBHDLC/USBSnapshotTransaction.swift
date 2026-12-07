@@ -155,7 +155,7 @@ public struct USBSnapshotCodec: Sendable {
 
     private static func task(for card: TaskCardSnapshot, previous: USBSnapshotTask?) -> USBSnapshotTask {
         var fields: [UInt8: Data] = [
-            1: Data([providerCode(card.provider)]),
+            1: Data([card.provider.rawValue]),
             2: Data([boardStateCode(card.boardState)]),
             3: USBBinaryCodec.uint32(UInt32(clamping: max(0, card.elapsedSeconds))),
             4: wireText(card.title, maxByteCount: TextLimit.title),
@@ -501,7 +501,7 @@ public struct USBSnapshotCodec: Sendable {
             data.append(1)
             data.append(UInt8(tokenRowFixedLength + name.count + unit.count + source.count))
             data.append(USBBinaryCodec.uint64(row.tokenID))
-            data.append(row.showsProviderIcon ? providerCode(row.provider) : 0)
+            data.append(row.showsProviderIcon ? tokenProviderCode(row.provider) : 0)
             data.append(tokenBillingCode(row.billingKind))
             data.append(tokenHealthCode(row.health, isStale: row.isStale))
             data.append(rowFlags)
@@ -526,7 +526,7 @@ public struct USBSnapshotCodec: Sendable {
         USBBinaryCodec.variableUTF8(value.replacingOccurrences(of: nul, with: ""), maxByteCount: maxByteCount)
     }
 
-    private static func providerCode(_ provider: AgentProvider) -> UInt8 {
+    private static func tokenProviderCode(_ provider: AgentProvider) -> UInt8 {
         switch provider {
         case .claudeCode: 1
         case .codexCLI: 2

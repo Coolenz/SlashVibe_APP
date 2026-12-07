@@ -2,11 +2,8 @@ import Foundation
 
 /// App-level agent product identity with presentation metadata.
 ///
-/// Distinct from the pure `AgentProduct` in `AgentMonitoring/Identity/`:
-/// `AgentProduct` is the monitor's internal identity (3 cases, no display data),
-/// while `AgentProvider` is the richer app-level enum used by the embedded
-/// hardware display (CDC wire `providerCode`), Stats, Settings integration
-/// pages, Voice demo, and Diagnostics. The two intentionally coexist.
+/// `AgentProduct` identifies monitored sessions. This enum supplies presentation
+/// metadata for Token metrics and Mac views.
 public enum AgentProvider: String, Sendable, Equatable, CaseIterable, Codable, Identifiable {
     case claudeCode
     case codexCLI

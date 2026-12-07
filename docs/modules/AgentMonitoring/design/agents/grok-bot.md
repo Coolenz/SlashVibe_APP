@@ -79,7 +79,7 @@ None: no quota, no viewed signal, no token usage.
 ### Start, pause and exit
 
 - **The switch** is Settings › Agent Connection, on by default and effective at once. There are no hooks to install, so it is not part of the consent set: the value is stored in `agentIntegration.grokBotEnabled` (`HookIntegrationStore.grokBotEnabled`), the data plane reads it through `ProviderDataPlane.readOnlySwitch`, and a change goes through the same `onConsentChanged` callback to start or stop incrementally.
-- **Device screen.** The snapshot channel is the shared one; the agent encoding reuses 3, because the firmware has no Grok encoding.
+- **Device screen.** Grok Bot uses its own task icon on Screen V6. See [task providers](../../../Device/links/SV-cdc-display-downlink.md#snapshot-downlink-and-acknowledgement).
 
 ## Resources
 
