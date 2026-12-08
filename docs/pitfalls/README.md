@@ -9,6 +9,7 @@ This directory records failure modes that can still recur under the current arch
 3. Before writing async tests that spawn child processes, read [Process.waitUntilExit() can hang forever under Swift concurrency](swift-concurrency-wait-until-exit-hang.md).
 4. Before writing a test that connects to a socket the product listens on, read [A socket's file exists before the socket listens](socket-file-before-listen.md).
 5. Before writing a script or a test that finds processes on the machine, read [A process matched by command shape belongs to every run on the machine](process-matched-by-shape.md).
+6. Before resolving the conflicts of a rebase onto a `main` that restructured the same files, read [A conflict resolved by taking one side's file drops the other side's lines](conflict-resolved-by-one-side-drops-lines.md).
 
 ## Build, signing, and permissions
 
@@ -17,6 +18,12 @@ This directory records failure modes that can still recur under the current arch
 | [Xcode 27 cold build fails on tool targets with undeclared import dependencies](xcode27-undeclared-import-dependency-cold-build.md) | Clean CLI build fails on a tool target with `-Swift.h not found` / `could not build module` while warm builds and tests pass |
 | [Team signing, launch method, and macOS permissions](local-signing-and-permissions.md) | Granted TCC permissions do not apply, launching the bare executable hangs on audio device binding, or `--local-signing` crashes on dyld |
 | [Hardened runtime missing audio-input entitlement silently denies microphone](hardened-runtime-mic-entitlement.md) | Microphone prompt never appears, `TCC.db` has no entry, and `tccutil reset` has no effect |
+
+## Integrating branches
+
+| Pitfall | When to read |
+|---|---|
+| [A conflict resolved by taking one side's file drops the other side's lines](conflict-resolved-by-one-side-drops-lines.md) | After a rebase onto a `main` that restructured the same files: every suite passes and the end-to-end run fails at a step that passed before |
 
 ## macOS runtime, audio, and concurrency
 
