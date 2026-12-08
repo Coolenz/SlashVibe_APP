@@ -1044,6 +1044,33 @@ struct CDCTransportTests {
         ])
     }
 
+    @Test(.bug(id: "busy-screen-volume-triggers-unneeded-readback"))
+    func busySpeakerVolumeWriteDoesNotSendAReadback() async throws {
+        let connection = CDCConnectionDouble()
+        connection.advertiseControlMethods([
+            (USBControlMessageTarget.screen.rawValue, USBScreenSettingsControl.read.name),
+            (USBControlMessageTarget.screen.rawValue, USBScreenSettingsControl.apply.name),
+        ])
+        let transport = makeTransport([connection])
+        let states = CDCStateRecorder(stream: transport.connectionStates)
+        await transport.start()
+        defer { Task { await transport.stop() } }
+        try await screenLinkEventually { states.contains(phase: .ready) }
+        let generation = try #require(states.latest { $0.phase == .ready }?.bindingGeneration)
+        connection.failNextSettingsApply(code: "busy")
+
+        await #expect(throws: CDCTransportError.invalidControlPayload) {
+            try await transport.sendSettingsCommand(ScreenSettingsCommand(
+                kind: .applyPatch, requestID: 22, expectedRevision: 3, values: .wireDefaults,
+                speakerVolumeBasisPoints: 6000, expectedBindingGeneration: generation
+            ))
+        }
+
+        #expect(connection.controlRequests().map(\.method) == [
+            "sys.protocol.hello", "sys.protocol.list", "settings.screen.apply",
+        ])
+    }
+
     @Test
     func hostDisplayStateIsTheFiveByteBusinessBodyAndWaitsForNoAcknowledgement() async throws {
         let connection = CDCConnectionDouble()

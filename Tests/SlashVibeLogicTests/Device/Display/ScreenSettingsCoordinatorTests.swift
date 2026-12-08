@@ -1,5 +1,6 @@
 import SlashVibeDeviceProtocols
 import Foundation
+import os
 import Testing
 @testable import SlashVibeApplication
 @testable import SlashVibeDomain
@@ -8,7 +9,7 @@ import Testing
 @Suite
 struct ScreenSettingsCoordinatorTests {
     @Test(.bug(id: "screen-settings-save-lost-during-volume-write"))
-    func savingOtherSettingsDuringVolumeWriteDeliversTheDraftAfterConfirmation() async throws {
+    func savingOtherSettingsDuringVolumeWriteDeliversTheDraftWithoutWaitingForPersistence() async throws {
         let transport = SettingsTransportSpy()
         let coordinator = ScreenSettingsCoordinator(transport: transport)
         let generation = EndpointBindingGeneration(rawValue: 9)
@@ -24,7 +25,7 @@ struct ScreenSettingsCoordinatorTests {
         await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
         let volumeWrite = try await transport.waitForCommand(count: 2)
         await coordinator.save()
-        transport.emitResponse(speakerVolumeResponse(to: volumeWrite, revision: 2, basisPoints: 6000))
+        transport.emitResponse(speakerVolumeResponse(to: volumeWrite, revision: 2, basisPoints: 6000, persistence: .pending))
 
         let savedSettings = try await transport.waitForCommand(count: 3)
         #expect(savedSettings.expectedRevision == 2)
@@ -34,9 +35,9 @@ struct ScreenSettingsCoordinatorTests {
     }
 
     @Test(.bug(id: "pending-screen-volume-prevents-brightness-sync"))
-    func queuedBrightnessStillWritesAfterVolumeReadbackFails() async throws {
+    func queuedBrightnessStillWritesAfterVolumeWriteFails() async throws {
         let transport = SettingsTransportSpy()
-        let coordinator = ScreenSettingsCoordinator(transport: transport, speakerVolumeReadbackDelay: .zero)
+        let coordinator = ScreenSettingsCoordinator(transport: transport)
         let generation = EndpointBindingGeneration(rawValue: 9)
         await coordinator.start()
         transport.emitConnection(readyState(bindingGeneration: generation.rawValue))
@@ -46,14 +47,102 @@ struct ScreenSettingsCoordinatorTests {
 
         await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
         let volumeWrite = try await transport.waitForCommand(count: 2)
-        transport.emitResponse(speakerVolumeResponse(to: volumeWrite, revision: 2, basisPoints: 6000, persistence: .pending))
-        let readback = try await transport.waitForCommand(count: 3)
         #expect(await coordinator.setBrightness(70))
-        transport.emitResponse(errorResponse(kind: .snapshot, status: .busy, requestID: readback.requestID, revision: 2))
+        transport.emitResponse(errorResponse(kind: .patchResult, status: .busy, requestID: volumeWrite.requestID, revision: 1))
 
-        let brightnessWrite = try await transport.waitForCommand(count: 4)
+        let brightnessWrite = try await transport.waitForCommand(count: 3)
         #expect(brightnessWrite.fieldMask == [.brightness])
         #expect(brightnessWrite.values.brightnessPercent == 70)
+    }
+
+    @Test(.bug(id: "screen-volume-next-target-stalls-after-timeout"))
+    func timedOutVolumeWriteLetsTheLatestTargetThroughWithoutReadback() async throws {
+        let transport = SettingsTransportSpy()
+        let coordinator = ScreenSettingsCoordinator(transport: transport, responseTimeout: .milliseconds(350))
+        let generation = EndpointBindingGeneration(rawValue: 9)
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: generation.rawValue))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(to: initialRead, revision: 1, basisPoints: 5000))
+        _ = try await waitForSnapshot(coordinator) { $0.speakerVolume == .ready(5000) }
+
+        await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
+        await coordinator.setSpeakerVolume(6500, bindingGeneration: generation)
+        await coordinator.setSpeakerVolume(7000, bindingGeneration: generation)
+        let latest = try await transport.waitForCommand(count: 3)
+
+        #expect(transport.commands.map(\.kind) == [.getSnapshot, .applyPatch, .applyPatch])
+        #expect(transport.commands.compactMap(\.speakerVolumeBasisPoints) == [6000, 7000])
+        #expect(latest.expectedRevision == 1)
+        #expect(await coordinator.snapshot().speakerVolume == .ready(7000))
+    }
+
+    @Test(.bug(id: "screen-volume-stalls-after-unconfirmed-settings-write"))
+    func ordinarySettingsReconciliationFailureDoesNotBlockTheNextVolumeWrite() async throws {
+        let transport = SettingsTransportSpy()
+        let coordinator = ScreenSettingsCoordinator(transport: transport)
+        let generation = EndpointBindingGeneration(rawValue: 9)
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: generation.rawValue))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(to: initialRead, revision: 1, basisPoints: 5000))
+        _ = try await waitForSnapshot(coordinator) { $0.speakerVolume == .ready(5000) }
+
+        #expect(await coordinator.setSoundEffectsEnabled(false))
+        let settingsWrite = try await transport.waitForCommand(count: 2)
+        transport.emitResponse(errorResponse(kind: .patchResult, status: .applyFailed,
+                                             requestID: settingsWrite.requestID, revision: 1))
+        let reconcile = try await transport.waitForCommand(count: 3)
+        transport.emitResponse(errorResponse(kind: .snapshot, status: .busy,
+                                             requestID: reconcile.requestID, revision: 1))
+        _ = try await waitForSnapshot(coordinator) { $0.phase == .outcomeUnknown && $0.pendingRequestID == nil }
+
+        await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
+        let volumeWrite = try await transport.waitForCommand(count: 4)
+
+        #expect(volumeWrite.kind == .applyPatch)
+        #expect(volumeWrite.speakerVolumeBasisPoints == 6000)
+        #expect(volumeWrite.fieldMask.isEmpty)
+    }
+
+    @Test(.bug(id: "screen-volume-migration-timeout-pauses-plugin-audio"))
+    func migrationTimeoutKeepsHostGainAndLetsTheNextVolumeTargetThrough() async throws {
+        let transport = SettingsTransportSpy()
+        let route = OSAllocatedUnfairLock<(usbID: UInt64?, owner: ScreenSettingsCoordinator.SpeakerGainOwner)>(
+            initialState: (nil, .unknown))
+        let coordinator = ScreenSettingsCoordinator(
+            transport: transport, responseTimeout: .milliseconds(350),
+            legacyHostGainBasisPoints: { 625 },
+            speakerRouteChanged: { usbID, owner in route.withLock { $0 = (usbID, owner) } }
+        )
+        let generation = EndpointBindingGeneration(rawValue: 9)
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: generation.rawValue, physicalUSBRegistryID: 42))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(
+            to: initialRead, revision: 1, basisPoints: 10000, state: .unset))
+        let migration = try await transport.waitForCommand(count: 2)
+        #expect(migration.speakerVolumeBasisPoints == 625)
+        #expect(route.withLock { $0.owner } == .host)
+
+        _ = try await waitForSnapshot(coordinator) {
+            $0.pendingRequestID == nil && $0.speakerVolume == .ready(625)
+        }
+        #expect(route.withLock { $0.owner } == .host)
+        #expect(route.withLock { $0.usbID } == 42)
+        #expect(transport.commands.count == 2)
+
+        await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
+        let volumeWrite = try await transport.waitForCommand(count: 3)
+        #expect(volumeWrite.kind == .applyPatch)
+        #expect(volumeWrite.speakerVolumeBasisPoints == 6000)
+        #expect(volumeWrite.expectedBindingGeneration == generation)
+        transport.emitResponse(speakerVolumeResponse(
+            to: volumeWrite, revision: 2, basisPoints: 6000, persistence: .pending))
+
+        _ = try await waitForSnapshot(coordinator) { $0.pendingRequestID == nil && $0.speakerVolume == .ready(6000) }
+        #expect(route.withLock { $0.owner } == .screen)
+        #expect(transport.commands.count == 3)
     }
 
     @Test(.bug(id: "idle-screen-volume-polls-before-brightness-sync"))
@@ -580,6 +669,7 @@ private func okResponse(requestID: UInt32, revision: UInt32) -> ScreenSettingsRe
 
 private func speakerVolumeResponse(
     to command: ScreenSettingsCommand, revision: UInt32, basisPoints: UInt16,
+    state: ScreenSpeakerVolumeReading.State = .set,
     persistence: ScreenSpeakerVolumeReading.Persistence = .stored
 ) -> ScreenSettingsResponse {
     ScreenSettingsResponse(
@@ -588,7 +678,7 @@ private func speakerVolumeResponse(
         requestID: command.requestID,
         authoritativeSnapshot: ScreenSettingsSnapshot(
             revision: revision, values: settingsValues,
-            speakerVolume: .init(basisPoints: basisPoints, state: .set, persistence: persistence)),
+            speakerVolume: .init(basisPoints: basisPoints, state: state, persistence: persistence)),
         fieldMask: [],
         detail: 0)
 }
@@ -643,7 +733,9 @@ private func loadedCoordinator() async throws -> (
     return (coordinator, transport)
 }
 
-private func readyState(bindingGeneration: UInt64? = nil) -> ScreenConnectionState {
+private func readyState(
+    bindingGeneration: UInt64? = nil, physicalUSBRegistryID: UInt64? = nil
+) -> ScreenConnectionState {
     ScreenConnectionState(
         phase: .ready,
         deviceInfo: ScreenDeviceInfo(
@@ -651,7 +743,8 @@ private func readyState(bindingGeneration: UInt64? = nil) -> ScreenConnectionSta
             firmwareVersion: "test",
             supportsConfigSyncV2: true
         ),
-        bindingGeneration: bindingGeneration.map(EndpointBindingGeneration.init(rawValue:))
+        bindingGeneration: bindingGeneration.map(EndpointBindingGeneration.init(rawValue:)),
+        physicalUSBRegistryID: physicalUSBRegistryID
     )
 }
 

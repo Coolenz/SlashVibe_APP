@@ -44,7 +44,8 @@ final class CDCSettingsHandler: @unchecked Sendable {
                 detail: 0
             ))
         case .applyPatch:
-            let allowsCachedReadback = command.speakerVolumeBasisPoints == nil && writer == nil
+            let isSpeakerVolume = command.speakerVolumeBasisPoints != nil
+            let allowsCachedReadback = !isSpeakerVolume && writer == nil
             let fields: [String: PluginLinkJSON]
             do {
                 fields = try await control.request(
@@ -55,6 +56,10 @@ final class CDCSettingsHandler: @unchecked Sendable {
                 )
             } catch CDCControlMessageError.device(let failure) {
                 let status = USBScreenSettingsControl.status(forDeviceCode: failure.code)
+                // A stale revision is the only volume failure that needs a fresh snapshot for the next write.
+                if isSpeakerVolume, status != .revisionConflict {
+                    throw Self.transportError(CDCControlMessageError.device(failure))
+                }
                 let snapshot = try await reconciledSnapshot(
                     using: control, writer: writer, allowCached: allowsCachedReadback)
                 publish(Self.response(
@@ -66,6 +71,7 @@ final class CDCSettingsHandler: @unchecked Sendable {
                 ))
                 return
             } catch CDCControlMessageError.timeout {
+                if isSpeakerVolume { throw CDCTransportError.reliableTimeout }
                 // The write may already have taken effect: read back first, then hand to the coordinator as result-unknown, to avoid blind replay.
                 do {
                     let snapshot = try await reconciledSnapshot(

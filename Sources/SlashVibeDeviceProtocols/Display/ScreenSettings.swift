@@ -226,8 +226,6 @@ public enum ScreenSpeakerVolumeStatus: Sendable, Equatable, Codable {
     case legacy
     case unavailable
     case ready(UInt16)
-    case saving(UInt16)
-    case unsaved(UInt16?)
 }
 
 public struct ScreenSettingsSyncSnapshot: Sendable, Equatable, Codable {

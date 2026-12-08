@@ -70,8 +70,7 @@ struct SpeakerVolumeSection: View {
             return (position * Self.maximumPercentage).rounded()
         }
         let basisPoints: UInt16? = switch model.snapshot.speakerVolume {
-        case .ready(let value), .saving(let value): value
-        case .unsaved(let value): value
+        case .ready(let value): value
         case .unknown, .legacy, .unavailable:
             nil
         }
