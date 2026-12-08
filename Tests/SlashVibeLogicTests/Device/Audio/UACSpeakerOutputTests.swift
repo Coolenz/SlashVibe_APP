@@ -145,6 +145,16 @@ struct UACSpeakerOutputTests {
         Issue.record("condition not met within \(timeout)s")
     }
 
+    @Test(.bug(id: "speaker-uses-host-gain-with-unconfirmed-route"))
+    func unconfirmedOutputDoesNotPlayPCM() async throws {
+        let driver = StubDriver()
+        let output = UACSpeakerOutput(driver: driver, hostGainForOutput: { _ in nil })
+
+        await output.submitSpeakerPCM(Data(repeating: 1, count: Self.blockByteCount))
+        try await waitUntil { driver.stopCount == 1 }
+        #expect(driver.scheduledBlocks.isEmpty)
+    }
+
     @Test
     func firstPCMStartsTheOutputAndCuts20MillisecondBlocks() async throws {
         let driver = StubDriver()

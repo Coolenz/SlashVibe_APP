@@ -55,7 +55,7 @@ Most code that treats agents differently does it in a `switch` over `AgentProduc
 | `translate(source:)` in `RelayResponseSerializer` (`SlashVibeAgentBridge`) | The reply format, chosen by the source string the relay is started with | The relay writes a diagnostic and exits without a reply, so the hook ends with the agent's own default behavior |
 | `Provider` in `HookIntegrationStore`, and the rows of `SettingsContinuousView` | Membership in the consent set, and the switch the user turns | The plane waits for a consent the user cannot give; a read-only agent brings its own `readOnlySwitch` instead |
 | `planes` of `AgentMonitoringRuntime`, assembled in `AppDependencies` | The agent's data plane | The runtime does not know the agent |
-| `AgentProvider`, read by `provider(for:)` in `AgentMonitorDisplayProjection` | The encoding of the device card, which the firmware shares | The device screen cannot show the agent until it reuses an existing encoding, as Grok Bot does, or a new one is agreed with the firmware; that change starts with an issue |
+| `ScreenTaskProviderCode`, selected by `providerCode(for:)` in `AgentMonitorDisplayProjection` | The icon identity of a device card, encoded using the [Screen task provider table](../../Device/links/SV-cdc-display-downlink.md#snapshot-downlink-and-acknowledgement) | The agent needs an existing icon or a new encoding agreed with the firmware. New encodings start with an issue |
 | The agent lists of the shared scenarios in `Tests/SlashVibeLogicTests/App/AgentMonitor/Conformance/` | The agents a scenario runs for | The scenario does not run for the agent |
 
 ## Onboarding criterion

@@ -45,9 +45,8 @@ public actor DeviceFirmwareRemoteUpdateFlow {
     private let channel: UpdateChannel
 
     private var current = DeviceFirmwareRemotePlanSnapshot()
+    private var isInstalling = false
     private var subscribers: [UUID: AsyncStream<DeviceFirmwareRemotePlanSnapshot>.Continuation] = [:]
-    /// The complete outstanding-debt payload decided by refresh; stageAndStart takes a subset by the connection snapshot as the staging input.
-    private var plannedTargets: DeviceUpdatePlannedTargets?
     /// The manifest most recently fetched successfully; reused when re-deciding from local records after install wraps up, with no extra network access.
     private var lastManifest: UpdateManifest?
 
@@ -78,16 +77,19 @@ public actor DeviceFirmwareRemoteUpdateFlow {
     /// Background periodic verdict: manifest × local install records. Not logged in / offline → manifestUnavailable.
     /// Does not probe the device; the connection snapshot keeps the result of the last live read by the page.
     public func refresh() async {
-        // No recheck is accepted while staging is in progress: refresh would overwrite the verdict state and tear apart the semantics of the in-flight download.
-        guard current.status != .staging else { return }
-        guard let manifest = await fetchManifest() else { return }
-        adjudicate(manifest: manifest, reported: .none, recorded: await recordedVersions())
+        guard !isInstalling, let manifest = await fetchManifest() else { return }
+        let recorded = await recordedVersions()
+        guard !isInstalling else { return }
+        adjudicate(manifest: manifest, reported: .none, recorded: recorded)
     }
 
     /// Page check entry: manifest first (offline does not disturb the device), then pass the voice exclusion to take the three-target connection snapshot.
     public func refreshLive() async -> DeviceFirmwareLiveCheckOutcome {
-        guard current.status != .staging else { return .busyDeferred }
-        guard let manifest = await fetchManifest() else { return .adjudicated }
+        guard !isInstalling else { return .busyDeferred }
+        guard let manifest = await fetchManifest() else {
+            return isInstalling ? .busyDeferred : .adjudicated
+        }
+        guard !isInstalling else { return .busyDeferred }
         do {
             try await registry.begin(.deviceFirmware)
         } catch UpdateActivityConflictError.voiceBusy {
@@ -102,22 +104,24 @@ public actor DeviceFirmwareRemoteUpdateFlow {
             await registry.end(.deviceFirmware)
             return .busyDeferred
         }
+        let recorded = await recordedVersions()
         await registry.end(.deviceFirmware)
+        guard !isInstalling else { return .busyDeferred }
         var value = current
         value.probes = probes
         commit(value)
-        adjudicate(manifest: manifest, reported: probes.reported, recorded: await recordedVersions())
+        adjudicate(manifest: manifest, reported: probes.reported, recorded: recorded)
         return .adjudicated
     }
 
     private func fetchManifest() async -> UpdateManifest? {
         do {
             let manifest = try await manifestSource.fetchManifest(appVersion: appVersion(), channel: channel)
+            guard !isInstalling else { return nil }
             lastManifest = manifest
             return manifest
         } catch {
-            plannedTargets = nil
-            commitStatus(.manifestUnavailable)
+            if !isInstalling { commitStatus(.manifestUnavailable) }
             return nil
         }
     }
@@ -129,31 +133,46 @@ public actor DeviceFirmwareRemoteUpdateFlow {
                                             reported: reported, recorded: recorded)
         switch plan {
         case .upToDate:
-            plannedTargets = nil
             commitStatus(.upToDate)
         case .update(let setID, let targets):
-            plannedTargets = targets
             var value = current
-            value.status = .update(setID: setID, targets: targets.present)
-            value.plan = targets
+            value.screenReleaseIssue = nil
+            var eligible = targets
+            if let release = targets.p4 {
+                do {
+                    _ = try ScreenFirmwareLayoutManifest(release: release)
+                } catch {
+                    value.screenReleaseIssue = error.localizedDescription
+                    eligible = DeviceUpdatePlannedTargets(p4: nil, tx: targets.tx, rx: targets.rx)
+                }
+            }
+            if let issue = value.screenReleaseIssue, eligible.isEmpty {
+                value.status = .failed(description: issue, retryable: false)
+                value.plan = nil
+            } else {
+                value.status = .update(setID: setID, targets: eligible.present)
+                value.plan = eligible
+            }
             commit(value)
         case .requiresAppUpdate(let minAppVersion):
-            plannedTargets = nil
             commitStatus(.requiresAppUpdate(minAppVersion: minAppVersion))
         }
     }
 
     // MARK: - Staging + start
 
-    /// Stage and install only targets that are "owing ∩ connected"; owing targets that are not connected stay in the records and the next reminder continues.
+    /// Stage eligible targets that are connected. Offline targets stay pending for the next check.
     public func stageAndStart() async throws {
-        // .failed / .staged allow retrying with the same already-decided plan (the withdrawal window recheck is inside the downloader).
-        guard let planned = plannedTargets, Self.canStage(from: current.status) else {
+        guard !isInstalling else { throw UpdateActivityConflictError.busy(with: .deviceFirmware) }
+        guard let planned = current.plan, Self.canStage(from: current.status) else {
             throw DeviceFirmwareRemoteUpdateFlowError.noApplicablePlan
         }
         let connected = Self.connectedSubset(of: planned, probes: current.probes)
         guard !connected.isEmpty else { throw DeviceFirmwareRemoteUpdateFlowError.noConnectedTarget }
+        isInstalling = true
+        defer { isInstalling = false }
         try await registry.begin(.deviceFirmware)
+        let result: Result<DeviceFirmwareWorkflowSnapshot, any Error>
         do {
             var value = current
             value.status = .staging
@@ -175,21 +194,22 @@ public actor DeviceFirmwareRemoteUpdateFlow {
             staged.stagedBytes = staged.stagedTotalBytes
             commit(staged)
 
-            try await workflow.startStagedUpdate(files: files)
-            await waitForWorkflowCompletion()
-            await registry.end(.deviceFirmware)
-            let outcome = await workflow.snapshot()
-            if outcome.phase == .succeeded {
-                // Write back only the targets actually installed this time; skipped (not connected) targets are not written back, and the debt is kept until the next reminder.
-                let installed = Self.subset(of: connected, targets: outcome.completedTargets)
-                if !installed.isEmpty { await recordInstalledVersions(installed) }
-                // Re-decide from local records: if all are installed it lands in upToDate, and if some target was skipped it stays in update.
-                if let manifest = lastManifest {
-                    adjudicate(manifest: manifest, reported: .none, recorded: await recordedVersions())
-                }
-            }
+            result = .success(try await workflow.installStagedUpdate(files: files))
         } catch {
-            await registry.end(.deviceFirmware)
+            result = .failure(error)
+        }
+        await registry.end(.deviceFirmware)
+
+        switch result {
+        case .success(let outcome):
+            guard outcome.phase == .succeeded else { return }
+            // Skipped targets remain pending. Only completed installs advance the recorded versions.
+            let installed = Self.subset(of: connected, targets: outcome.completedTargets)
+            if !installed.isEmpty { await recordInstalledVersions(installed) }
+            if let manifest = lastManifest {
+                adjudicate(manifest: manifest, reported: .none, recorded: await recordedVersions())
+            }
+        case .failure(let error):
             var value = current
             value.status = .failed(
                 description: error.localizedDescription,
@@ -201,7 +221,8 @@ public actor DeviceFirmwareRemoteUpdateFlow {
 
     private static func canStage(from status: DeviceFirmwareRemotePlanStatus) -> Bool {
         switch status {
-        case .update, .staged, .failed: true
+        case .update, .staged: true
+        case .failed(_, let retryable): retryable
         default: false
         }
     }
@@ -220,19 +241,6 @@ public actor DeviceFirmwareRemoteUpdateFlow {
             rx: targets.contains(.rx) ? planned.rx : nil)
     }
 
-    /// The workflow counts as holding the lock from preparing on; returning to a non-working snapshot wraps up.
-    /// CancellationError passes straight through (the exclusion was already released by the caller's catch).
-    private func waitForWorkflowCompletion() async {
-        var seenWorking = false
-        for await snapshot in await workflow.makeSnapshotStream() {
-            if snapshot.isWorking {
-                seenWorking = true
-            } else if seenWorking {
-                break
-            }
-        }
-    }
-
     private func receiveStagingProgress(_ bytes: Int64) {
         guard current.status == .staging, bytes != current.stagedBytes else { return }
         var value = current
@@ -241,6 +249,7 @@ public actor DeviceFirmwareRemoteUpdateFlow {
     }
 
     private static func isRetryable(_ error: any Error) -> Bool {
+        if error as? ScreenFirmwareLayoutError == .incompatibleRemoteManifest { return false }
         if let error = error as? UpdatePackageDownloadError {
             switch error {
             case .withdrawn, .checksumMismatch: return false
@@ -270,8 +279,8 @@ public actor DeviceFirmwareRemoteUpdateFlow {
     private func commitStatus(_ status: DeviceFirmwareRemotePlanStatus) {
         var value = current
         value.status = status
-        // A non-.update verdict carries no plan payload; an explicit commit during staging keeps the plan for version display.
-        if case .update = status {} else { value.plan = nil }
+        value.plan = nil
+        value.screenReleaseIssue = nil
         commit(value)
     }
 

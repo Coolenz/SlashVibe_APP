@@ -179,7 +179,6 @@ public struct ScreenDeviceInfo: Sendable, Equatable, Codable {
     public var supportsInputReturn: Bool
     public var supportsConfigSyncV2: Bool
     public var supportsSemanticInteraction: Bool
-    public var soundAssetsSupported: Bool?
 
     public init(
         deviceID: String = "SlashVibe-P4",
@@ -195,7 +194,6 @@ public struct ScreenDeviceInfo: Sendable, Equatable, Codable {
     supportsInputReturn: Bool = false,
     supportsConfigSyncV2: Bool = false,
     supportsSemanticInteraction: Bool = false,
-    soundAssetsSupported: Bool? = nil
     ) {
         self.deviceID = deviceID
         self.firmwareVersion = firmwareVersion
@@ -210,7 +208,6 @@ public struct ScreenDeviceInfo: Sendable, Equatable, Codable {
         self.supportsInputReturn = supportsInputReturn
         self.supportsConfigSyncV2 = supportsConfigSyncV2
         self.supportsSemanticInteraction = supportsSemanticInteraction
-        self.soundAssetsSupported = soundAssetsSupported
     }
 }
 
@@ -250,6 +247,8 @@ public struct ScreenConnectionState: Sendable, Equatable, Codable {
     public var phase: ScreenConnectionPhase
     public var deviceInfo: ScreenDeviceInfo?
     public var bindingGeneration: EndpointBindingGeneration?
+    /// USB device node for the current macOS enumeration. It ties the physical CDC port to the audio interface on the same board.
+    public var physicalUSBRegistryID: UInt64?
     public var reason: String?
     public var updatedAt: Date
 
@@ -257,12 +256,14 @@ public struct ScreenConnectionState: Sendable, Equatable, Codable {
         phase: ScreenConnectionPhase,
         deviceInfo: ScreenDeviceInfo? = nil,
         bindingGeneration: EndpointBindingGeneration? = nil,
+        physicalUSBRegistryID: UInt64? = nil,
         reason: String? = nil,
         updatedAt: Date = Date()
     ) {
         self.phase = phase
         self.deviceInfo = deviceInfo
         self.bindingGeneration = bindingGeneration
+        self.physicalUSBRegistryID = physicalUSBRegistryID
         self.reason = reason
         self.updatedAt = updatedAt
     }

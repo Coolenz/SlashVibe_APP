@@ -126,8 +126,10 @@ struct CDCTransportMaintenanceTests {
         #expect(failed.closeCount == 1)
         #expect(recovered.controlRequests().isEmpty)
         let abort = try maintenanceRequest(.screenAbort, sequence: 4)
-        try await session.send(abort)
-        #expect(recovered.bodies(at: .maintenance) == [abort.encoded()])
+        await #expect(throws: CDCTransportError.staleWrite) { try await session.send(abort) }
+        let status = try maintenanceRequest(.screenStatus, sequence: 5)
+        try await session.send(status)
+        #expect(recovered.bodies(at: .maintenance) == [status.encoded()])
         await session.release()
         await transport.stop()
     }

@@ -15,6 +15,12 @@ public enum USBScreenSettingsControl {
     /// Request body. A read carries only an empty object; a write carries only the changed items within the mask, with the same key names as the `values` in the device's reply.
     public static func args(for command: ScreenSettingsCommand) -> PluginLinkJSON {
         guard command.kind == .applyPatch else { return .object([:]) }
+        if let basisPoints = command.speakerVolumeBasisPoints {
+            return .object([
+                "expected_revision": .number(Double(command.expectedRevision)),
+                "changes": .object(["speaker_volume_bps": .number(Double(basisPoints))]),
+            ])
+        }
         var changes: [String: PluginLinkJSON] = [:]
         if command.fieldMask.contains(.brightness) {
             changes["brightness_percent"] = .number(Double(command.values.brightnessPercent))
@@ -59,6 +65,7 @@ public enum USBScreenSettingsControl {
               let startupPreset = startupPreset(forCode: preset) else {
             throw USBScreenSettingsControlError.malformed
         }
+        let speakerVolume = try decodeSpeakerVolumeReading(values: values, fields: fields)
         return ScreenSettingsResponse(
             kind: kind,
             status: .ok,
@@ -71,7 +78,8 @@ public enum USBScreenSettingsControl {
                     soundEffectsEnabled: soundEffects,
                     startupSoundEnabled: startupSound,
                     startupPreset: startupPreset
-                )
+                ),
+                speakerVolume: speakerVolume
             ),
             fieldMask: .known,
             detail: 0
@@ -97,6 +105,24 @@ public enum USBScreenSettingsControl {
         default:
             .invalidRequest
         }
+    }
+
+    private static func decodeSpeakerVolumeReading(
+        values: [String: PluginLinkJSON], fields: [String: PluginLinkJSON]
+    ) throws -> ScreenSpeakerVolumeReading? {
+        let basisPointsValue = values["speaker_volume_bps"]
+        let stateValue = values["speaker_volume_state"]
+        if basisPointsValue == nil && stateValue == nil { return nil }
+        guard case .number(let rawBasisPoints)? = basisPointsValue,
+              let basisPoints = UInt16(exactly: rawBasisPoints),
+              basisPoints <= ScreenSpeakerVolumeReading.maximumBasisPoints,
+              case .string(let rawState)? = stateValue,
+              let state = ScreenSpeakerVolumeReading.State(rawValue: rawState),
+              case .string(let rawPersistence)? = fields["persistence"],
+              let persistence = ScreenSpeakerVolumeReading.Persistence(rawValue: rawPersistence) else {
+            throw USBScreenSettingsControlError.malformed
+        }
+        return ScreenSpeakerVolumeReading(basisPoints: basisPoints, state: state, persistence: persistence)
     }
 
     private static func transformCode(_ orientation: ScreenJoystickOrientation) -> UInt8 {

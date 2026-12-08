@@ -39,11 +39,18 @@ public enum SlashVibeUACDeviceCatalog {
         to device: SlashVibeUACAudioDeviceDescriptor,
         identities: [USBDeviceIdentity]
     ) -> SlashVibeUACAudioDeviceDescriptor {
-        guard let identity = matchingUSBIdentity(
+        let physical = matchingPhysicalUSBDevice(for: device, identities: identities)
+        guard let identity = physical ?? matchingUSBIdentity(
             audioName: device.name,
             audioManufacturer: device.manufacturer,
             identities: identities
         ) else { return device }
+        return withUSBIdentity(device, identity: identity, registryID: physical?.registryEntryID)
+    }
+
+    private static func withUSBIdentity(
+        _ device: SlashVibeUACAudioDeviceDescriptor, identity: USBDeviceIdentity, registryID: UInt64?
+    ) -> SlashVibeUACAudioDeviceDescriptor {
         return SlashVibeUACAudioDeviceDescriptor(
             uid: device.uid,
             name: device.name,
@@ -52,7 +59,8 @@ public enum SlashVibeUACDeviceCatalog {
             modelUID: device.modelUID,
             vendorID: identity.vendorID,
             productID: identity.productID,
-            productName: identity.productName
+            productName: identity.productName,
+            physicalUSBRegistryID: registryID
         )
     }
 
@@ -60,9 +68,24 @@ public enum SlashVibeUACDeviceCatalog {
         matchingSlashVibeUAC(preferredUID: preferredUID, in: availableInputDevices())
     }
 
-    /// SlashVibe device with an output stream: the plugin's speaker PCM plays out from it.
-    public static func slashVibeSpeakerDevice() -> SlashVibeUACAudioDeviceDescriptor? {
-        matchingSlashVibeUAC(in: availableOutputDevices())
+    /// The SlashVibe device with an output stream for plugin speaker PCM.
+    public static func slashVibeSpeakerDevice(
+        matchingUSBRegistryID: UInt64? = nil
+    ) -> SlashVibeUACAudioDeviceDescriptor? {
+        let devices = availableOutputDevices().filter(\.isSlashVibeUAC)
+        guard let matchingUSBRegistryID else { return devices.first }
+        let matching = devices.filter { $0.physicalUSBRegistryID == matchingUSBRegistryID }
+        if matching.count == 1 { return matching[0] }
+
+        // With exactly one Screen USB device and one unresolved Screen output, the pairing is unambiguous even if the Audio UID omits its serial.
+        guard devices.count == 1, let output = devices.first, output.physicalUSBRegistryID == nil,
+              output.transportType == kAudioDeviceTransportTypeUSB else { return nil }
+        let attachedScreens = attachedUSBDeviceIdentities().filter {
+            $0.vendorID == slashVibeVendorID && $0.productID == slashVibeScreenProductID
+        }
+        guard attachedScreens.count == 1, let screen = attachedScreens.first,
+              screen.registryEntryID == matchingUSBRegistryID else { return nil }
+        return withUSBIdentity(output, identity: screen, registryID: matchingUSBRegistryID)
     }
 
     /// A CoreAudio UID identifies the current OS instance, not the physical USB
@@ -84,6 +107,25 @@ public enum SlashVibeUACDeviceCatalog {
         let productID: UInt16
         let productName: String?
         let manufacturer: String?
+        var serialNumber: String? = nil
+        var registryEntryID: UInt64? = nil
+    }
+
+    private static func matchingPhysicalUSBDevice(
+        for device: SlashVibeUACAudioDeviceDescriptor,
+        identities: [USBDeviceIdentity]
+    ) -> USBDeviceIdentity? {
+        guard device.transportType == kAudioDeviceTransportTypeUSB else { return nil }
+        // The AppleUSBAudioEngine UID contains the device descriptor’s vendor, product, and serial number.
+        let parts = device.uid.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 5, parts[0] == "AppleUSBAudioEngine", !parts[3].isEmpty else { return nil }
+        let matching = identities.filter {
+            $0.vendorID == slashVibeVendorID && $0.productID == slashVibeScreenProductID &&
+                $0.serialNumber?.caseInsensitiveCompare(String(parts[3])) == .orderedSame
+        }
+        guard matching.count == 1, let identity = matching.first,
+              identity.manufacturer == String(parts[1]), identity.productName == String(parts[2]) else { return nil }
+        return identity
     }
 
     private static func matchingUSBIdentity(
@@ -122,11 +164,15 @@ public enum SlashVibeUACDeviceCatalog {
             defer { IOObjectRelease(service) }
             guard let vendorID = registryNumber(service, key: "idVendor"),
                   let productID = registryNumber(service, key: "idProduct") else { continue }
+            var registryID: UInt64 = 0
+            let hasRegistryID = IORegistryEntryGetRegistryEntryID(service, &registryID) == KERN_SUCCESS
             identities.append(USBDeviceIdentity(
                 vendorID: vendorID.uint16Value,
                 productID: productID.uint16Value,
                 productName: registryString(service, key: "USB Product Name"),
-                manufacturer: registryString(service, key: "USB Vendor Name")
+                manufacturer: registryString(service, key: "USB Vendor Name"),
+                serialNumber: registryString(service, key: "USB Serial Number"),
+                registryEntryID: hasRegistryID && registryID != 0 ? registryID : nil
             ))
         }
         return identities

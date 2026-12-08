@@ -110,7 +110,9 @@ public enum TaskCardInteractionIdentifiers {
 
 public struct TaskCardSnapshot: Sendable, Equatable, Codable, Identifiable {
     public let id: String
-    public var provider: AgentProvider
+    public var providerCode: ScreenTaskProviderCode
+    // Host session identity for Settings. The firmware receives only the provider code.
+    public private(set) var agentProduct: AgentProduct?
     public var title: String
     public var boardState: BoardState
     public var progressText: String
@@ -120,9 +122,14 @@ public struct TaskCardSnapshot: Sendable, Equatable, Codable, Identifiable {
     public var elapsedSeconds: Int
     public var isSelected: Bool
 
+    private enum CodingKeys: String, CodingKey {
+        case id, title, boardState, progressText, promptText, replyText, interaction, elapsedSeconds, isSelected
+        case providerCode = "provider"
+    }
+
     public init(
         id: String,
-        provider: AgentProvider,
+        providerCode: ScreenTaskProviderCode,
         title: String,
         boardState: BoardState,
         progressText: String,
@@ -130,10 +137,12 @@ public struct TaskCardSnapshot: Sendable, Equatable, Codable, Identifiable {
         replyText: String = "",
         interaction: TaskCardInteractionSnapshot? = nil,
         elapsedSeconds: Int = 0,
-        isSelected: Bool = false
+        isSelected: Bool = false,
+        agentProduct: AgentProduct? = nil
     ) {
         self.id = id
-        self.provider = provider
+        self.providerCode = providerCode
+        self.agentProduct = agentProduct
         self.title = title
         self.boardState = boardState
         self.progressText = progressText
@@ -167,5 +176,15 @@ public struct TaskBoardSnapshot: Sendable, Equatable, Codable {
         self.isGlobalBrowseMode = isGlobalBrowseMode
         self.tokenMetrics = tokenMetrics
         self.generatedAt = generatedAt
+    }
+
+    /// Provider codes accepted by the bundled macOS Screen renderer. See
+    /// docs/modules/Device/links/SV-cdc-display-downlink.md, “Snapshot downlink and acknowledgement”.
+    public func usingBundledRendererTaskProviderCodes() -> Self {
+        var board = self
+        for index in cards.indices where cards[index].providerCode == .grokBot {
+            board.cards[index].providerCode = .geminiCLI
+        }
+        return board
     }
 }

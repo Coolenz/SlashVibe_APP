@@ -15,7 +15,7 @@ struct DisplayProjectorEndpointPolicyTests {
                 endpointStatus: .ready,
                 taskBoard: TaskBoardSnapshot(cards: [TaskCardSnapshot(
                     id: "task",
-                    provider: .codexApp,
+                    providerCode: .codexApp,
                     title: "Task",
                     boardState: .run,
                     progressText: "Working"

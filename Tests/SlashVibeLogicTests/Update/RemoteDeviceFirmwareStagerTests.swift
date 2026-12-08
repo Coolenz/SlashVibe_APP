@@ -40,7 +40,6 @@ struct RemoteDeviceFirmwareStagerTests {
     private static let txURL = URL(string: "https://download.slashvibe.ai/firmware/tx/tx-1.1.0.108.bin")!
     private static let rxURL = URL(string: "https://download.slashvibe.ai/firmware/rx/rx-1.0.0.38.bin")!
     private static let p4URL = URL(string: "https://download.slashvibe.ai/firmware/p4/p4-0.3.55.bin")!
-    private static let assetsURL = URL(string: "https://download.slashvibe.ai/firmware/p4/ui-assets-1.1.0.bin")!
 
     private func stagingDirectory() -> URL {
         let url = FileManager.default.temporaryDirectory
@@ -80,8 +79,7 @@ struct RemoteDeviceFirmwareStagerTests {
 
         let files = try #require(staged[.tx])
         #expect(files.totalBytes == Int64(payload.count))
-        #expect(files.assetsURL == nil)
-        // End-to-end re-verification by the existing checker: all fields are synthesized from the on-disk files and the manifest source of truth, and any mismatch throws
+        // The inspector checks the saved file against the manifest and throws if they disagree.
         let artifact = try TXRXFirmwareImageInspector().inspect(target: .tx, imageURL: files.imageURL, manifestURL: files.manifestURL)
         #expect(artifact.metadata.revision == 16842860)
         #expect(artifact.metadata.version == "1.1.0.108")
@@ -91,18 +89,15 @@ struct RemoteDeviceFirmwareStagerTests {
     }
 
     @Test
-    func p4StagingDownloadsImageAndAssetsPair() async throws {
+    func p4StagingDownloadsOnlySingleImageAndBindsItsLayout() async throws {
         let image = Data(repeating: 0x11, count: 300)
-        let assets = Data(repeating: 0x22, count: 200)
         StagerMockURLProtocol.payloads[Self.p4URL.absoluteString] = image
-        StagerMockURLProtocol.payloads[Self.assetsURL.absoluteString] = assets
         defer { StagerMockURLProtocol.payloads.removeAll() }
 
         let p4 = P4FirmwareReleaseTarget(version: P4FirmwareVersion(string: "0.3.55")!,
                                          url: Self.p4URL, sha256: sha256Hex(of: image),
                                          sizeBytes: Int64(image.count),
-                                         assets: UpdatePackageReference(url: Self.assetsURL, sha256: sha256Hex(of: assets), sizeBytes: Int64(assets.count)),
-                                         requiresTxVersion: nil)
+                                         requiresTxVersion: nil, layoutSHA256: ScreenFirmwareLayout.sha256)
         let manifest = UpdateManifest(app: nil, deviceSets: [
             DeviceFirmwareReleaseSet(id: "s1", minAppVersion: nil, notesZh: "n", notesEn: "n", p4: p4, tx: nil, rx: nil)
         ])
@@ -117,12 +112,12 @@ struct RemoteDeviceFirmwareStagerTests {
             progress: { progress.append($0) })
 
         let files = try #require(staged[.p4])
-        #expect(files.manifestURL == nil)
-        #expect(files.assetsURL != nil)
-        // P4 weight includes assets: image + resource bytes sum
-        #expect(files.totalBytes == Int64(image.count + assets.count))
-        #expect(progress.values.last == Int64(image.count + assets.count))
-        // Cross-package progress is monotonic and never regresses
+        let sidecar = try #require(files.manifestURL)
+        let bindings = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: sidecar)) as? [String: String])
+        #expect(bindings == ["layout_sha256": ScreenFirmwareLayout.sha256, "sha256": sha256Hex(of: image)])
+        #expect(files.totalBytes == Int64(image.count))
+        #expect(progress.values.last == Int64(image.count))
+        // Progress must be monotonic across packages.
         #expect(progress.values == progress.values.sorted())
     }
 
@@ -157,22 +152,19 @@ struct RemoteDeviceFirmwareStagerTests {
         #expect(artifact.contents == payload)
     }
 
-    /// Multi-target (P4+assets and RX) staging: cross-package progress is based on the total bytes of the preceding packages, and is monotonic without regression.
+    /// Multi-target (P4 and RX) staging: cross-package progress is based on the total bytes of the preceding packages, and is monotonic without regression.
     @Test
     func multiTargetStagingAccumulatesProgressAcrossPackages() async throws {
         let image = Data(repeating: 0x11, count: 300)
-        let assets = Data(repeating: 0x22, count: 200)
         let rxPayload = Data(repeating: 0x33, count: 400)
         StagerMockURLProtocol.payloads[Self.p4URL.absoluteString] = image
-        StagerMockURLProtocol.payloads[Self.assetsURL.absoluteString] = assets
         StagerMockURLProtocol.payloads[Self.rxURL.absoluteString] = rxPayload
         defer { StagerMockURLProtocol.payloads.removeAll() }
 
         let p4 = P4FirmwareReleaseTarget(version: P4FirmwareVersion(string: "0.3.60")!,
                                          url: Self.p4URL, sha256: sha256Hex(of: image),
                                          sizeBytes: Int64(image.count),
-                                         assets: UpdatePackageReference(url: Self.assetsURL, sha256: sha256Hex(of: assets), sizeBytes: Int64(assets.count)),
-                                         requiresTxVersion: nil)
+                                         requiresTxVersion: nil, layoutSHA256: ScreenFirmwareLayout.sha256)
         let rx = RXFirmwareReleaseTarget(version: RXFirmwareVersion(string: "1.0.0.38")!,
                                          url: Self.rxURL, sha256: sha256Hex(of: rxPayload),
                                          sizeBytes: Int64(rxPayload.count), requiresTxVersion: nil)
@@ -190,12 +182,12 @@ struct RemoteDeviceFirmwareStagerTests {
             appVersion: "0.3.6", channel: .prod,
             progress: { progress.append($0) })
 
-        #expect(staged[.p4]?.totalBytes == 500)
+        #expect(staged[.p4]?.totalBytes == 300)
         #expect(staged[.rx]?.totalBytes == 400)
-        #expect(progress.values.last == 900)
+        #expect(progress.values.last == 700)
         #expect(progress.values == progress.values.sorted())
-        // RX-stage progress must continue accumulating above the P4 total (500), not be re-reported from 0.
-        let rxPhaseFirst = progress.values.first { $0 > 500 }
+        // RX progress continues from the P4 total of 300 bytes.
+        let rxPhaseFirst = progress.values.first { $0 > 300 }
         #expect(rxPhaseFirst != nil)
     }
 }

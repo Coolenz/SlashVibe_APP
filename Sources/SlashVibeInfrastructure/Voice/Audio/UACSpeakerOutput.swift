@@ -23,8 +23,7 @@ public enum UACSpeakerOutputError: LocalizedError, Sendable, Equatable {
 }
 
 /// CoreAudio output for the V6 speaker (the host exit of the plugin-link-v1 "speaker channel"): linear16,
-/// 32 kHz, mono PCM is bound to the V6 output device for playback, with no host resampling. The output device is found by SlashVibe's
-/// USB identity, and the system default output is not changed.
+/// 32 kHz mono PCM goes to the Core Audio mixer, which matches the hardware output format. The output binds to the SlashVibe USB speaker.
 ///
 /// Lifecycle and buffering:
 /// - Output starts only on the first PCM block; once the queue drains and no new PCM arrives within `idleRelease`, it stops and returns the speaker to
@@ -32,8 +31,7 @@ public enum UACSpeakerOutputError: LocalizedError, Sendable, Equatable {
 /// - `stopSpeaker()` stops immediately and discards audio not yet played.
 /// - The buffer is bounded: when scheduled-but-unplayed audio exceeds `maximumQueuedBytes`, newly arrived blocks are dropped and counted.
 ///
-/// Gain (the volume conversion of plugin-link-v1 "speaker channel › host output"): read through `volumeProvider`
-/// at each submission and applied only to the amplitude of this submission's PCM samples; 1.0 passes through.
+/// `hostGainForOutput` is evaluated per submission for the actual output device. Gain 1.0 passes PCM through.
 ///
 /// The V6 microphone and speaker are the same CoreAudio device, and macOS manages it under microphone permission: before outputting to the SlashVibe
 /// device the app must already have microphone authorization; when not authorized, the call that binds the device waits until the system prompt is answered.
@@ -47,7 +45,9 @@ public final class UACSpeakerOutput: DevicePluginSpeakerSinkPort, @unchecked Sen
         func schedule(_ block: Data, completion: @escaping @Sendable (Int) -> Void)
         /// Whether the output engine is currently running.
         var isOutputRunning: Bool { get }
-        /// Stop output and discard blocks that are scheduled but not yet played.
+        /// USB node associated with the engine’s current output device.
+        var physicalUSBRegistryID: UInt64? { get }
+        /// Stops output and discards queued blocks that have not played.
         func stop()
         /// Register a notification for engine configuration changes. The notification is delivered on the engine's internal queue, and the registered closure may only forward.
         func setEngineConfigurationChangeHandler(_ handler: @escaping @Sendable () -> Void)
@@ -77,9 +77,9 @@ public final class UACSpeakerOutput: DevicePluginSpeakerSinkPort, @unchecked Sen
 
     private let driver: any Driver
     private let configuration: Configuration
-    /// Volume is read per submission on the output queue and not cached: the provider itself guarantees thread safety and source-of-truth ownership.
-    private let volumeProvider: @Sendable () -> Double
-    /// Output operations are pinned to this serial queue: binding the device may wait on the system audio service and must not occupy the caller's thread.
+    /// Nil means the output route or gain owner has not been resolved.
+    private let hostGainForOutput: @Sendable (UInt64?) -> Double?
+    /// The serial output queue keeps device binding off the caller’s thread while it waits for the audio service.
     private let queue = DispatchQueue(label: "com.slashvibe.speaker-output", qos: .userInitiated)
     private let lock = NSLock()
     // queue and the completion callback are accessed via lock.
@@ -115,26 +115,38 @@ public final class UACSpeakerOutput: DevicePluginSpeakerSinkPort, @unchecked Sen
         }
     }
 
-    public init(
+    public convenience init(
         deviceProvider: @escaping @Sendable () -> SlashVibeUACAudioDeviceDescriptor? = {
             SlashVibeUACDeviceCatalog.slashVibeSpeakerDevice()
         },
         volumeProvider: @escaping @Sendable () -> Double = { 1.0 }
     ) {
-        self.driver = UACSpeakerEngineDriver(deviceProvider: deviceProvider)
-        self.configuration = Configuration()
-        self.volumeProvider = volumeProvider
-        installEngineConfigurationChangeHandler()
+        self.init(driver: UACSpeakerEngineDriver(deviceProvider: deviceProvider), volumeProvider: volumeProvider)
+    }
+
+    public convenience init(
+        deviceProvider: @escaping @Sendable () -> SlashVibeUACAudioDeviceDescriptor?,
+        hostGainForOutput: @escaping @Sendable (UInt64?) -> Double?
+    ) {
+        self.init(driver: UACSpeakerEngineDriver(deviceProvider: deviceProvider), hostGainForOutput: hostGainForOutput)
+    }
+
+    convenience init(
+        driver: any Driver,
+        configuration: Configuration = Configuration(),
+        volumeProvider: @escaping @Sendable () -> Double = { 1.0 }
+    ) {
+        self.init(driver: driver, configuration: configuration, hostGainForOutput: { _ in volumeProvider() })
     }
 
     init(
         driver: any Driver,
         configuration: Configuration = Configuration(),
-        volumeProvider: @escaping @Sendable () -> Double = { 1.0 }
+        hostGainForOutput: @escaping @Sendable (UInt64?) -> Double?
     ) {
         self.driver = driver
         self.configuration = configuration
-        self.volumeProvider = volumeProvider
+        self.hostGainForOutput = hostGainForOutput
         installEngineConfigurationChangeHandler()
     }
 
@@ -162,7 +174,11 @@ public final class UACSpeakerOutput: DevicePluginSpeakerSinkPort, @unchecked Sen
     private func submit(_ pcm: Data) {
         let running = lock.withLock { isRunning }
         guard running || startOutput() else { return }
-        let scaled = Self.scaledByVolume(pcm, gain: volumeProvider())
+        guard let gain = hostGainForOutput(driver.physicalUSBRegistryID) else {
+            stopOutput(reason: "unconfirmedRoute")
+            return
+        }
+        let scaled = Self.scaledByVolume(pcm, gain: gain)
         let blocks = cutBlocks(lock.withLock {
             remainder + scaled
         })
@@ -302,19 +318,25 @@ public final class UACSpeakerOutput: DevicePluginSpeakerSinkPort, @unchecked Sen
     }
 }
 
-/// `AVAudioEngine` output driver: the output unit is bound to the SlashVibe device, the player node is connected at 32 kHz mono,
-/// and the engine's mixer node handles matching the device's actual output format.
+extension UACSpeakerOutput.Driver {
+    var physicalUSBRegistryID: UInt64? { nil }
+}
+
+/// The output unit binds to the SlashVibe device. The player supplies 32 kHz mono PCM,
+/// and the engine’s mixer adapts it to the hardware output format.
 ///
 /// The engine, player node and observer are read and written only on the output queue. The output unit is first built on the system default device and then rebound, and the rebinding makes the
 /// engine receive a configuration-change notification. This notification must be registered before start: without registration the engine stops by itself after start about once every five starts;
 /// after registration this drops to about one percent, and the rest is cleaned up by the output side.
 final class UACSpeakerEngineDriver: UACSpeakerOutput.Driver, @unchecked Sendable {
+    private static let format = AVAudioFormat(
+        commonFormat: .pcmFormatInt16, sampleRate: 32_000, channels: 1, interleaved: false)!
     private let deviceProvider: @Sendable () -> SlashVibeUACAudioDeviceDescriptor?
-    private let format = AVAudioFormat(standardFormatWithSampleRate: 32_000, channels: 1)!
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
     private var configurationObserver: NSObjectProtocol?
-    /// Registered once before start, then read-only on the engine's internal queue.
+    private var physicalUSBBinding: (audioDeviceID: AudioDeviceID, registryID: UInt64)?
+    /// Set before the engine starts, then read on the engine’s internal queue.
     private nonisolated(unsafe) var configurationChangeHandler: (@Sendable () -> Void)?
 
     init(deviceProvider: @escaping @Sendable () -> SlashVibeUACAudioDeviceDescriptor?) {
@@ -353,7 +375,7 @@ final class UACSpeakerEngineDriver: UACSpeakerOutput.Driver, @unchecked Sendable
             throw UACSpeakerOutputError.outputUnavailable
         }
         engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: format)
+        engine.connect(player, to: engine.mainMixerNode, format: Self.format)
         engine.prepare()
         // Register the notification before starting: whether anyone is listening to it at start decides the probability that the engine stops by itself after start.
         let observer = NotificationCenter.default.addObserver(
@@ -371,10 +393,11 @@ final class UACSpeakerEngineDriver: UACSpeakerOutput.Driver, @unchecked Sendable
         self.configurationObserver = observer
         self.engine = engine
         self.player = player
+        self.physicalUSBBinding = device.physicalUSBRegistryID.map { (deviceID, $0) }
     }
 
     func schedule(_ block: Data, completion: @escaping @Sendable (Int) -> Void) {
-        guard let player, let buffer = floatBuffer(from: block) else {
+        guard let player, let buffer = Self.pcmBuffer(from: block) else {
             completion(block.count)
             return
         }
@@ -387,6 +410,15 @@ final class UACSpeakerEngineDriver: UACSpeakerOutput.Driver, @unchecked Sendable
         engine?.isRunning ?? false
     }
 
+    var physicalUSBRegistryID: UInt64? {
+        guard let binding = physicalUSBBinding, let outputUnit = engine?.outputNode.audioUnit else { return nil }
+        var deviceID: AudioDeviceID = 0
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let status = AudioUnitGetProperty(
+            outputUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &deviceID, &size)
+        return status == noErr && deviceID == binding.audioDeviceID ? binding.registryID : nil
+    }
+
     func stop() {
         if let configurationObserver {
             NotificationCenter.default.removeObserver(configurationObserver)
@@ -396,23 +428,19 @@ final class UACSpeakerEngineDriver: UACSpeakerOutput.Driver, @unchecked Sendable
         engine?.stop()
         player = nil
         engine = nil
+        physicalUSBBinding = nil
     }
 
-    /// linear16 to Float32; for an odd byte count the trailing half sample is dropped.
-    private func floatBuffer(from block: Data) -> AVAudioPCMBuffer? {
-        let frameCount = block.count / 2
-        guard frameCount > 0,
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount)),
-              let samples = buffer.floatChannelData?[0] else {
+    static func pcmBuffer(from block: Data) -> AVAudioPCMBuffer? {
+        let frameCount = block.count / MemoryLayout<Int16>.size
+        guard frameCount > 0, let capacity = AVAudioFrameCount(exactly: frameCount),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity),
+              let samples = buffer.int16ChannelData?[0] else {
             return nil
         }
-        buffer.frameLength = AVAudioFrameCount(frameCount)
-        block.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            let input = raw.bindMemory(to: Int16.self)
-            for index in 0..<frameCount {
-                samples[index] = Float(input[index]) / 3_2768
-            }
-        }
+        buffer.frameLength = capacity
+        // PluginLink linear16 and the Mac's native Int16 both store the low byte first.
+        _ = block.copyBytes(to: UnsafeMutableBufferPointer(start: samples, count: frameCount))
         return buffer
     }
 }

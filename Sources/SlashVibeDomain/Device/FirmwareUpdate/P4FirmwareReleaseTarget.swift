@@ -11,15 +11,22 @@ public struct P4FirmwareReleaseTarget: Sendable, Equatable, Codable {
     public let sizeBytes: Int64
     public let assets: UpdatePackageReference?
     public let requiresTxVersion: TXFirmwareVersion?
+    public let layoutSHA256: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case version, url, sha256, sizeBytes, assets, requiresTxVersion
+        case layoutSHA256 = "layout_sha256"
+    }
 
     public init(version: P4FirmwareVersion, url: URL, sha256: String, sizeBytes: Int64,
-                assets: UpdatePackageReference?, requiresTxVersion: TXFirmwareVersion?) {
+                assets: UpdatePackageReference? = nil, requiresTxVersion: TXFirmwareVersion?, layoutSHA256: String? = nil) {
         self.version = version
         self.url = url
         self.sha256 = sha256
         self.sizeBytes = sizeBytes
         self.assets = assets
         self.requiresTxVersion = requiresTxVersion
+        self.layoutSHA256 = layoutSHA256
     }
 
     public var package: UpdatePackageReference {

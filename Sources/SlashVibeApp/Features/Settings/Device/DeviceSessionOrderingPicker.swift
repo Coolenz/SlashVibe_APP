@@ -148,6 +148,7 @@ enum DeviceSessionSamples {
         return AgentPresence(
             session: SessionDescriptor(id: sessionID, title: title),
             turns: [turnID: Turn(id: turnID, startedAt: started, taskPrompt: title,
-                                 activityLog: TurnActivityLog(turnID: turnID, activities: activities), state: state)])
+                                 activityLog: TurnActivityLog(turnID: turnID, activities: activities), state: state)],
+            surface: .gui)
     }
 }

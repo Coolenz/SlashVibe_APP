@@ -22,9 +22,10 @@ public struct DeviceFirmwareRemotePlanSnapshot: Sendable, Equatable {
     public var status: DeviceFirmwareRemotePlanStatus = .notChecked
     public var stagedBytes: Int64 = 0
     public var stagedTotalBytes: Int64 = 0
-    /// The full plan payload when the ruling is .update (including each target's version, for display of target-side version numbers);
-    /// nil for other states.
+    /// Eligible packages and target versions for this check, kept during staging for progress and retry.
     public var plan: DeviceUpdatePlannedTargets?
+    /// The Screen release was excluded before preparing the independent targets.
+    public var screenReleaseIssue: String?
     /// The three-endpoint connection snapshot from the most recent page read; background arbitration does not probe the device and keeps the last result.
     /// nil = this process has not yet done an actual read.
     public var probes: DeviceFirmwareProbes?

@@ -90,13 +90,14 @@ final class DeviceFirmwareRenderer {
         SlashVibeLog.log("firmware preview unavailable \(detail)", category: .display, level: .error)
     }
 
-    /// The same dashboard JSON as the exploration version's firmware screen view: cards are supplemented with taskID, numeric status, and product number.
-    func show(_ board: TaskBoardSnapshot, for client: Client) {
+    /// The rendering library's JSON requires a numeric task provider, task ID, and numeric status.
+    func show(_ snapshot: TaskBoardSnapshot, for client: Client) {
         if boardClient != client {
             boardClient = client
             simulatorEpoch &+= 1
         }
         sequence += 1
+        let board = snapshot.usingBundledRendererTaskProviderCodes()
         let states: [BoardState: Int] = [.idle: 0, .run: 1, .check: 2, .input: 3, .approve: 4, .error: 5]
         do {
             var root = try JSONSerialization.jsonObject(with: JSONEncoder().encode(board)) as! [String: Any]
@@ -105,7 +106,6 @@ final class DeviceFirmwareRenderer {
                 let card = board.cards[index]
                 cards[index]["taskID"] = TaskCardInteractionIdentifiers.taskID(for: card.id)
                 cards[index]["state"] = states[card.boardState]!
-                cards[index]["provider"] = Self.firmwareProviderCode(card.provider)
             }
             // Top bar quota: same as the exploration version, taking the dashboard's tokenMetrics, with the provider replaced by the firmware number (1 Claude, 2 Codex).
             if let providers = board.tokenMetrics?.providers {
@@ -134,15 +134,6 @@ final class DeviceFirmwareRenderer {
     public func submit(downlink payload: Data, frameSequence: UInt64) -> Bool {
         payload.withUnsafeBytes { bytes in
             taskState(bytes.baseAddress?.assumingMemoryBound(to: UInt8.self), UInt32(payload.count), frameSequence) == 1
-        }
-    }
-
-    /// Firmware provider numbers: 1 Claude, 2 Codex, 3 sources reusing the Gemini icon (Grok Bot, etc.).
-    private static func firmwareProviderCode(_ provider: AgentProvider) -> Int {
-        switch provider {
-        case .claudeCode: 1
-        case .codexCLI, .codexApp: 2
-        case .geminiCLI: 3
         }
     }
 

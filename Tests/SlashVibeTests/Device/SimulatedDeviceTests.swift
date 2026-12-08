@@ -81,6 +81,29 @@ struct SimulatedDeviceTests {
                 == .superseded)
     }
 
+    // Contract pinned by docs/modules/Device/links/SV-cdc-display-downlink.md, “Snapshot downlink and acknowledgement”.
+    @Test(.bug(id: "simulated-screen-rejects-extended-task-providers",
+               "The bundled Screen renderer rejects the dashboard when a Grok Bot card uses the extended provider ID."))
+    func grokCardUsesAProviderTheBundledRendererAccepts() async throws {
+        let renderer = MirrorRendererStub()
+        let device = SimulatedDevice(renderer: renderer)
+        let generation = EndpointBindingGeneration(rawValue: 1)
+        await device.activate(bindingGeneration: generation)
+
+        let grokBoard = TaskBoardSnapshot(cards: [
+            TaskCardSnapshot(id: "grok:session", providerCode: .grokBot, title: "Daily news",
+                             boardState: .idle, progressText: ""),
+        ])
+        let receipt = await device.publish(envelope(sequence: 1, board: grokBoard, generation: generation))
+        #expect(receipt == .submitted)
+
+        let payload = try #require(renderer.lastSubmittedPayload)
+        let firstOperation = payload.dropFirst(USBSnapshotTransaction.headerLength)
+        #expect(firstOperation.first == USBSnapshotOperation.addTask.rawValue)
+        let fields = firstOperation.dropFirst(5 + 12) // Operation header, task ID and revision.
+        #expect(fields.prefix(4).elementsEqual([0x01, 0x01, 0x00, 0x03]))
+    }
+
     @Test
     func joystickDirectionsAreReportedAsAcceptedInputsOnlyOnRequest() async throws {
         // Firmware action input: LEFT=1, RIGHT=2, UP=3, DOWN=4, STOP=6; the device reports only after receiving a request.
@@ -394,6 +417,7 @@ private final class StreamCollector<Element: Sendable>: @unchecked Sendable {
 @MainActor
 private final class MirrorRendererStub: DeviceMirrorRenderer {
     private(set) var submittedFrameSequences: [UInt64] = []
+    private(set) var lastSubmittedPayload: Data?
     var intent: ScreenSemanticInteractionAction?
     private(set) var keys: [ScreenPhysicalInputKind] = []
     private(set) var joysticks: [ScreenJoystickDirection] = []
@@ -402,6 +426,7 @@ private final class MirrorRendererStub: DeviceMirrorRenderer {
     func resetDeviceMirrorSession() {}
     func submit(downlink payload: Data, frameSequence: UInt64) -> Bool {
         submittedFrameSequences.append(frameSequence)
+        lastSubmittedPayload = payload
         return true
     }
 

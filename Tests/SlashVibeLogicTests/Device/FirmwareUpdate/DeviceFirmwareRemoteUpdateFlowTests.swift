@@ -13,17 +13,26 @@ actor FlowEngineDouble: DeviceFirmwareWorkflowPort, ControllerUSBSource, DeviceF
     private var running: [String: Int] = ["p4": 1, "tx": 1, "rx": 1]
     private var current = DeviceFirmwareUpdateSnapshot(target: .p4)
     private var controllerReady = true
+    private var nextPreflightError: DeviceFirmwareUpdateError?
     private var inspectErrors: [DeviceFirmwareTarget: any Error] = [:]
+    private var completionDisplayError: DeviceFirmwareDisplayError?
+    private(set) var completionDisplayAttempts = 0
 
     func setControllerReady(_ ready: Bool) { controllerReady = ready }
+    func failNextPreflight(with error: DeviceFirmwareUpdateError) { nextPreflightError = error }
     func failInspect(_ target: DeviceFirmwareTarget, with error: any Error) { inspectErrors[target] = error }
+    func failCompletionDisplay(with error: DeviceFirmwareDisplayError) { completionDisplayError = error }
 
     func snapshot() -> DeviceFirmwareUpdateSnapshot { current }
     func status(target: DeviceFirmwareTarget) -> DeviceFirmwareUpdateSnapshot { current }
     func makeSnapshotStream() -> AsyncStream<DeviceFirmwareUpdateSnapshot> { AsyncStream { $0.finish() } }
     func preflight(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles) throws -> DeviceFirmwareImageMetadata {
-        .init(target: target, productID: target.rawValue, version: "2.0.0",
-              revision: 0x02000000, byteCount: 1, sha256: "test")
+        if let error = nextPreflightError {
+            nextPreflightError = nil
+            throw error
+        }
+        return .init(target: target, productID: target.rawValue, version: "2.0.0",
+                     revision: 0x02000000, byteCount: 1, sha256: "test")
     }
     func inspect(target: DeviceFirmwareTarget, workflowID: UUID?) throws -> DeviceFirmwareUpdateSnapshot {
         if let error = inspectErrors[target] { throw error }
@@ -49,7 +58,11 @@ actor FlowEngineDouble: DeviceFirmwareWorkflowPort, ControllerUSBSource, DeviceF
     }
     func reconcile(target: DeviceFirmwareTarget) throws -> DeviceFirmwareUpdateSnapshot { current }
     func checkControllerUSB() -> ControllerUSBObservation { .init(connected: controllerReady, protocolReady: controllerReady) }
-    func presentFirmwareWorkflow(_ state: DeviceFirmwareDisplayState) {}
+    func presentFirmwareWorkflow(_ state: DeviceFirmwareDisplayState) throws {
+        guard state.phase == .succeeded else { return }
+        completionDisplayAttempts += 1
+        if let completionDisplayError { throw completionDisplayError }
+    }
 }
 
 private struct FlowScreenDouble: ScreenFirmwareTransferPort, ScreenFirmwareDeviceInspector, ScreenFirmwareActivationJournalStore {
@@ -161,11 +174,14 @@ actor RecordedDouble {
 
 @Suite(.serialized)
 struct DeviceFirmwareRemoteUpdateFlowTests {
-    private func p4Target(version: String) -> P4FirmwareReleaseTarget {
+    private func p4Target(
+        version: String, layoutSHA256: String? = ScreenFirmwareLayout.sha256,
+        assets: UpdatePackageReference? = nil
+    ) -> P4FirmwareReleaseTarget {
         P4FirmwareReleaseTarget(version: P4FirmwareVersion(string: version)!,
                                 url: URL(string: "https://download.slashvibe.ai/firmware/p4/p4.bin")!,
                                 sha256: String(repeating: "a", count: 64), sizeBytes: 10,
-                                assets: nil, requiresTxVersion: nil)
+                                assets: assets, requiresTxVersion: nil, layoutSHA256: layoutSHA256)
     }
 
     private func txTarget(version: String) -> TXFirmwareReleaseTarget {
@@ -198,7 +214,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         stagerOverride: (any RemoteDeviceFirmwareStagingPort)? = nil
     ) -> (flow: DeviceFirmwareRemoteUpdateFlow, engine: FlowEngineDouble, stager: StubStager,
           registry: UpdateActivityRegistry, source: StubFlowManifestSource,
-          probe: ProbeDouble, recorded: RecordedDouble) {
+          probe: ProbeDouble, recorded: RecordedDouble, workflow: DeviceFirmwareWorkflowCoordinator) {
         let engine = FlowEngineDouble()
         let screen = ScreenFirmwareUpdateCoordinator(
             transfer: FlowScreenDouble(), deviceInspector: FlowScreenDouble(),
@@ -222,7 +238,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
             registry: registry,
             appVersion: { "0.3.6" },
             channel: .prod)
-        return (flow, engine, stager, registry, source, probe, recordedStore)
+        return (flow, engine, stager, registry, source, probe, recordedStore, workflow)
     }
 
     // MARK: Background verdict (manifest × local records, without touching the device)
@@ -331,7 +347,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         let made = make(manifestResult: .success(manifestWithP4("0.3.60")))
         await made.stager.setFiles([.p4: StagedDeviceFirmwareFiles(
             imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"),
-            manifestURL: nil, assetsURL: nil, totalBytes: 10)])
+            manifestURL: nil, totalBytes: 10)])
         await made.flow.refreshLive()
 
         try await made.flow.stageAndStart()
@@ -347,6 +363,68 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         #expect(await made.registry.activeKinds().isEmpty)
     }
 
+    @Test(.bug(id: "firmware-completion-screen-failure-masks-install",
+               "A failed completion display must leave a verified install recorded as successful."))
+    func completionDisplayFailurePreservesTheInstalledVersion() async throws {
+        let version = try #require(P4FirmwareVersion(string: "0.3.60"))
+        let made = make(manifestResult: .success(manifestWithP4("0.3.60")))
+        await made.stager.setFiles([.p4: .init(
+            imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"), manifestURL: nil, totalBytes: 10)])
+        await made.engine.failCompletionDisplay(with: .transport("Completion notification timed out"))
+        await made.flow.refreshLive()
+
+        try await finishInstall(made.flow)
+
+        let completed = await made.workflow.snapshot()
+        #expect(completed.phase == .succeeded)
+        #expect(completed.failure == nil)
+        #expect(await made.engine.installed == [.p4])
+        #expect(await made.engine.completionDisplayAttempts == 1)
+        #expect(await made.recorded.recordedPlans.map { $0.p4?.version } == [version])
+        #expect(await made.flow.snapshot().status == .upToDate)
+        #expect(await made.registry.activeKinds().isEmpty)
+    }
+
+    @Test(.bug(id: "remote-firmware-fast-failure-holds-update-lock",
+               "A workflow that fails before writing must release update activity and permit a fresh attempt."))
+    func failedPreflightReleasesUpdateActivityAndAllowsAnotherInstall() async throws {
+        let made = make(manifestResult: .success(manifestWithP4("0.3.60")))
+        await made.stager.setFiles([.p4: .init(
+            imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"), manifestURL: nil, totalBytes: 10)])
+        await made.engine.failNextPreflight(with: .invalidRequest("Image unavailable"))
+        await made.flow.refreshLive()
+
+        try await finishInstall(made.flow)
+
+        let failed = await made.workflow.snapshot()
+        #expect(failed.phase == .failed)
+        #expect(await made.engine.installed.isEmpty)
+        #expect(await made.recorded.recordedPlans.isEmpty)
+        #expect(await made.registry.activeKinds().isEmpty)
+
+        try await finishInstall(made.flow)
+
+        let retried = await made.workflow.snapshot()
+        #expect(retried.phase == .succeeded)
+        #expect(retried.operationID != failed.operationID)
+        #expect(await made.engine.installed == [.p4])
+        #expect(await made.recorded.recordedPlans.count == 1)
+        #expect(await made.flow.snapshot().status == .upToDate)
+        #expect(await made.registry.activeKinds().isEmpty)
+    }
+
+    private func finishInstall(_ flow: DeviceFirmwareRemoteUpdateFlow) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { try await flow.stageAndStart() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(5))
+                throw FirmwareInstallDeadlineExceeded()
+            }
+            defer { group.cancelAll() }
+            _ = try await group.next()
+        }
+    }
+
     /// Skipped endpoints do not write back records: the owed items are kept, wrap-up re-decision continues with update, and the reminder persists.
     @Test
     func skippedTargetKeepsDebtAfterPartialInstall() async throws {
@@ -360,10 +438,10 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         await made.stager.setFiles([
             .p4: StagedDeviceFirmwareFiles(
                 imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"),
-                manifestURL: nil, assetsURL: nil, totalBytes: 10),
+                manifestURL: nil, totalBytes: 10),
             .tx: StagedDeviceFirmwareFiles(
                 imageURL: URL(fileURLWithPath: "/tmp/remote/tx.bin"),
-                manifestURL: URL(fileURLWithPath: "/tmp/remote/tx.json"), assetsURL: nil, totalBytes: 10),
+                manifestURL: URL(fileURLWithPath: "/tmp/remote/tx.json"), totalBytes: 10),
         ])
         try await made.flow.stageAndStart()
 
@@ -379,6 +457,63 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         #expect(plans.count == 1)
         #expect(plans.first?.p4 != nil)
         #expect(plans.first?.tx == nil)
+    }
+
+    @Test(.bug(id: "incompatible-screen-release-blocks-peripheral-updates",
+               "A Screen manifest for an unsupported layout prevented independent TX and RX updates."),
+          arguments: [(nil as String?, false), (String(repeating: "b", count: 64), false),
+                      (ScreenFirmwareLayout.sha256, true)])
+    func incompatibleScreenReleaseLeavesCompatiblePeripheralUpdatesAvailable(
+        layoutSHA256: String?, hasLegacyAssets: Bool
+    ) async throws {
+        let assets = hasLegacyAssets ? txTarget(version: "1.1.0.110").package : nil
+        let set = DeviceFirmwareReleaseSet(
+            id: "s1", minAppVersion: nil, notesZh: "n", notesEn: "n",
+            p4: p4Target(version: "0.3.60", layoutSHA256: layoutSHA256, assets: assets),
+            tx: txTarget(version: "1.1.0.110"),
+            rx: RXFirmwareReleaseTarget(version: RXFirmwareVersion(string: "1.0.0.38")!,
+                url: URL(string: "https://download.slashvibe.ai/firmware/rx/rx.bin")!,
+                sha256: String(repeating: "c", count: 64), sizeBytes: 10, requiresTxVersion: nil))
+        let made = make(manifestResult: .success(manifest(with: set)))
+        await made.stager.setFiles([
+            .tx: .init(imageURL: URL(fileURLWithPath: "/tmp/remote/tx.bin"), manifestURL: nil, totalBytes: 10),
+            .rx: .init(imageURL: URL(fileURLWithPath: "/tmp/remote/rx.bin"), manifestURL: nil, totalBytes: 10),
+        ])
+        await made.flow.refreshLive()
+        let ready = await made.flow.snapshot()
+        #expect(ready.installableTargets == [.tx, .rx])
+        #expect(ready.screenReleaseIssue == ScreenFirmwareLayoutError.incompatibleRemoteManifest.localizedDescription)
+
+        try await made.flow.stageAndStart()
+
+        #expect(await made.engine.installed == [.tx, .rx])
+        let afterInstall = await made.flow.snapshot()
+        #expect(afterInstall.status == .failed(description: ScreenFirmwareLayoutError.incompatibleRemoteManifest.localizedDescription,
+                                              retryable: false))
+    }
+
+    @Test(.bug(id: "screen-release-layout-failure-retries-stale-plan",
+               "Re-check must replace an invalid Screen manifest before any download can start."))
+    func invalidScreenOnlyReleaseRequiresRecheckBeforeStaging() async throws {
+        let invalid = DeviceFirmwareReleaseSet(
+            id: "s1", minAppVersion: nil, notesZh: "n", notesEn: "n",
+            p4: p4Target(version: "0.3.60", layoutSHA256: nil), tx: nil, rx: nil)
+        let made = make(manifestResult: .success(manifest(with: invalid)))
+        await made.flow.refreshLive()
+        let rejected = await made.flow.snapshot()
+        #expect(rejected.status == .failed(description: ScreenFirmwareLayoutError.incompatibleRemoteManifest.localizedDescription,
+                                           retryable: false))
+        await #expect(throws: DeviceFirmwareRemoteUpdateFlowError.noApplicablePlan) {
+            try await made.flow.stageAndStart()
+        }
+        #expect(await made.stager.stagedCalls.isEmpty)
+
+        await made.source.setResult(.success(manifestWithP4("0.3.60")))
+        await made.flow.refreshLive()
+        let corrected = await made.flow.snapshot()
+        #expect(corrected.status == .update(setID: "s1", targets: [.p4]))
+        #expect(corrected.installableTargets == [.p4])
+        #expect(corrected.screenReleaseIssue == nil)
     }
 
     @Test
@@ -403,7 +538,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         // The same ruled plan can be retried (the withdraw-window re-check lives in the downloader).
         await made.stager.setFiles([.p4: StagedDeviceFirmwareFiles(
             imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"),
-            manifestURL: nil, assetsURL: nil, totalBytes: 10)])
+            manifestURL: nil, totalBytes: 10)])
         try await made.flow.stageAndStart()
         #expect(await made.engine.installed == [.p4])
     }
@@ -490,6 +625,8 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
     }
 }
 
+private struct FirmwareInstallDeadlineExceeded: Error {}
+
 /// Manually gated stager: stage() suspends until release(), used to create an in-progress staging.
 /// Thread-safe state recorder on the snapshot stream subscription side (publish assertions need to collect across Tasks).
 private final class FlowStatusRecorder: @unchecked Sendable {
@@ -541,6 +678,6 @@ private final class StagingBlocker: RemoteDeviceFirmwareStagingPort, @unchecked 
         progress?(targets.totalPackageBytes)
         return [.p4: StagedDeviceFirmwareFiles(
             imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"),
-            manifestURL: nil, assetsURL: nil, totalBytes: targets.totalPackageBytes)]
+            manifestURL: nil, totalBytes: targets.totalPackageBytes)]
     }
 }

@@ -118,7 +118,8 @@ struct SettingsContinuousView: View {
                                     onRepair: { repairPresented = true },
                                     onConnectionHelp: { connectionHelpPresented = true })
                                 ScreenBrightnessSection(screenSettingsCoordinator: appServices.screenSettingsCoordinator)
-                                SpeakerVolumeSection()
+                                SpeakerVolumeSection(screenSettingsCoordinator: appServices.screenSettingsCoordinator,
+                                    device: appServices.displayCoordinator)
                                 // Ordering of the Agent session list on the device (it belongs to the device section).
                                 sessionOrderingSection
                                 // Ordinary users need only these in this chapter: whether it is connected, the firmware version, whether there is an update (the overview above).
@@ -326,7 +327,7 @@ struct SettingsContinuousView: View {
                 ProgressView().controlSize(.small)
             } else if store.isEnabled(provider), store.lastFailureText(for: provider) == nil {
                 AgentSessionStatusWord(display: appServices.displayCoordinator,
-                                       providers: provider == .claudeCode ? [.claudeCode] : [.codexApp, .codexCLI])
+                                       product: provider == .claudeCode ? .claudeCode : .codex)
             }
             if store.isInFlight(provider) {
                 ProgressView().controlSize(.small)
@@ -345,8 +346,7 @@ struct SettingsContinuousView: View {
         let store = appServices.hookIntegration
         return SVSettingsRow(title: "Grok Bot", hint: AppCopy.grokBotHint, hintBelow: true, showsDivider: false) {
             if store.grokBotEnabled {
-                // Grok Bot on the dashboard reuses geminiCLI's provider encoding (`AgentMonitorDisplayProjection`).
-                AgentSessionStatusWord(display: appServices.displayCoordinator, providers: [.geminiCLI])
+                AgentSessionStatusWord(display: appServices.displayCoordinator, product: .grokBot)
             }
             SVSwitch(isOn: Binding(get: { store.grokBotEnabled }, set: { store.setGrokBotEnabled($0) }),
                      label: "Grok Bot")
@@ -811,11 +811,11 @@ struct SoftwareUpdatePageView: View {
 /// It cannot be read before the dashboard snapshot is generated; no status word is written, and "Not detected" is not used as a stand-in.
 private struct AgentSessionStatusWord: View {
     @ObservedObject var display: DisplayCoordinator
-    let providers: Set<AgentProvider>
+    let product: AgentProduct
 
     var body: some View {
         if let cards = display.screenSnapshot.lastSnapshot?.taskBoard?.cards {
-            let count = cards.filter { providers.contains($0.provider) }.count
+            let count = cards.count { $0.agentProduct == product }
             Text(count > 0 ? AppCopy.agentConnected(count) : AppCopy.agentNotDetected)
                 .font(Typography.caption()).foregroundStyle(Theme.Colors.textMuted).lineLimit(1)
         }

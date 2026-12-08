@@ -23,7 +23,7 @@ struct ScreenFirmwareUpdateCompositionTests {
         // The package is passed in, the same way the install workflow hands each target its package.
         let fixture = try MicImageFixture(target: target, directory: directory)
         let package = StagedDeviceFirmwareFiles(imageURL: fixture.image, manifestURL: fixture.manifestURL,
-            assetsURL: nil, totalBytes: Int64(fixture.bytes.count))
+            totalBytes: Int64(fixture.bytes.count))
 
         if target == .tx {
             await #expect(throws: ControllerUSBCheckError.self) {

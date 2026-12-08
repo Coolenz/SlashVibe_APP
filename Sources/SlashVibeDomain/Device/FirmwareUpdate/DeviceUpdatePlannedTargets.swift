@@ -30,7 +30,7 @@ public struct DeviceUpdatePlannedTargets: Sendable, Equatable {
     /// Total bytes of packages in the plan (P4 includes assets) — the denominator for unified progress and staging progress.
     public var totalPackageBytes: Int64 {
         var total: Int64 = 0
-        if let p4 { total += p4.package.sizeBytes + (p4.assets?.sizeBytes ?? 0) }
+        if let p4 { total += p4.package.sizeBytes }
         if let tx { total += tx.package.sizeBytes }
         if let rx { total += rx.package.sizeBytes }
         return total

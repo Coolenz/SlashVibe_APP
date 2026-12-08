@@ -7,7 +7,6 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
     private let controller: any ControllerUSBSource
     private let screen: ScreenFirmwareUpdateCoordinator
     private let screenInspector: any ScreenFirmwareImageInspector
-    private let assetsInspector: any ScreenUIAssetInspector
     private let micInspector: any MicFirmwareImageInspector
     private let provider: any MicFirmwareSessionStarter
     private let journal: any MicFirmwareActivationJournalStore
@@ -21,7 +20,6 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
     public init(screen: ScreenFirmwareUpdateCoordinator,
                 controller: any ControllerUSBSource,
                 screenInspector: any ScreenFirmwareImageInspector,
-                assetsInspector: any ScreenUIAssetInspector,
                 micInspector: any MicFirmwareImageInspector,
                 provider: any MicFirmwareSessionStarter,
                 journal: any MicFirmwareActivationJournalStore,
@@ -31,7 +29,6 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
         self.controller = controller
         self.screen = screen
         self.screenInspector = screenInspector
-        self.assetsInspector = assetsInspector
         self.micInspector = micInspector
         self.provider = provider
         self.journal = journal
@@ -95,23 +92,22 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
     /// Batch entry points: the workflow hands each target the staged package of the batch it is running.
     public func preflight(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles) async throws -> DeviceFirmwareImageMetadata {
         try await preflight(target: target, imageURL: files.imageURL,
-            manifestURL: files.manifestURL, assetsURL: files.assetsURL)
+            manifestURL: files.manifestURL)
     }
 
     public func install(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles,
                         workflowID: UUID? = nil) async throws -> DeviceFirmwareUpdateSnapshot {
         try await install(target: target, imageURL: files.imageURL,
-            manifestURL: files.manifestURL, assetsURL: files.assetsURL, workflowID: workflowID)
+            manifestURL: files.manifestURL, workflowID: workflowID)
     }
 
-    public func preflight(target: DeviceFirmwareTarget, imageURL: URL, manifestURL: URL? = nil,
-                          assetsURL: URL? = nil) async throws -> DeviceFirmwareImageMetadata {
+    public func preflight(target: DeviceFirmwareTarget, imageURL: URL, manifestURL: URL? = nil) async throws -> DeviceFirmwareImageMetadata {
         guard !busy else { throw DeviceFirmwareUpdateError.busy }
-        try validatePaths(target: target, imageURL: imageURL, manifestURL: manifestURL, assetsURL: assetsURL)
+        try validatePaths(imageURL: imageURL, manifestURL: manifestURL)
         if target == .p4 {
-            let image = try screenInspector.inspectImage(at: imageURL)
-            let assets = try inspectScreenAssets(image: image, assetsURL: assetsURL)
-            return Self.metadata(image.metadata, assetsByteCount: assets?.metadata.byteCount)
+            let image = try screenInspector.inspectImage(at: imageURL, manifestURL: manifestURL)
+            try image.metadata.requireInstallableLayout()
+            return Self.deviceFirmwareImageMetadata(from: image.metadata)
         }
         return try micInspector.inspect(target: target, imageURL: imageURL, manifestURL: manifestURL).metadata
     }
@@ -142,19 +138,17 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
         } catch { fail(error, unresolved: false); throw error }
     }
 
-    public func install(target: DeviceFirmwareTarget, imageURL: URL, manifestURL: URL? = nil,
-                        assetsURL: URL? = nil, workflowID: UUID? = nil) async throws -> DeviceFirmwareUpdateSnapshot {
+    public func install(target: DeviceFirmwareTarget, imageURL: URL, manifestURL: URL? = nil, workflowID: UUID? = nil) async throws -> DeviceFirmwareUpdateSnapshot {
         try Task.checkCancellation()
         try reserve(target)
         defer { busy = false }
         do {
-            try validatePaths(target: target, imageURL: imageURL, manifestURL: manifestURL, assetsURL: assetsURL)
+            try validatePaths(imageURL: imageURL, manifestURL: manifestURL)
             guard try await journal.load() == nil else { throw DeviceFirmwareUpdateError.unresolvedActivation }
             if target == .p4 {
-                let image = try screenInspector.inspectImage(at: imageURL)
-                let assets = try inspectScreenAssets(image: image, assetsURL: assetsURL)
+                let image = try screenInspector.inspectImage(at: imageURL, manifestURL: manifestURL)
                 var value = current
-                value.image = Self.metadata(image.metadata, assetsByteCount: assets?.metadata.byteCount)
+                value.image = Self.deviceFirmwareImageMetadata(from: image.metadata)
                 commit(value)
                 let operationID = current.operationID
                 let stream = await screen.makeSnapshotStream()
@@ -165,7 +159,7 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
                     }
                 }
                 defer { progress.cancel() }
-                let result = try await screen.installAndActivate(image: image, assets: assets, workflowID: workflowID)
+                let result = try await screen.installAndActivate(image: image, workflowID: workflowID)
                 value = current
                 value.screen = await screen.snapshot()
                 value.inspection = .init(observation: result.confirmation.observation, deviceIdentity: nil, endpointStatus: nil)
@@ -348,19 +342,10 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
         commit(.init(target: target, phase: .preparing, operationID: UUID()))
     }
 
-    private func inspectScreenAssets(image: ScreenFirmwareImageArtifact, assetsURL: URL?) throws -> ScreenUIAssetArtifact? {
-        guard let assetsURL else { return nil }
-        guard image.metadata.projectName == "lvgl_demo_v9", image.metadata.byteCount <= 0x300000,
-              image.metadata.elfSHA256?.count == 64 else {
-            throw ScreenUIAssetError.invalidArtifact("bundle requires a Screen App image")
-        }
-        return try assetsInspector.inspectAssets(at: assetsURL)
-    }
-
-    private func validatePaths(target: DeviceFirmwareTarget, imageURL: URL, manifestURL: URL?, assetsURL: URL?) throws {
+    private func validatePaths(imageURL: URL, manifestURL: URL?) throws {
         guard imageURL.isFileURL, imageURL.path.hasPrefix("/"),
-              target == .p4 ? manifestURL == nil : assetsURL == nil else {
-            throw DeviceFirmwareUpdateError.invalidRequest("P4 accepts assets; TX/RX accept a manifest. Use absolute file paths.")
+              manifestURL.map({ $0.isFileURL && $0.path.hasPrefix("/") }) ?? true else {
+            throw DeviceFirmwareUpdateError.invalidRequest("Use absolute image and manifest paths.")
         }
     }
 
@@ -404,9 +389,8 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
         }
     }
 
-    private static func metadata(_ image: ScreenFirmwareImageMetadata,
-                                 assetsByteCount: Int? = nil) -> DeviceFirmwareImageMetadata {
+    private static func deviceFirmwareImageMetadata(from image: ScreenFirmwareImageMetadata) -> DeviceFirmwareImageMetadata {
         .init(target: .p4, productID: image.projectName, version: image.version,
-              byteCount: image.byteCount, sha256: image.sha256, assetsByteCount: assetsByteCount)
+              byteCount: image.byteCount, sha256: image.sha256)
     }
 }

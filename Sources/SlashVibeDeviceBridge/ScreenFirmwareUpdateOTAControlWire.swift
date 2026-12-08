@@ -35,7 +35,6 @@ struct ScreenFirmwareUpdateControlRequest: Codable, Sendable, Equatable {
     let id: UUID
     let command: ScreenFirmwareUpdateControlCommand
     let path: String?
-    let assetsPath: String?
     let target: DeviceFirmwareTarget?
     let hallValue: Int?
     let hallCondition: WirelessHallCondition?
@@ -46,7 +45,6 @@ struct ScreenFirmwareUpdateControlRequest: Codable, Sendable, Equatable {
         id: UUID,
         command: ScreenFirmwareUpdateControlCommand,
         path: String? = nil,
-        assetsPath: String? = nil,
         target: DeviceFirmwareTarget? = nil,
         manifestPath: String? = nil,
         hallValue: Int? = nil,
@@ -56,7 +54,6 @@ struct ScreenFirmwareUpdateControlRequest: Codable, Sendable, Equatable {
         self.id = id
         self.command = command
         self.path = path
-        self.assetsPath = assetsPath
         self.target = target
         self.manifestPath = manifestPath
         self.hallValue = hallValue
@@ -82,7 +79,6 @@ struct ScreenFirmwareUpdateControlResponse: Codable, Sendable, Equatable {
     let image: ScreenFirmwareImageMetadata?
     let workflowSnapshot: DeviceFirmwareWorkflowSnapshot?
     let deviceSnapshot: DeviceFirmwareUpdateSnapshot?
-    let resources: ScreenUIAssetMetadata?
     let activation: ScreenFirmwareActivationRecord?
     let confirmation: ScreenFirmwareActivationConfirmation?
     let diagnostics: [String]?
@@ -101,7 +97,6 @@ struct ScreenFirmwareUpdateControlResponse: Codable, Sendable, Equatable {
         inspection: ScreenFirmwareDeviceInspection? = nil,
         diagnostics: [String]? = nil,
         error: ScreenFirmwareUpdateControlError? = nil,
-        resources: ScreenUIAssetMetadata? = nil,
         deviceSnapshot: DeviceFirmwareUpdateSnapshot? = nil,
         workflowSnapshot: DeviceFirmwareWorkflowSnapshot? = nil,
         hallSnapshot: WirelessHallCalibrationSnapshot? = nil
@@ -119,7 +114,6 @@ struct ScreenFirmwareUpdateControlResponse: Codable, Sendable, Equatable {
         self.error = error
         self.workflowSnapshot = workflowSnapshot
         self.deviceSnapshot = deviceSnapshot
-        self.resources = resources
     }
 }
 

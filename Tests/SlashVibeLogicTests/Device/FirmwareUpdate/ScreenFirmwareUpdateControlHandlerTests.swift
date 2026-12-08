@@ -178,7 +178,7 @@ final class ControlImageInspectorDouble: ScreenFirmwareImageInspector, @unchecke
 
     var inspectionCount: Int { lock.withLock { count } }
 
-    func inspectImage(at url: URL) throws -> ScreenFirmwareImageArtifact {
+    func inspectImage(at url: URL, manifestURL: URL?) throws -> ScreenFirmwareImageArtifact {
         lock.withLock {
             count += 1
             inspectionStarted = true
@@ -301,7 +301,8 @@ private func controlArtifact() -> ScreenFirmwareImageArtifact {
             version: "0.1.79",
             buildDate: "Aug 13 2026 16:32:02",
             byteCount: contents.count,
-            sha256: SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
+            sha256: SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined(),
+            layoutSHA256: ScreenFirmwareLayout.sha256
         ),
         contents: contents
     )

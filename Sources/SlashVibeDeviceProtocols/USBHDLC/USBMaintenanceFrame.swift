@@ -19,11 +19,6 @@ public enum USBMaintenanceOperation: UInt8, Sendable, Codable, Equatable {
     case receiverEnd = 0x52
     case receiverAbort = 0x53
     case receiverStatus = 0x54
-    case resourceBegin = 0x60
-    case resourceData = 0x61
-    case resourceEnd = 0x62
-    case resourceAbort = 0x63
-    case resourceStatus = 0x64
     case workflowDisplay = 0x70
 }
 
@@ -207,7 +202,6 @@ public enum USBMaintenanceResultDetail: Sendable, Equatable, Codable {
     case screenDone(written: UInt32, partition: String)
     case bridge(USBMaintenanceBridgeStatus)
     case capabilities(USBMaintenanceCapabilities)
-    case resources(USBResourceTransactionStatus)
 
     /// Error code and reason of `0x81`, of the form `ESP_ERR_INVALID_STATE: maintenance outcome uncertain; QUERY only`.
     public var rejectionDescription: String? {
@@ -220,84 +214,29 @@ public enum USBMaintenanceResultDetail: Sendable, Equatable, Codable {
 public struct USBMaintenanceCapabilities: Sendable, Equatable, Codable {
     public let maximumBlockLength: UInt16
     public let flags: UInt16
-    /// Provided when capability bit 3 is set; the standalone Recovery and firmware without UI resource transactions do not have this section.
-    public let resources: USBMaintenanceResourceLayout?
+    public let screenLayout: USBMaintenanceScreenLayout?
 
-    public init(maximumBlockLength: UInt16, flags: UInt16, resources: USBMaintenanceResourceLayout?) {
+    public init(maximumBlockLength: UInt16, flags: UInt16, screenLayout: USBMaintenanceScreenLayout? = nil) {
         self.maximumBlockLength = maximumBlockLength
         self.flags = flags
-        self.resources = resources
+        self.screenLayout = screenLayout
     }
 
-    public var supportsScreenOTA: Bool { flags & 0b0000_0001 != 0 }
-    public var supportsControllerOTA: Bool { flags & 0b0000_0010 != 0 }
-    public var supportsReceiverOTA: Bool { flags & 0b0000_0100 != 0 }
-    public var supportsUIResources: Bool { flags & 0b0000_1000 != 0 }
-    public var supportsWorkflowDisplay: Bool { flags & 0b0001_0000 != 0 }
+    public var supportsScreenOTA: Bool { flags & 0x01 != 0 }
+    public var supportsControllerOTA: Bool { flags & 0x02 != 0 }
+    public var supportsReceiverOTA: Bool { flags & 0x04 != 0 }
+    public var supportsWorkflowDisplay: Bool { flags & 0x10 != 0 }
 }
 
-/// Slot layout available to UI resource transactions.
-public struct USBMaintenanceResourceLayout: Sendable, Equatable, Codable {
-    public let schema: UInt8
-    public let assetSlotByteCount: UInt32
+public struct USBMaintenanceScreenLayout: Sendable, Equatable, Codable {
     public let appSlotByteCount: UInt32
     public let layoutSHA256: String
     public let profile: String
 
-    public init(
-        schema: UInt8, assetSlotByteCount: UInt32, appSlotByteCount: UInt32, layoutSHA256: String, profile: String
-    ) {
-        self.schema = schema
-        self.assetSlotByteCount = assetSlotByteCount
+    public init(appSlotByteCount: UInt32, layoutSHA256: String, profile: String) {
         self.appSlotByteCount = appSlotByteCount
         self.layoutSHA256 = layoutSHA256
         self.profile = profile
-    }
-
-    /// The version, the two slot limits, the layout digest and the hardware profile all match what the Mac knows.
-    public var isSupported: Bool {
-        schema == 1
-            && assetSlotByteCount == UInt32(ScreenUIResourceBundleCodec.assetsMaximum)
-            && appSlotByteCount == UInt32(ScreenUIResourceBundleCodec.appMaximum)
-            && layoutSHA256 == ScreenUIResourceBundleCodec.layout
-            && ScreenUIResourceBundleCodec.profiles.contains(profile)
-    }
-}
-
-/// State of a UI resource transaction (`0x86`).
-/// Firmware: the `USB_OTA_BIN_TYPE_UI_ASSETS_STATUS` branch of `usb_ota_binary_adapter.c`.
-public struct USBResourceTransactionStatus: Sendable, Equatable, Codable {
-    public static let idleState: UInt8 = 0
-    public static let receivingState: UInt8 = 1
-    public static let verifyingState: UInt8 = 2
-    public static let verifiedState: UInt8 = 3
-    public static let failedState: UInt8 = 4
-    public static let abortedState: UInt8 = 5
-
-    public let state: UInt8
-    /// Application slot number: 0, 1; 2 is the factory partition; 255 means unknown.
-    public let runningSlot: UInt8
-    public let configuredSlot: UInt8
-    /// The application slot number the transaction will write to; when no transaction is in progress, it is the next update partition.
-    public let targetSlot: UInt8
-    public let accepted: UInt32
-    public let durable: UInt32
-    public let expected: UInt32
-    /// The 32 bytes of the bundle ID while a transaction is in progress.
-    public let bundleID: Data?
-
-    public init(
-        state: UInt8, runningSlot: UInt8, configuredSlot: UInt8, targetSlot: UInt8,
-        accepted: UInt32, durable: UInt32, expected: UInt32, bundleID: Data?
-    ) {
-        self.state = state
-        self.runningSlot = runningSlot
-        self.configuredSlot = configuredSlot
-        self.targetSlot = targetSlot
-        self.accepted = accepted
-        self.durable = durable
-        self.expected = expected
-        self.bundleID = bundleID
     }
 }
 
@@ -357,48 +296,33 @@ public enum USBMaintenanceCodec {
         case 0x85:
             guard body.count >= 8 else { throw malformed("capabilities have \(body.count) bytes") }
             let flags = USBMaintenanceRequest.readUInt16(body, at: 6)
-            guard flags & 0b0000_1000 != 0 else {
-                guard body.count == 8 else {
-                    throw malformed("capabilities without UI resources have \(body.count) bytes")
+            let layout: USBMaintenanceScreenLayout?
+            if flags & 0x80 != 0 {
+                guard flags & 0x08 == 0, body.count > 44,
+                      let profile = text(from: 44), !profile.isEmpty else {
+                    throw malformed("Screen layout capabilities have \(body.count) bytes")
                 }
-                detail = .capabilities(USBMaintenanceCapabilities(
-                    maximumBlockLength: USBMaintenanceRequest.readUInt16(body, at: 4),
-                    flags: flags, resources: nil))
-                break
-            }
-            guard body.count >= 49, byte(8) == 1, let profile = text(from: 49), !profile.isEmpty else {
-                throw malformed("capabilities with UI resources have \(body.count) bytes")
+                layout = USBMaintenanceScreenLayout(
+                    appSlotByteCount: USBMaintenanceRequest.readUInt32(body, at: 8),
+                    layoutSHA256: Self.hex(body, from: 12, count: 32),
+                    profile: profile
+                )
+            } else {
+                // This reply permits TX/RX bridging but lacks the layout required to install a Screen image.
+                guard (flags & 0x08 == 0 && body.count == 8)
+                    || (flags & 0x08 != 0 && body.count > 49 && byte(8) == 1
+                        && text(from: 49)?.isEmpty == false) else {
+                    throw malformed("capabilities have \(body.count) bytes")
+                }
+                layout = nil
             }
             detail = .capabilities(USBMaintenanceCapabilities(
                 maximumBlockLength: USBMaintenanceRequest.readUInt16(body, at: 4),
-                flags: flags,
-                resources: USBMaintenanceResourceLayout(
-                    schema: byte(8),
-                    assetSlotByteCount: USBMaintenanceRequest.readUInt32(body, at: 9),
-                    appSlotByteCount: USBMaintenanceRequest.readUInt32(body, at: 13),
-                    layoutSHA256: Self.hex(body, from: 17, count: 32),
-                    profile: profile)))
-        case 0x86:
-            guard body.count == 20 || body.count == 52, byte(4) <= Self.resourceStateMaximum,
-                [byte(5), byte(6), byte(7)].allSatisfy(Self.isSlot) else {
-                throw malformed("resource status has \(body.count) bytes")
-            }
-            detail = .resources(USBResourceTransactionStatus(
-                state: byte(4), runningSlot: byte(5), configuredSlot: byte(6), targetSlot: byte(7),
-                accepted: USBMaintenanceRequest.readUInt32(body, at: 8),
-                durable: USBMaintenanceRequest.readUInt32(body, at: 12),
-                expected: USBMaintenanceRequest.readUInt32(body, at: 16),
-                bundleID: body.count == 52 ? Data(body.suffix(from: body.startIndex + 20)) : nil))
+                flags: flags, screenLayout: layout))
         default:
             throw malformed("unknown result kind 0x\(String(byte(0), radix: 16))")
         }
         return USBMaintenanceResult(operation: operation, sequence: sequence, detail: detail)
-    }
-
-    private static let resourceStateMaximum: UInt8 = 5
-
-    private static func isSlot(_ value: UInt8) -> Bool {
-        value <= 2 || value == 255
     }
 
     private static func hex(_ data: Data, from offset: Int, count: Int) -> String {

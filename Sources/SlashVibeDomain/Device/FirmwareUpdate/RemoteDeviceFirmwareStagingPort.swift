@@ -6,13 +6,11 @@ public struct StagedDeviceFirmwareFiles: Sendable, Equatable {
     public let imageURL: URL
     /// Sidecar manifest for TX/RX (remote single .bin distribution, synthesized by the client); nil for P4.
     public let manifestURL: URL?
-    public let assetsURL: URL?
     public let totalBytes: Int64
 
-    public init(imageURL: URL, manifestURL: URL?, assetsURL: URL?, totalBytes: Int64) {
+    public init(imageURL: URL, manifestURL: URL?, totalBytes: Int64) {
         self.imageURL = imageURL
         self.manifestURL = manifestURL
-        self.assetsURL = assetsURL
         self.totalBytes = totalBytes
     }
 }

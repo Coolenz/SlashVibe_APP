@@ -7,6 +7,7 @@ import SlashVibeDeviceProtocols
 public protocol CDCConnection: AnyObject, Sendable {
     var bytes: AsyncStream<Data> { get }
     var ownershipPath: String? { get }
+    var physicalUSBRegistryID: UInt64? { get }
 
     func open() async throws
     func close() async
@@ -19,6 +20,7 @@ public protocol CDCWriteTelemetry: AnyObject {
 
 public extension CDCConnection {
     var ownershipPath: String? { nil }
+    var physicalUSBRegistryID: UInt64? { nil }
 }
 
 protocol CDCConnectionOwnershipTransfer: CDCConnection {
@@ -33,12 +35,15 @@ public struct CDCPortCandidate: Sendable, Equatable {
     public let vendorID: UInt16?
     public let productID: UInt16?
     public let productName: String?
+    public let physicalUSBRegistryID: UInt64?
 
-    public init(path: String, vendorID: UInt16? = nil, productID: UInt16? = nil, productName: String? = nil) {
+    public init(path: String, vendorID: UInt16? = nil, productID: UInt16? = nil,
+                productName: String? = nil, physicalUSBRegistryID: UInt64? = nil) {
         self.path = path
         self.vendorID = vendorID
         self.productID = productID
         self.productName = productName
+        self.physicalUSBRegistryID = physicalUSBRegistryID
     }
 }
 
@@ -160,14 +165,19 @@ public final class POSIXCDCConnection: CDCConnection, CDCWriteTelemetry, CDCCall
     private static let logger = Logger(subsystem: "com.slashvibe.desktop", category: "screenTransport")
     public let bytes: AsyncStream<Data>
     public var ownershipPath: String? { path }
+    public var physicalUSBRegistryID: UInt64? {
+        lock.withLock { fileDescriptor >= 0 ? openedUSBRegistryID : nil }
+    }
 
     private let path: String
     private let systemCalls: POSIXCDCSystemCalls
+    private let resolveUSBRegistryID: @Sendable (String) -> UInt64?
     private let startsReadLoop: Bool
     private let ownershipLeaseDirectory: URL
     private let byteContinuation: AsyncStream<Data>.Continuation
     private let lock = NSLock()
     private var fileDescriptor: Int32 = -1
+    private var openedUSBRegistryID: UInt64?
     private var ownershipLease: POSIXCDCPortOwnershipLease?
     private var releasesOwnershipLease = true
     private let writeTimeout: Duration
@@ -188,7 +198,8 @@ public final class POSIXCDCConnection: CDCConnection, CDCWriteTelemetry, CDCCall
             path: path,
             systemCalls: .live,
             startsReadLoop: true,
-            ownershipLeaseDirectory: FileManager.default.temporaryDirectory
+            ownershipLeaseDirectory: FileManager.default.temporaryDirectory,
+            resolveUSBRegistryID: IOKitSerialPortEnumerator.physicalUSBRegistryID(forPath:)
         )
     }
 
@@ -198,10 +209,12 @@ public final class POSIXCDCConnection: CDCConnection, CDCWriteTelemetry, CDCCall
         startsReadLoop: Bool,
         ownershipLeaseDirectory: URL = FileManager.default.temporaryDirectory,
         writeTimeout: Duration = .seconds(5),
-        byteBufferCapacity: Int = 256
+        byteBufferCapacity: Int = 256,
+        resolveUSBRegistryID: @escaping @Sendable (String) -> UInt64? = { _ in nil }
     ) {
         self.path = path
         self.systemCalls = systemCalls
+        self.resolveUSBRegistryID = resolveUSBRegistryID
         self.startsReadLoop = startsReadLoop
         self.ownershipLeaseDirectory = ownershipLeaseDirectory
         precondition(byteBufferCapacity > 0)
@@ -220,6 +233,7 @@ public final class POSIXCDCConnection: CDCConnection, CDCWriteTelemetry, CDCCall
     public func open() async throws {
         let preparedLease = try prepareOwnershipLease()
         let ownershipLease = preparedLease.lease
+        let openingUSBRegistryID = resolveUSBRegistryID(path)
         let opened = systemCalls.open(path)
         let descriptor = opened.descriptor
         guard descriptor >= 0 else {
@@ -244,9 +258,12 @@ public final class POSIXCDCConnection: CDCConnection, CDCWriteTelemetry, CDCCall
             throw POSIXCDCConnectionError.configureFailed(errorCode)
         }
         systemCalls.flushInput(descriptor)
+        // If the serial port re-enumerates during open, the USB node cannot be matched to the file descriptor.
+        let confirmedUSBRegistryID = openingUSBRegistryID == resolveUSBRegistryID(path) ? openingUSBRegistryID : nil
         lock.withLock {
             connectionGeneration &+= 1
             fileDescriptor = descriptor
+            openedUSBRegistryID = confirmedUSBRegistryID
             self.ownershipLease = ownershipLease
             releasesOwnershipLease = preparedLease.releasesOnClose
         }

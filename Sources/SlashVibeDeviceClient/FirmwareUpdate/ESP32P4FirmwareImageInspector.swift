@@ -34,7 +34,7 @@ public struct ESP32P4FirmwareImageInspector: ScreenFirmwareImageInspector, Senda
         self.policy = policy
     }
 
-    public func inspectImage(at url: URL) throws -> ScreenFirmwareImageArtifact {
+    public func inspectImage(at url: URL, manifestURL: URL?) throws -> ScreenFirmwareImageArtifact {
         let isRegularFile: Bool?
         do {
             isRegularFile = try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile
@@ -134,6 +134,7 @@ public struct ESP32P4FirmwareImageInspector: ScreenFirmwareImageInspector, Senda
         let digestHex = SHA256.hash(data: image)
             .map { String(format: "%02x", $0) }
             .joined()
+        let layoutSHA256 = try Self.readLayoutSHA256(imageURL: url, manifestURL: manifestURL, imageSHA256: digestHex)
         let build = [buildDate, buildTime].filter { !$0.isEmpty }.joined(separator: " ")
 
         return ScreenFirmwareImageArtifact(
@@ -147,10 +148,39 @@ public struct ESP32P4FirmwareImageInspector: ScreenFirmwareImageInspector, Senda
                 sha256: digestHex,
                 elfSHA256: image.count >= 208
                     ? image[176..<208].map { String(format: "%02x", $0) }.joined()
-                    : nil
+                    : nil,
+                layoutSHA256: layoutSHA256
             ),
             contents: image
         )
+    }
+
+    private static func readLayoutSHA256(imageURL: URL, manifestURL: URL?, imageSHA256: String) throws -> String? {
+        let url = manifestURL ?? imageURL.appendingPathExtension("manifest.json")
+        let maximumSize = 64 * 1024
+        do {
+            let attributes = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            guard attributes.isRegularFile == true,
+                  let size = attributes.fileSize, (1...maximumSize).contains(size) else {
+                throw ScreenFirmwareLayoutError.invalidManifest
+            }
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            guard let data = try handle.read(upToCount: maximumSize + 1), data.count == size else {
+                throw ScreenFirmwareLayoutError.invalidManifest
+            }
+            let manifest = try JSONDecoder().decode(ScreenFirmwareLayoutManifest.self, from: data)
+            guard manifest.imageSHA256 == imageSHA256,
+                  ScreenDebugLineParser.validDigest(manifest.layoutSHA256) == manifest.layoutSHA256 else {
+                throw ScreenFirmwareLayoutError.invalidManifest
+            }
+            return manifest.layoutSHA256
+        } catch let error as CocoaError where [.fileNoSuchFile, .fileReadNoSuchFile].contains(error.code) {
+            if manifestURL == nil { return nil }
+            throw ScreenFirmwareLayoutError.missingManifest
+        } catch {
+            throw ScreenFirmwareLayoutError.invalidManifest
+        }
     }
 
     private static func descriptorString(

@@ -18,10 +18,11 @@ public actor DeviceFirmwareWorkflowCoordinator {
     private let display: any DeviceFirmwareWorkflowPresentationPort
     private let controllerSettleTimeout: Duration
     private let controllerPollInterval: Duration
+    private let log: @Sendable (String, LogLevel) -> Void
     /// The staged packages of the current batch. A batch keeps its packages until the next startStagedUpdate replaces them,
     /// so a reconcile resumes the same batch; after an app restart there is no batch, and a reconcile only verifies the pending target.
     private var stagedFiles: [DeviceFirmwareTarget: StagedDeviceFirmwareFiles] = [:]
-    private var task: Task<Void, Never>?
+    private var task: Task<DeviceFirmwareWorkflowSnapshot, Never>?
     private var current = DeviceFirmwareWorkflowSnapshot()
     private var subscribers: [UUID: AsyncStream<DeviceFirmwareWorkflowSnapshot>.Continuation] = [:]
 
@@ -30,11 +31,13 @@ public actor DeviceFirmwareWorkflowCoordinator {
     public init(device: any DeviceFirmwareWorkflowPort, screen: ScreenFirmwareUpdateCoordinator,
                 controller: any ControllerUSBSource, display: any DeviceFirmwareWorkflowPresentationPort,
                 controllerSettleTimeout: Duration = .seconds(5),
-                controllerPollInterval: Duration = .seconds(1)) {
+                controllerPollInterval: Duration = .seconds(1),
+                log: @escaping @Sendable (String, LogLevel) -> Void = { _, _ in }) {
         self.device = device; self.screen = screen; self.controller = controller
         self.display = display
         self.controllerSettleTimeout = controllerSettleTimeout
         self.controllerPollInterval = controllerPollInterval
+        self.log = log
     }
 
     public func snapshot() -> DeviceFirmwareWorkflowSnapshot { current }
@@ -66,6 +69,17 @@ public actor DeviceFirmwareWorkflowCoordinator {
 
     /// files: the staged packages of the batch, one per planned target. The package bytes already on disk are the first half of the unified progress.
     public func startStagedUpdate(files: [DeviceFirmwareTarget: StagedDeviceFirmwareFiles]) throws {
+        _ = try launchStagedUpdate(files: files)
+    }
+
+    func installStagedUpdate(files: [DeviceFirmwareTarget: StagedDeviceFirmwareFiles]) async throws -> DeviceFirmwareWorkflowSnapshot {
+        let installation = try launchStagedUpdate(files: files)
+        return await installation.value
+    }
+
+    private func launchStagedUpdate(
+        files: [DeviceFirmwareTarget: StagedDeviceFirmwareFiles]
+    ) throws -> Task<DeviceFirmwareWorkflowSnapshot, Never> {
         guard task == nil else { throw DeviceFirmwareUpdateError.busy }
         stagedFiles = files
         var value = DeviceFirmwareWorkflowSnapshot()
@@ -73,7 +87,9 @@ public actor DeviceFirmwareWorkflowCoordinator {
         value.plannedTargets = Self.installOrder.filter { files[$0] != nil }
         value.downloadedBytesByTarget = files.isEmpty ? nil : files.mapValues(\.totalBytes)
         commit(value)
-        task = Task { await run() }
+        let installation = Task { await run() }
+        task = installation
+        return installation
     }
 
     public func cancelWaiting() {
@@ -92,9 +108,10 @@ public actor DeviceFirmwareWorkflowCoordinator {
                 ready.plannedTargets = current.plannedTargets
                 commit(ready)
             } catch { fail(error, update: await device.snapshot()) }
+            return current
         }
         task = resetTask
-        await resetTask.value
+        _ = await resetTask.value
     }
 
     public func reconcile() throws {
@@ -112,12 +129,15 @@ public actor DeviceFirmwareWorkflowCoordinator {
                 var value = current; value.currentUpdate = result; value.failure = nil; value.phase = .preparing
                 value.completedTargets = []; value.alreadyCurrentTargets = []; value.unavailableTargets = []
                 commit(value)
-                await run()
-            } catch { fail(error, update: await device.snapshot()) }
+                return await run()
+            } catch {
+                fail(error, update: await device.snapshot())
+                return current
+            }
         }
     }
 
-    private func run() async {
+    private func run() async -> DeviceFirmwareWorkflowSnapshot {
         defer { task = nil }
         var progressTask: Task<Void, Never>?
         defer { progressTask?.cancel() }
@@ -136,7 +156,8 @@ public actor DeviceFirmwareWorkflowCoordinator {
                 throw DeviceFirmwareUpdateError.unresolvedActivation
             }
             guard !package.isEmpty else {
-                value.phase = .idle; commit(value); return
+                value.phase = .idle; commit(value)
+                return current
             }
             let plan = try await Self.preflight(package, on: device)
             var weightsValue = current
@@ -151,10 +172,8 @@ public actor DeviceFirmwareWorkflowCoordinator {
             }
             try await screen.withFirmwareWorkflow { [self] owner in
                 try await execute(plan, owner: owner)
-                try await display.presentFirmwareWorkflow(.init(phase: .succeeded, total: plan.count))
+                await finishSuccessfulInstall(total: plan.count)
             }
-            value = current; value.phase = .succeeded; value.currentTarget = nil; value.failure = nil
-            commit(value)
         } catch is CancellationError {
             var value = current; value.phase = .idle; value.currentTarget = nil; value.currentUpdate = nil; value.failure = nil
             let display = self.display
@@ -162,7 +181,7 @@ public actor DeviceFirmwareWorkflowCoordinator {
             catch { fail(error, update: nil) }
         } catch {
             fail(error, update: await device.snapshot())
-            if error as? DeviceFirmwareDisplayError == .unsupported { return }
+            if error as? DeviceFirmwareDisplayError == .unsupported { return current }
             // An undecided handoff (outcomeUnknown) does not light a failure page on the device screen: an undecided conclusion keeps the normal UI,
             // and the wait is presented and automatically reconciled on the App side.
             let displayPhase: DeviceFirmwareDisplayPhase = current.phase == .failed ? .failed : .hidden
@@ -176,6 +195,21 @@ public actor DeviceFirmwareWorkflowCoordinator {
                     diagnostic: String(reflecting: error))
                 commit(value)
             }
+        }
+        return current
+    }
+
+    private func finishSuccessfulInstall(total: Int) async {
+        var value = current
+        value.phase = .succeeded
+        value.currentTarget = nil
+        value.failure = nil
+        commit(value)
+
+        do {
+            try await display.presentFirmwareWorkflow(.init(phase: .succeeded, total: total))
+        } catch {
+            log("Could not show firmware update completion on Screen: \(error.localizedDescription)", .warning)
         }
     }
 
@@ -291,7 +325,7 @@ public actor DeviceFirmwareWorkflowCoordinator {
         guard !images.isEmpty else { return nil }
         var weights: [DeviceFirmwareTarget: Int64] = [:]
         for image in images {
-            weights[image.target] = Int64(image.byteCount) + Int64(image.assetsByteCount ?? 0)
+            weights[image.target] = Int64(image.byteCount)
         }
         return weights
     }

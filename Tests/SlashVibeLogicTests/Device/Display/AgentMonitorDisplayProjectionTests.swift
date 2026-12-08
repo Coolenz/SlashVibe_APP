@@ -72,8 +72,9 @@ struct AgentMonitorDisplayProjectionTests {
     }
 
     @Test
-    func grokBotSessionUsesProviderCodeThreeAndKeepsCodexCardsSeparate() {
-        let codex = presence(sessionKey: "same-id", title: "Codex", lastActivityAt: now)
+    func grokBotSessionUsesItsOwnProviderAndKeepsCodexCardsSeparate() {
+        var codex = presence(sessionKey: "same-id", title: "Codex", lastActivityAt: now)
+        codex.surface = .gui
         let grokID = SessionID(product: .grokBot, productSessionID: "same-id")
         let grokTurn = TurnID(sessionID: grokID, turnKey: "r1")
         let grok = AgentPresence(
@@ -88,9 +89,25 @@ struct AgentMonitorDisplayProjectionTests {
         )
         let byTitle = Dictionary(uniqueKeysWithValues: board.cards.map { ($0.title, $0) })
         #expect(board.cards.count == 2)
-        #expect(byTitle["daily news"]?.provider == .geminiCLI)
-        #expect(byTitle["Codex"]?.provider == .codexApp)
+        #expect(byTitle["daily news"]?.providerCode == .grokBot)
+        #expect(byTitle["Codex"]?.providerCode == .codexApp)
+        #expect(board.cards.filter { $0.agentProduct == .grokBot }.map(\.title)
+            == ["daily news"])
         #expect(Set(board.cards.map(\.id)).count == 2)
+    }
+
+    @Test
+    func codexProviderCodesFollowTheObservedSessionSurface() {
+        var cli = presence(sessionKey: "cli", title: "Codex CLI", lastActivityAt: now)
+        cli.surface = .cli
+        let unknown = presence(sessionKey: "unknown", title: "Codex", lastActivityAt: now)
+        let board = AgentMonitorDisplayProjection().makeTaskBoard(
+            from: snapshot([cli, unknown]), generatedAt: now
+        )
+        let providers = Dictionary(uniqueKeysWithValues: board.cards.map { ($0.title, $0.providerCode) })
+        #expect(providers["Codex CLI"] == .codexCLI)
+        #expect(providers["Codex"] == .unknown)
+        #expect(board.cards.allSatisfy { $0.agentProduct == .codex })
     }
 
     @Test

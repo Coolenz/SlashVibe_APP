@@ -218,7 +218,7 @@ struct DeviceRuntimeIPCProjectionPublisherTests {
             sequence: sequence, mode: .multiTaskBoard,
             taskBoard: TaskBoardSnapshot(
                 cards: [TaskCardSnapshot(
-                    id: "session-a", provider: .claudeCode, title: "\u{4EFB}\u{52A1}", boardState: .run, progressText: "",
+                    id: "session-a", providerCode: .claudeCode, title: "\u{4EFB}\u{52A1}", boardState: .run, progressText: "",
                     elapsedSeconds: elapsed)],
                 selectedCardID: "session-a",
                 generatedAt: Date(timeIntervalSince1970: 0)),

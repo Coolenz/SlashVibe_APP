@@ -12,6 +12,7 @@ Settings decides which updates to offer from the remote manifest, downloads and 
 | Firmware set (`deviceSets`) | `DeviceUpdatePlanner` reads only the first `deviceSets` entry and compares only the targets declared in it; a missing set means up to date. The client has no hardware tier concept: sets that omit TX are defined by operations in the manifest. |
 | Target version | P4 uses a three-segment numeric version (`UInt16` each); TX and RX use a four-segment version (`UInt8` each, most-significant byte major to least-significant byte build, e.g. `1.1.0.108` → `16842860`). Each target compares independently; `requiresTxVersion` does not participate in gating today. |
 | Update eligibility | Effective version prefers the live device report and falls back to the local install record. If both are absent or the effective version is lower than the manifest version, the target is pending; equal or higher versions are skipped. |
+| Screen layout | A P4 release needs a supported `layout_sha256` and one app image. A release that fails the layout check is excluded from the install plan and reported in Settings. Independently eligible TX and RX releases can still proceed if the Screen supports their update workflow. |
 | App minimum version | When pending targets exist and the running app is below the set's `minAppVersion`, the plan returns `requiresAppUpdate`; with no pending targets, it returns `upToDate`. |
 
 Planning yields an unordered set of targets, so offline targets keep update reminders. `DeviceFirmwareVersionRecord` persists per-target versions in UserDefaults under `device.firmware.versionRecord.v1` (a corrupt record is cleared and treated as empty), updated only by `recordInstalled` after install success; live probing does not write records, and missing P4 versions or TX/RX revision `0` remain unknown ([planner](../../../Sources/SlashVibeDomain/Device/FirmwareUpdate/DeviceUpdatePlanner.swift), [version readout and record](../../../Sources/SlashVibeApplication/FirmwareUpdate/DeviceFirmwareVersionReadout.swift)).
@@ -34,13 +35,13 @@ FirmwarePageContent → perform(.install)
   → DeviceFirmwareWorkflowCoordinator.startStagedUpdate(files:)
 ```
 
-`stageAndStart()` intersects the latest connection snapshot with the pending plan, acquires `.deviceFirmware`, and stages packages on disk. P4 downloads the app binary and any declared UI assets; TX and RX download a single `.bin` and `RemoteDeviceFirmwareStager` synthesizes a sidecar `<sha256>.txrx-manifest.json` using current `AC710TX`/`AC710RX` metadata, packed `revision`, measured `size`/`image_size`, SHA-256, and CRC16-XMODEM. Once staged, the flow hands packages by value to `startStagedUpdate(files:)`, so the batch contains exactly the staged targets ([page model](../../../Sources/SlashVibeApp/Features/Settings/Device/ScreenFirmwareUpdateModel.swift), [remote flow](../../../Sources/SlashVibeApplication/FirmwareUpdate/DeviceFirmwareRemoteUpdateFlow.swift), [stager](../../../Sources/SlashVibeInfrastructure/FirmwareUpdate/RemoteDeviceFirmwareStager.swift)).
+`stageAndStart()` intersects the latest connection snapshot with the pending plan, acquires `.deviceFirmware`, and stages packages on disk. P4 downloads one app image for the single-image layout and stages a SHA-256 and layout sidecar; TX and RX download a single `.bin` and `RemoteDeviceFirmwareStager` synthesizes a sidecar `<sha256>.txrx-manifest.json` using current `AC710TX`/`AC710RX` metadata, packed `revision`, measured `size`/`image_size`, SHA-256, and CRC16-XMODEM. Once staged, the flow hands packages by value to `startStagedUpdate(files:)`, so the batch contains exactly the staged targets ([page model](../../../Sources/SlashVibeApp/Features/Settings/Device/ScreenFirmwareUpdateModel.swift), [remote flow](../../../Sources/SlashVibeApplication/FirmwareUpdate/DeviceFirmwareRemoteUpdateFlow.swift), [stager](../../../Sources/SlashVibeInfrastructure/FirmwareUpdate/RemoteDeviceFirmwareStager.swift)).
 
 ### Withdrawal Window
 
 Before each package starts downloading, the downloader re-fetches the manifest and verifies the same URL and SHA-256 are still listed (re-fetch failure also blocks the download). `UpdatePackageDownloader` stores completed files by content digest (`Updates/<sha256>`, reused directly) and resumable partials (`<sha256>.part`), verifying streaming SHA-256 before moving files into place. Manifest withdrawal or checksum mismatch requires re-checking; network or server errors can retry the download ([downloader](../../../Sources/SlashVibeInfrastructure/Update/UpdatePackageDownloader.swift)).
 
-The flow holds the `.deviceFirmware` lock until the workflow finishes. After the batch reaches `succeeded`, only targets in `completedTargets` are written back to local records, and the flow re-evaluates against the latest manifest so skipped targets remain pending.
+The flow holds the `.deviceFirmware` lock until that installation returns its outcome. Workflow snapshots report progress to the UI. After the batch reaches `succeeded`, only targets in `completedTargets` are written back to local records, and the flow re-evaluates against the latest manifest so skipped targets remain pending.
 
 ## Firmware Page States and Buttons
 
@@ -50,7 +51,7 @@ The firmware dialog subscribes to both the remote plan and workflow snapshots; o
 | --- | --- |
 | Update available | When the real Screen is connected (not loopback), the page is idle, and at least one pending target is online, "Update now" is enabled; clicking blocks duplicate submissions. |
 | Not checked / up to date / device not connected / online check unavailable | Can close; when the Screen is connected and idle, can re-check. `requiresAppUpdate` switches to the software update dialog. |
-| Staging failed | Retryable errors offer "Download again" (via `.install`); withdrawal or checksum failure offers "Re-check". |
+| Staging failed | Retryable errors offer "Download again" (via `.install`); withdrawal, checksum failure, or a rejected Screen-only layout offers "Re-check". |
 | Install in progress | Can cancel while waiting for TX enumeration; transfer and verification show progress. |
 | Waiting for restart or self-verification (`pendingRestart`) | Can close or re-check once reconnected (re-checking refreshes the workflow first so pending journals converge from device facts). |
 | Install failed | Can copy diagnostics; retryable failures offer "Retry", which runs `.refresh` (resets the failed batch and re-checks before another user-confirmed install). Without diagnostics, offers "Re-check". |

@@ -42,7 +42,7 @@ public struct AgentMonitorDisplayProjection: Sendable {
         let presences = snapshot.presences.values
             .filter { $0.currentMainTurn != nil }
             // Device dashboard v1 does not show OpenCode sessions (design/agents/opencode.md "Presentation");
-            // the entry excludes them explicitly, and an OpenCode that leaks into makeCard crashes in provider(for:) to expose it.
+            // the entry excludes them explicitly, and an OpenCode that leaks into makeCard crashes in providerCode(for:) to expose it.
             .filter { $0.id.product != .openCode }
         // First order all sessions by the chosen policy, then take the first maximumTaskCount (cutting before ordering would cut off fresh-group members).
         let visible = Array(stableOrder(presences, previousOrder: previousOrder, now: generatedAt)
@@ -91,7 +91,7 @@ public struct AgentMonitorDisplayProjection: Sendable {
         }
         return TaskCardSnapshot(
             id: Self.cardID(for: presence.id),
-            provider: Self.provider(for: presence.id.product),
+            providerCode: Self.providerCode(for: presence),
             title: Self.visibleText(presence.session.title)
                 ?? Self.visibleText(turn.taskPrompt)
                 ?? Self.fallbackTitle(for: presence.id.product),
@@ -101,7 +101,8 @@ public struct AgentMonitorDisplayProjection: Sendable {
             replyText: completion,
             interaction: interaction,
             elapsedSeconds: max(0, Int(elapsedThrough.timeIntervalSince(turn.startedAt))),
-            isSelected: isSelected
+            isSelected: isSelected,
+            agentProduct: presence.id.product
         )
     }
 
@@ -220,15 +221,19 @@ public struct AgentMonitorDisplayProjection: Sendable {
         }
     }
 
-    private static func provider(for product: AgentProduct) -> AgentProvider {
-        switch product {
+    private static func providerCode(for presence: AgentPresence) -> ScreenTaskProviderCode {
+        switch presence.id.product {
         case .claudeCode: .claudeCode
-        case .codex: .codexApp
+        case .codex:
+            switch presence.surface {
+            case .cli: .codexCLI
+            case .gui: .codexApp
+            case .unknown: .unknown
+            }
         case .openCode:
             // The dashboard entry has excluded OpenCode; reaching here = the exclusion filter was bypassed, and the crash exposes the broken contract.
             preconditionFailure("OpenCode sessions are excluded from the board projection")
-        // The firmware has no provider encoding for Grok: reuse the icon asset of encoding 3 and add no new wire protocol encoding.
-        case .grokBot: .geminiCLI
+        case .grokBot: .grokBot
         }
     }
 

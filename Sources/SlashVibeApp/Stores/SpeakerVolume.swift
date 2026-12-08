@@ -12,7 +12,8 @@ enum SpeakerVolume {
     nonisolated static func position(from defaults: UserDefaults) -> Double {
         let key = AppPreferenceKeys.DeviceSpeaker.volume
         guard defaults.object(forKey: key) != nil else { return defaultValue }
-        return min(max(defaults.double(forKey: key), 0), 1)
+        let stored = defaults.double(forKey: key)
+        return stored.isFinite ? min(max(stored, 0), 1) : defaultValue
     }
 
     /// Square law (position² → gain): loudness perception is close to logarithmic, and a linear gain would make the lower half of the slider almost imperceptible;

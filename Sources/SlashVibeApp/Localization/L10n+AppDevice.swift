@@ -533,42 +533,6 @@ extension L10n {
             String(localized: LocalizedStringResource("device.settings.soundEffects", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
         }
 
-        static var deviceSettingsSoundsAttention: String {
-            String(localized: LocalizedStringResource("device.settings.sounds.attention", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
-        static var deviceSettingsSoundsDefault: String {
-            String(localized: LocalizedStringResource("device.settings.sounds.default", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
-        static var deviceSettingsSoundsError: String {
-            String(localized: LocalizedStringResource("device.settings.sounds.error", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
-        static var deviceSettingsSoundsFailed: String {
-            String(localized: LocalizedStringResource("device.settings.sounds.failed", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
-        static var deviceSettingsSoundsReady: String {
-            String(localized: LocalizedStringResource("device.settings.sounds.ready", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
-        static var deviceSettingsSoundsSection: String {
-            String(localized: LocalizedStringResource("device.settings.sounds.section", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
-        static var deviceSettingsSoundsStartup: String {
-            String(localized: LocalizedStringResource("device.settings.sounds.startup", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
-        static var deviceSettingsSoundsUpload: String {
-            String(localized: LocalizedStringResource("device.settings.sounds.upload", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
-        static var deviceSettingsSoundsUploading: String {
-            String(localized: LocalizedStringResource("device.settings.sounds.uploading", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
         static var deviceSettingsStartupPreset: String {
             String(localized: LocalizedStringResource("device.settings.startupPreset", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
         }

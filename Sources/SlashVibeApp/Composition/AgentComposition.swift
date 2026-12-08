@@ -67,6 +67,7 @@ enum AgentComposition {
         projectionPort: any DisplayProjectionTransport,
         simulatedDevice: (any SimulatedEndpointLifecycle)?,
         settingsPort: any ScreenSettingsTransport,
+        speakerRouteChanged: @escaping @Sendable (UInt64?, ScreenSettingsCoordinator.SpeakerGainOwner) -> Void,
         debugPort: any ScreenDebugTransport,
         maintenancePort: any FirmwareMaintenanceSessionStarter & ScreenFirmwareDeviceInspector & ScreenFirmwareDeviceRestartPort,
         providerTokenUsageReader: any ProviderTokenUsageSource,
@@ -284,7 +285,6 @@ enum AgentComposition {
         screenDisplay = displayCoordinator
         let screenSettingsCoordinator = ScreenSettingsCoordinator(
             transport: settingsPort,
-            soundAssetPreparer: AVFoundationScreenSoundAssetPreparer(),
             brightnessStore: ScreenSettingsCoordinator.BrightnessStore(
                 // A missing key falls back to the default brightness; out-of-range stored values are clamped back to 20…100 (protocol quantization).
                 load: {
@@ -295,7 +295,13 @@ enum AgentComposition {
                     let stored = UserDefaults.standard.integer(forKey: key)
                     return UInt8(min(max(stored, 20), 100))
                 },
-                persist: { UserDefaults.standard.set(Int($0), forKey: AppPreferenceKeys.DeviceScreen.brightness) })
+                persist: { UserDefaults.standard.set(Int($0), forKey: AppPreferenceKeys.DeviceScreen.brightness) }),
+            legacyHostGainBasisPoints: {
+                UInt16((SpeakerVolume.gain(from: .standard) *
+                        Double(ScreenSpeakerVolumeReading.maximumBasisPoints)).rounded())
+            },
+            speakerRouteChanged: speakerRouteChanged,
+            log: { SlashVibeLog.log($0, category: .display, level: $1) }
         )
         let screenFirmwareUpdate = ScreenFirmwareUpdateComposition.make(
             provider: maintenancePort,

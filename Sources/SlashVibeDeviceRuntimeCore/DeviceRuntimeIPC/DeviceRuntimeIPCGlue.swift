@@ -47,17 +47,6 @@ struct DeviceRuntimeIPCPublishProjectionArgs: Codable, Equatable {
     let context: DeviceRuntimeIPCProjectionContextWire
 }
 
-struct DeviceRuntimeIPCUploadSoundAssetArgs: Codable, Equatable {
-    let slot: ScreenSoundSlot
-    let pcm: Data
-    let requestID: UInt32
-}
-
-struct DeviceRuntimeIPCClearSoundAssetArgs: Codable, Equatable {
-    let slot: ScreenSoundSlot
-    let requestID: UInt32
-}
-
 struct DeviceRuntimeIPCOTASendRequestArgs: Codable, Equatable {
     let sessionId: String
     let request: USBMaintenanceRequest

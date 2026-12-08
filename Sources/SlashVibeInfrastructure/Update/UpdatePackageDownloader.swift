@@ -53,9 +53,6 @@ public struct UpdatePackageDownloader: UpdatePackageDownloadPort {
         for set in manifest.deviceSets {
             if let p4 = set.p4 {
                 references.append(p4.package)
-                if let assets = p4.assets {
-                    references.append(assets)
-                }
             }
             if let tx = set.tx {
                 references.append(tx.package)

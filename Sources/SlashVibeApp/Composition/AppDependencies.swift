@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import os
 import SlashVibeApplication
 import SlashVibeDomain
 import SlashVibeDeviceProtocols
@@ -98,12 +99,28 @@ struct AppDependencies {
         let learnedWordToast = LearnedWordToastController(dictionary: dictionary.coordinator)
         self.learnedWordToast = learnedWordToast
         let records = RecordsComposition.make(database: appDatabase)
+        let speakerRoute = OSAllocatedUnfairLock<(usbRegistryID: UInt64?, gainOwner: ScreenSettingsCoordinator.SpeakerGainOwner)>(
+            initialState: (nil, .unknown))
         let devicePlugins = DevicePluginComposition.make(
             deviceRuntime: deviceRuntime,
             deviceMicrophone: physicalControls.pluginDeviceMicAudioInputSource,
             simulatedAudio: simulatedAudio,
             simulatedDisplaySink: simulatedDisplaySink,
             systemMicAudioInputSource: physicalControls.pluginSystemMicAudioInputSource,
+            physicalSpeaker: UACSpeakerOutput(deviceProvider: {
+                let route = speakerRoute.withLock { $0 }
+                guard route.gainOwner != .unknown,
+                      route.gainOwner != .screen || route.usbRegistryID != nil else { return nil }
+                return SlashVibeUACDeviceCatalog.slashVibeSpeakerDevice(matchingUSBRegistryID: route.usbRegistryID)
+            }, hostGainForOutput: { outputUSBRegistryID in
+                let route = speakerRoute.withLock { $0 }
+                guard route.usbRegistryID == nil || route.usbRegistryID == outputUSBRegistryID else { return nil }
+                switch route.gainOwner {
+                case .unknown: return nil
+                case .host: return SpeakerVolume.gain(from: .standard)
+                case .screen: return outputUSBRegistryID == nil ? nil : 1
+                }
+            }),
             isSystemInputAvailable: { AudioInputDeviceCatalog.defaultInputDevice() != nil },
             isMicrophonePermissionGranted: {
                 physicalControls.pluginSystemMicAudioInputSource.currentRecordPermissionStatus() == .granted
@@ -184,6 +201,9 @@ struct AppDependencies {
             projectionPort: projectionPort,
             simulatedDevice: simulatedDevice,
             settingsPort: settingsPort,
+            speakerRouteChanged: { usbRegistryID, gainOwner in
+                speakerRoute.withLock { $0 = (usbRegistryID, gainOwner) }
+            },
             debugPort: debugPort,
             maintenancePort: maintenancePort,
             providerTokenUsageReader: usageStats.providerTokenUsageReader,
