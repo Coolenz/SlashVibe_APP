@@ -56,8 +56,9 @@ struct ClaudeRegistryReadDiagnostics: Sendable, Equatable {
 /// the only place that changes delivery behavior is DirectoryEventWatcher merging MustScanSubDirs into the full
 /// reconciliation trigger.
 ///
-/// **Registry unavailable** (directory missing / all entries broken = version format change): no delivery, and CLI discovery
-/// narrows silently as a whole — same semantics as the liveness evidence protocol; the GUI store branch is unaffected.
+/// **Registry missing or unreadable** (`AgentRead`): no delivery, and CLI discovery narrows as a whole; the GUI store branch is
+/// unaffected. A missing registry is the steady state of a machine where no CLI session has written one. An unreadable one is
+/// logged once per reason.
 public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
 
     /// Manifest subscribers: one independent stream per consumer, with `onTermination` removing asynchronously (idempotent).
@@ -82,15 +83,16 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
     private var attributionCounts: [RegistryDiscoveryAttribution: Int] = [:]
     private var readCount = 0
     private var lastEventReceivedAt: Date?
-    private var lastRawEntries: [ClaudeSessionRegistryEntry]?
+    /// The most recent registry read (`AgentRead`); its entries are raw and sorted.
+    private var lastRead: AgentRead<[ClaudeSessionRegistryEntry]> = .notRead
+    /// The unreadable reason already in the log (see `AgentRead.logUnreadable`).
+    private var loggedUnreadableReason: String?
     /// An event has arrived and has not yet been digested by a successful read. In the normal path it is set and cleared within the first apply round after `reconcileFromEvent`;
     /// it survives to the next TTL tick only when the registry read fails at event arrival (early return,
     /// clearing skipped), preventing a stale fingerprint from before unavailability from causing a false degradation judgment.
     private var eventArrivedSinceLastRead = false
     private var suspectRunLength = 0
     private var isEventPathSuspected = false
-    /// Availability of the most recent registry read (for the snapshot port; unavailable = available false + empty entries).
-    private var lastRegistryAvailable = false
 
     /// Values already reported by drift observation (entrypoint / kind / version), each value reported once.
     private var reportedDrift: Set<String> = []
@@ -146,7 +148,7 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
             continuation.finish()
             return stream
         }
-        if lastRegistryAvailable, let rawEntries = lastRawEntries {
+        if let rawEntries = lastRead.value {
             let livePIDSet = Set(livePIDs())
             for entry in rawEntries
             where Self.isHeld(entry, livePIDSet: livePIDSet, processStartTime: processStartTime) {
@@ -219,14 +221,13 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
         )
     }
 
-    /// Snapshot of the registry's **raw entries** + availability — the read surface of liveness evidence and anchor derivation
+    /// Snapshot of the registry's **raw entries**, with how the read ended — the read surface of liveness evidence and anchor derivation
     /// (snapshot port; consumers do not read the disk directly). Entries have not passed the holding judgment (it needs
     /// a fresh livePIDs each round to re-judge, and the judgment stays with the consumer); freshness = FSEvents event-driven
-    /// (the registry file is written at every turn boundary) + 10s TTL fallback. Before the first cold-start reconciliation /
-    /// when the registry is unavailable, available=false and entries are empty (narrowing semantics consistent with direct disk reads).
-    public func rawSnapshot() -> ClaudeSessionRegistrySnapshot {
-        guard lastRegistryAvailable else { return .unavailable }
-        return ClaudeSessionRegistrySnapshot(entries: lastRawEntries ?? [], available: true)
+    /// (the registry file is written at every turn boundary) + 10s TTL fallback. Before the first cold-start reconciliation the read is
+    /// `notRead`; a missing or unreadable registry carries no entries.
+    public func rawSnapshot() -> AgentRead<[ClaudeSessionRegistryEntry]> {
+        lastRead
     }
 
     /// Take the event consumption task and reset the start state. `deactivate()` must take it first and then await —
@@ -263,18 +264,21 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
         isReconciling = true
         defer { isReconciling = false }
 
-        let snapshot = await Self.readRegistry(reader)
-        apply(entries: snapshot.entries, available: snapshot.available, driver: driver)
+        let read = await Self.readRegistry(reader)
+        apply(read, driver: driver)
     }
 
-    /// Diff + holding judgment + delivery + read-path diagnostics (isolated section, no await in the call chain).
+    /// Diff + holding judgment + delivery + read-path diagnostics (isolated section, no await in the call chain). `lastRead` keeps the
+    /// previous entries until the TTL arbitration has compared against them.
     private func apply(
-        entries: [ClaudeSessionRegistryEntry],
-        available: Bool,
+        _ read: AgentRead<[ClaudeSessionRegistryEntry]>,
         driver: RegistryDiscoveryAttribution
     ) {
-        lastRegistryAvailable = available
-        guard available else { return }
+        read.logUnreadable(into: &loggedUnreadableReason, source: "claudeRegistry")
+        guard let entries = read.value else {
+            lastRead = read
+            return
+        }
 
         let sortedEntries = entries.sorted {
             $0.pid != $1.pid ? $0.pid < $1.pid : $0.productSessionID < $1.productSessionID
@@ -294,7 +298,7 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
             }
             suspectRunLength = 0
         }
-        lastRawEntries = sortedEntries
+        lastRead = .read(sortedEntries)
         eventArrivedSinceLastRead = false
         readCount += 1
         logDriftIfNeeded(in: entries)
@@ -399,7 +403,7 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
             suspectRunLength = 0
             return
         }
-        guard let last = lastRawEntries, last != rawEntries else {
+        guard let last = lastRead.value, last != rawEntries else {
             suspectRunLength = 0
             return
         }
@@ -434,7 +438,7 @@ public actor ClaudeSessionRegistryOwner: SessionManifestSourceOwner {
     /// executor and does not occupy the actor thread).
     private nonisolated static func readRegistry(
         _ reader: ClaudeSessionRegistryReader
-    ) async -> ClaudeSessionRegistrySnapshot {
+    ) async -> AgentRead<[ClaudeSessionRegistryEntry]> {
         reader.readEntries()
     }
 }

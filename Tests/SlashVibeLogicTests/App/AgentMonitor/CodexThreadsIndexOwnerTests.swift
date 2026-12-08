@@ -141,8 +141,10 @@ import Testing
         // (subagent / guardian_review); voice_chat is a user-initiated session and must be let through.
         let dirs = try makeDirs()
         _ = try CodexReadLayerWorld.makeDatabase(dirs: dirs)
+        let rollout = dirs.sessionsDir.appendingPathComponent("a.jsonl")
+        try Data().write(to: rollout)
         try CodexReadLayerWorld.insertThread(
-            dirs: dirs, id: "thread-a", rolloutPath: "/tmp/a.jsonl",
+            dirs: dirs, id: "thread-a", rolloutPath: rollout.path,
             title: "fallback a", name: "Display Name A",
             recencyAt: Self.baseDate, threadSource: "user")
         try CodexReadLayerWorld.insertThread(
@@ -174,7 +176,7 @@ import Testing
         #expect(byID.count == 4)  // subagent and guardian_review are filtered
         #expect(byID["thread-a"]?.title == "Display Name A")
         #expect(byID["thread-a"]?.isArchived == false)
-        #expect(byID["thread-a"]?.recordPath?.path == "/tmp/a.jsonl")
+        #expect(byID["thread-a"]?.recordPath == rollout)
         // A fully blank name falls back to title, and whitespace is collapsed.
         #expect(byID["thread-b"]?.title == "Plain Title")
         #expect(byID["thread-voice"] != nil)  // user-initiated session is let through
@@ -205,6 +207,29 @@ import Testing
         await source.reconcile()
         let ttl = await collector.takeNew()
         #expect(ttl.count == 1)  // re-delivered even when unchanged
+        await source.shutdown()
+    }
+
+    @Test
+    func rolloutNotOnDiskReachesTheManifestWithoutARecordPath() async throws {
+        // Codex compresses an idle rollout to `<rollout>.jsonl.zst` and keeps the `.jsonl` path in the threads table. A thread whose file
+        // is not on disk is delivered without a record path, so nothing tails it and nothing counts its lines on every redelivery.
+        let dirs = try makeDirs()
+        _ = try CodexReadLayerWorld.makeDatabase(dirs: dirs)
+        let rollout = dirs.sessionsDir.appendingPathComponent("a.jsonl")
+        try CodexReadLayerWorld.insertThread(
+            dirs: dirs, id: "thread-a", rolloutPath: rollout.path,
+            recencyAt: Self.baseDate)
+        try Data().write(to: URL(fileURLWithPath: rollout.path + ".zst"))
+
+        let source = CodexThreadsIndexOwner(codexHomeURL: dirs.codexHome, watcherLatency: 0.05)
+        await source.activate()
+        let collector = await makeCollector(source)
+        #expect(await collector.takeNew().first?.recordPath == nil)
+
+        try Data("{\"type\":\"task_started\"}\n".utf8).write(to: rollout)
+        await source.reconcile()
+        #expect(await collector.takeNew().first?.recordPath == rollout)
         await source.shutdown()
     }
 

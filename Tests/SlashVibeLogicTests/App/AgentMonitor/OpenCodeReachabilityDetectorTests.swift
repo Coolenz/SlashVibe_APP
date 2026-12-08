@@ -46,7 +46,7 @@ import Testing
         let first = await detector.snapshot()
         let second = await detector.snapshot()
 
-        #expect(first == OpenCodeReachabilityDetector.Snapshot(serviceRunning: true, viewers: []))
+        #expect(first == OpenCodeReachabilityDetector.Snapshot(serviceRunning: true, viewers: .read([])))
         #expect(second == first)
         #expect(service.runs.value == 1)
     }
@@ -59,10 +59,10 @@ import Testing
         _ = await detector.snapshot()
 
         try OpenCodeReadLayerHarness.writeViewerRecord(dirs: dirs, pid: 101, sessionID: nil, updatedAtMS: OpenCodeReadLayerHarness.baseMS)
-        #expect(await detector.snapshot().viewers.isEmpty == true)
+        #expect(await detector.snapshot().viewers == .read([]))
 
         clock.now = clock.now.addingTimeInterval(ReachabilityMemo<Int>.roundTTL + 1)
-        #expect(await detector.snapshot().viewers == [Self.parkedTUI])
+        #expect(await detector.snapshot().viewers == .read([Self.parkedTUI]))
         #expect(service.runs.value == 2)
     }
 
@@ -87,16 +87,33 @@ import Testing
     private let sessionA = SessionID(product: .openCode, productSessionID: "ses-a")
     private let sessionB = SessionID(product: .openCode, productSessionID: "ses-b")
 
+    private enum ViewersDirectory {
+        case present, missing, unreadable
+    }
+
     /// The verdicts of one round for the two sessions, over real viewer records and a fixed service fact.
     private func verdicts(
         viewers: [(pid: Int32, sessionID: String?, updatedAtMS: Double)],
         serviceRunning: Bool,
-        serviceOutput: String? = "4242\n"
+        serviceOutput: String? = "4242\n",
+        directory: ViewersDirectory = .present
     ) async throws -> [MergedLiveness] {
         let dirs = try OpenCodeReadLayerHarness.makeDirs()
         for viewer in viewers {
             try OpenCodeReadLayerHarness.writeViewerRecord(
                 dirs: dirs, pid: viewer.pid, sessionID: viewer.sessionID, updatedAtMS: viewer.updatedAtMS)
+        }
+        if directory == .missing {
+            try FileManager.default.removeItem(at: dirs.viewersDir)
+        }
+        // A directory that is there and cannot be listed; the permissions come back so the fixture can be removed.
+        if directory == .unreadable {
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dirs.viewersDir.path)
+        }
+        defer {
+            if directory == .unreadable {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dirs.viewersDir.path)
+            }
         }
         let detector = OpenCodeReachabilityDetector(
             viewers: OpenCodeViewerRegistry(
@@ -164,5 +181,22 @@ import Testing
 
         let expected: MergedLiveness = state == .serviceWithoutTUI ? .absent(.bestEffort) : .absent(.authoritative)
         #expect(results == [expected, expected])
+    }
+
+    @Test
+    func missingViewersDirectoryHoldsNothing() async throws {
+        // The TUI plugin has not written its directory: no TUI, so every session is absent(bestEffort) while the service runs
+        // (design/agents/opencode.md "Perception").
+        let results = try await verdicts(viewers: [], serviceRunning: true, directory: .missing)
+
+        #expect(results == [.absent(.bestEffort), .absent(.bestEffort)])
+    }
+
+    @Test
+    func unreadableViewersDirectoryLeavesTheChannelSilent() async throws {
+        // A directory that is there and cannot be listed: the channel is silent, so no session is declared ended while it cannot be seen.
+        let results = try await verdicts(viewers: [], serviceRunning: true, directory: .unreadable)
+
+        #expect(results == [.frozen, .frozen])
     }
 }

@@ -22,7 +22,7 @@ None. Grok Bot has no hooks and no configuration to change.
 - **Discovery condition.** Grok Bot is running, and the roster row is not hidden or removed in the sidebar.
 - **Activity time** is `lastActivityAt`, else `updatedAt`. Only sessions inside the 24-hour window are discovered; a missing activity time skips the row.
 - **Anchor at discovery.** Every roster row gets the application anchor (see [User actions](#user-actions)); the surface is `.gui`.
-- **Cache directory absent** means not installed or never used: tracked sessions are ended and no error is raised.
+- **Cache directory absent** means not installed or never used: tracked sessions are ended, the end is logged with the number of bots it touched, and no error is raised. An app update that moves the directory while Grok Bot runs is read the same way, because the reader cannot tell the two apart; the bots are discovered again once the reader follows the new path.
 - **Eviction.** Over-age eviction runs every 10 seconds through the shared `PersistedSessionOwner` implementation ([unified read layer](../read-layer.md#unified-admission-and-lifecycle)). Nothing is evicted for age while Grok Bot is not running.
 
 ### Record reading

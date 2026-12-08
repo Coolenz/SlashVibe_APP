@@ -233,8 +233,8 @@ public actor CodexRolloutIngress: PersistedSessionOwner {
 
         // New discovery: the 24h window criterion = the manifest `lastActivityAt` (threads.recency — the real turn
         // start time, which loading touches do not advance; for semantics and provenance see the `CodexThreadsIndexOwner`
-        // readRows comment). No activity value = skipped, waiting for redelivery; a row with no rollout path (abnormal
-        // data) creates no card.
+        // readRows comment). No activity value = skipped, waiting for redelivery. A row without a record path creates no card:
+        // the threads index leaves the path out while the rollout is not on disk, as after Codex has compressed it.
         guard admission.windowEligible(entry.lastActivityAt, missing: .skip, now: now),
               let activity = entry.lastActivityAt,
               let recordPath = entry.recordPath else { return }

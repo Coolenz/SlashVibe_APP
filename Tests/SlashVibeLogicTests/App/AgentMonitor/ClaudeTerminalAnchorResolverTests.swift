@@ -28,7 +28,7 @@ import SlashVibeDomain
         #expect(anchor == .terminal(.appleTerminalTab(tty: "/dev/ttys007")))
     }
 
-    @Test(arguments: ["deadPID", "unavailableRegistry"])
+    @Test(arguments: ["deadPID", "missingRegistry"])
     func absentEvidenceYieldsNoAnchor(scenario: String) async throws {
         if scenario == "deadPID" {
             // SIGKILL orphan entry: the file exists but the process is no longer in the live set.
@@ -39,7 +39,7 @@ import SlashVibeDomain
             let resolver = Self.makeResolver(registryDir: dir, livePIDs: [], tty: "/dev/ttys007")
             #expect(await resolver.anchor(for: sessionID) == nil)
         } else {
-            // Registry unavailable: there is no entry to infer from.
+            // Registry missing: there is no entry to infer from.
             let missing = URL(fileURLWithPath: NSTemporaryDirectory())
                 .appendingPathComponent("sv-absent-\(UUID().uuidString.prefix(6))", isDirectory: true)
             let resolver = Self.makeResolver(registryDir: missing, livePIDs: [5001], tty: "/dev/ttys007")

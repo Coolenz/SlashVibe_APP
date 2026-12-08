@@ -123,7 +123,19 @@ public final class FileTailPool: FileTailSource, @unchecked Sendable {
                 continue
             }
             var updated = tracking
-            let lines = (try? updated.tailed.readNewLines()) ?? []
+            let lines: [TailedLine]
+            do {
+                lines = try updated.tailed.readNewLines()
+            } catch {
+                // The file cannot be opened or positioned. Its subscribers stay: the next round reads again from the cursor
+                // this file kept, and a path that has vanished in the meantime ends on that round.
+                SlashVibeLog.log(
+                    "tailPool readFailed file=\(url.lastPathComponent) reason=\(error.localizedDescription)",
+                    category: .agent,
+                    level: .warning
+                )
+                lines = []
+            }
             tracked[url] = updated
             if !lines.isEmpty {
                 readBatches.append((url, lines))

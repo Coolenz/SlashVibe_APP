@@ -33,8 +33,9 @@ import SlashVibeDomain
 /// baseline without emitting an event — viewing before SlashVibe started is meaningless for unread synthesis. Archived / vanished sessions
 /// have their baseline removed. The upper level does not synthesize hasUnread; the lower level subscribes through this port.
 ///
-/// **Store unavailable** (directory missing / Claude not installed): delivers no entries, keeps watching (once the directory appears,
-/// WatchRoot / TTL recovers), and is not treated as an error.
+/// **Store missing or unreadable** (`AgentRead`): delivers no entries and keeps watching, so the read recovers once the directory
+/// appears or opens (WatchRoot / TTL). A missing store is the steady state of a desktop app that has opened no Code session; an
+/// unreadable one is logged once per reason. Neither is an error.
 public actor ClaudeGUISessionStoreOwner: SessionManifestSourceOwner, SessionViewedSource {
 
     /// Manifest subscribers: one independent stream per consumer, with `onTermination` removing asynchronously (idempotent).
@@ -50,8 +51,10 @@ public actor ClaudeGUISessionStoreOwner: SessionManifestSourceOwner, SessionView
     private let watcher: DirectoryEventWatcher
     private var snapshotByCliSessionID: [String: ClaudeCodeGUISessionEntry] = [:]
     private var lastFocusedBaseline: [String: Date] = [:]
-    /// Availability of the most recent GUI store read (for the snapshot port; unavailable = available false + empty entries).
-    private var isStoreAvailable = false
+    /// The most recent store read (`AgentRead`), for the snapshot port.
+    private var lastRead: AgentRead<[ClaudeCodeGUISessionEntry]> = .notRead
+    /// The unreadable reason already in the log (see `AgentRead.logUnreadable`).
+    private var loggedUnreadableReason: String?
     private var consumerTask: Task<Void, Never>?
     private var isStarted = false
     private var isStopped = false
@@ -97,7 +100,7 @@ public actor ClaudeGUISessionStoreOwner: SessionManifestSourceOwner, SessionView
             continuation.finish()
             return stream
         }
-        if isStoreAvailable {
+        if lastRead.isRead {
             for entry in snapshotByCliSessionID.values.sorted(by: Self.isNewer) {
                 continuation.yield(manifestEntry(for: entry))
             }
@@ -202,37 +205,43 @@ public actor ClaudeGUISessionStoreOwner: SessionManifestSourceOwner, SessionView
         snapshotByCliSessionID[cliSessionID]
     }
 
-    /// Snapshot of the GUI session **in-manifest** entries (including archived, filtered by consumers as needed) + availability —
-    /// the read surface of liveness evidence and anchor derivation (snapshot port, no direct disk read). Freshness = FSEvents
-    /// + 10s TTL fallback. Before the first cold-start reconciliation / when the store is unavailable, available=false and entries are
-    /// empty (consistent with the narrowing semantics of direct disk reads).
-    public func guiSnapshot() -> ClaudeGUISessionStoreSnapshot {
-        guard isStoreAvailable else { return ClaudeGUISessionStoreSnapshot(entries: [], available: false) }
-        return ClaudeGUISessionStoreSnapshot(entries: Array(snapshotByCliSessionID.values), available: true)
+    /// Snapshot of the GUI session **in-manifest** entries (including archived, filtered by consumers as needed), with how the read
+    /// ended — the read surface of liveness evidence and anchor derivation (snapshot port, no direct disk read). Freshness = FSEvents
+    /// + 10s TTL fallback. Before the first cold-start reconciliation the read is `notRead`; a missing or unreadable store carries no
+    /// entries.
+    public func guiSnapshot() -> AgentRead<[ClaudeCodeGUISessionEntry]> {
+        guard lastRead.isRead else { return lastRead }
+        return .read(Array(snapshotByCliSessionID.values))
     }
 
-    /// The snapshot of several store roots in root order: entries are deduplicated by `cliSessionID` (the same session is not
-    /// duplicated across stores, first come first served), and the whole is available if any root is available. All roots
-    /// unavailable gives an empty set and `available == false`, the same as one unavailable root.
-    public static func union(of owners: [ClaudeGUISessionStoreOwner]) async -> ClaudeGUISessionStoreSnapshot {
+    /// The read of several store roots in root order: entries are deduplicated by `cliSessionID` (the same session is not
+    /// duplicated across stores, first come first served), and the whole is `read` if any root is. Otherwise the first state other
+    /// than `missing` says why: some root has a list that cannot be read, or was not read yet. Roots that are all `missing` read as
+    /// one missing root.
+    public static func union(of owners: [ClaudeGUISessionStoreOwner]) async -> AgentRead<[ClaudeCodeGUISessionEntry]> {
         var seen = Set<String>()
         var entries: [ClaudeCodeGUISessionEntry] = []
-        var available = false
+        var isRead = false
+        var unread: AgentRead<[ClaudeCodeGUISessionEntry]> = .missing
         for owner in owners {
-            let snapshot = await owner.guiSnapshot()
-            available = available || snapshot.available
-            for entry in snapshot.entries where seen.insert(entry.cliSessionID).inserted {
-                entries.append(entry)
+            let read = await owner.guiSnapshot()
+            if let readEntries = read.value {
+                isRead = true
+                for entry in readEntries where seen.insert(entry.cliSessionID).inserted {
+                    entries.append(entry)
+                }
+            } else if unread == .missing, read != .missing {
+                unread = read
             }
         }
-        return ClaudeGUISessionStoreSnapshot(entries: entries, available: available)
+        return isRead ? .read(entries) : unread
     }
 
     /// jump fire lookup: cliSessionId → GUI sessionId with the `local_` prefix stripped (a de-dup hit on the GUI in-memory key,
-    /// see the same-named method's comment in the reader). Entry missing / archived / store unavailable → nil (the caller
+    /// see the same-named method's comment in the reader). Entry missing / archived / store not read → nil (the caller
     /// degrades to activating the app). Reads the snapshot cache, with zero duplicate IO.
     public func guiFireSessionID(forCliSessionID cliSessionID: String) -> String? {
-        guard isStoreAvailable,
+        guard lastRead.isRead,
               let entry = snapshotByCliSessionID[cliSessionID],
               !entry.isArchived else { return nil }
         return ClaudeCodeGUISessionStoreReader.stripLocalPrefix(entry.sessionID)
@@ -271,11 +280,12 @@ public actor ClaudeGUISessionStoreOwner: SessionManifestSourceOwner, SessionView
     /// top-N by activity time descending (`AgentMonitorConstants.manifestLimit`):
     /// the full on-disk set passes through only at the instant of reading, and older entries outside the window enter neither the stream nor the snapshot — this provides
     /// the memory bound.
-    private func applyFullSnapshot(_ snapshot: ClaudeGUISessionStoreSnapshot) {
-        isStoreAvailable = snapshot.available
-        guard snapshot.available else { return }
+    private func applyFullSnapshot(_ read: AgentRead<[ClaudeCodeGUISessionEntry]>) {
+        lastRead = read
+        read.logUnreadable(into: &loggedUnreadableReason, source: "claudeGuiStore")
+        guard let readEntries = read.value else { return }
 
-        let manifest = snapshot.entries
+        let manifest = readEntries
             .sorted {
                 let lhs = ($0.lastActivityAt ?? .distantPast, $0.cliSessionID)
                 let rhs = ($1.lastActivityAt ?? .distantPast, $1.cliSessionID)
@@ -283,7 +293,7 @@ public actor ClaudeGUISessionStoreOwner: SessionManifestSourceOwner, SessionView
             }
             .prefix(AgentMonitorConstants.manifestLimit)
         logManifestTruncationIfNeeded(
-            truncated: snapshot.entries.count > AgentMonitorConstants.manifestLimit)
+            truncated: readEntries.count > AgentMonitorConstants.manifestLimit)
 
         var seenKeys = Set<String>()
         for entry in manifest {
@@ -408,7 +418,7 @@ public actor ClaudeGUISessionStoreOwner: SessionManifestSourceOwner, SessionView
     /// executor and does not occupy the actor thread).
     private nonisolated static func readAllSessions(
         _ reader: ClaudeCodeGUISessionStoreReader
-    ) async -> ClaudeGUISessionStoreSnapshot {
+    ) async -> AgentRead<[ClaudeCodeGUISessionEntry]> {
         reader.readAllSessions()
     }
 

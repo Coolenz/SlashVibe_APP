@@ -38,9 +38,8 @@ import SlashVibeDomain
 
         let snapshot = ClaudeCodeGUISessionStoreReader(directoryURL: root).readSessions()
 
-        #expect(snapshot.available)
-        #expect(snapshot.entries.count == 2)
-        let first = snapshot.entries.first { $0.cliSessionID == "538a40a7-91a3-417a-9520-9c73070437b1" }
+        #expect(snapshot.value?.count == 2)
+        let first = snapshot.value?.first { $0.cliSessionID == "538a40a7-91a3-417a-9520-9c73070437b1" }
         #expect(first?.title == "New code area")
         #expect(first?.cwd == "/Users/user/Projects/co-co-tool-master")
         #expect(first?.sessionID == "local_4634a63e-4c1b-478a-8124-f01628748dad")
@@ -61,18 +60,28 @@ import SlashVibeDomain
 
         let snapshot = ClaudeCodeGUISessionStoreReader(directoryURL: root).readSessions()
 
-        #expect(snapshot.entries.map(\.cliSessionID) == ["active-session"])
+        #expect(snapshot.value?.map(\.cliSessionID) == ["active-session"])
     }
 
     @Test
-    func missingDirectoryIsUnavailable() {
+    func missingDirectoryIsReportedMissing() {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("sv-no-such-gui-\(UUID().uuidString.prefix(6))", isDirectory: true)
 
-        let snapshot = ClaudeCodeGUISessionStoreReader(directoryURL: root).readSessions()
+        #expect(ClaudeCodeGUISessionStoreReader(directoryURL: root).readSessions() == .missing)
+    }
 
-        #expect(!snapshot.available)
-        #expect(snapshot.entries.isEmpty)
+    @Test
+    func unreadableDirectoryIsReportedUnreadable() throws {
+        let root = try makeStoreDir()
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: root.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path) }
+
+        guard case .unreadable(let reason) = ClaudeCodeGUISessionStoreReader(directoryURL: root).readSessions() else {
+            Issue.record("a list directory that is there and cannot be listed is unreadable")
+            return
+        }
+        #expect(reason.contains("directory not listed"))
     }
 
     @Test
@@ -94,21 +103,18 @@ import SlashVibeDomain
 
         let snapshot = ClaudeCodeGUISessionStoreReader(directoryURL: root).readSessions()
 
-        #expect(snapshot.available)
-        #expect(snapshot.entries.isEmpty)
+        // Garbage JSON and a junk entry are dropped one by one; the read itself succeeded.
+        #expect(snapshot == .read([]))
     }
 
     @Test
-    func emptyStoreDirectoryIsAvailable() throws {
+    func emptyStoreDirectoryIsRead() throws {
         let root = try makeStoreDir()
         try FileManager.default.createDirectory(
             at: root.appendingPathComponent("a", isDirectory: true).appendingPathComponent("o", isDirectory: true),
             withIntermediateDirectories: true)
 
-        let snapshot = ClaudeCodeGUISessionStoreReader(directoryURL: root).readSessions()
-
-        #expect(snapshot.available)
-        #expect(snapshot.entries.isEmpty)
+        #expect(ClaudeCodeGUISessionStoreReader(directoryURL: root).readSessions() == .read([]))
     }
 
     // MARK: - Helpers

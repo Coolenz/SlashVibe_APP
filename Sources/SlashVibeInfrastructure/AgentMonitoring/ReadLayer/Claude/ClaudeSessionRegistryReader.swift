@@ -58,9 +58,9 @@ public struct ClaudeSessionRegistryEntry: Sendable, Equatable {
 /// This directory consists of Claude Code internal files with no compatibility promise, so this reader only parses defensively:
 /// - The file name must be `<pid>.json`, others are ignored;
 /// - A single-file parse failure drops only that entry and does not drag down the whole round;
-/// - The "availability" three states are distinguished by the caller from the return value: directory missing or **entries exist but all fail to parse**
-///   → `available == false` (treated as a version format change, weak signals are not admitted); directory present and parseable
-///   (including zero entries = there really are no claude sessions now) → `available == true`.
+/// - The outcome of a read is an `AgentRead`: a missing directory is `missing` (no CLI session has written one, or the CLI version
+///   keeps none); entry files that exist and none parses are `unreadable` (a format change); a directory that lists, with zero
+///   entries included, is `read`.
 ///
 /// Entry authenticity is not verified in this type: orphan entries (left by SIGKILL) and PID reuse are cross-validated by the consumer against
 /// the live process set and kernel start time.
@@ -77,27 +77,32 @@ public struct ClaudeSessionRegistryReader: @unchecked Sendable {
         self.fileManager = fileManager
     }
 
-    /// Read all parseable entries. `available == false` means the registry as a whole is unavailable.
-    public func readEntries() -> ClaudeSessionRegistrySnapshot {
-        guard let files = try? fileManager.contentsOfDirectory(
-            at: directoryURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
-            // Directory does not exist (older Claude Code) → unavailable.
-            return .unavailable
+    /// Read all parseable entries, with how the read ended.
+    public func readEntries() -> AgentRead<[ClaudeSessionRegistryEntry]> {
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: directoryURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return .missing
+        }
+        let files: [URL]
+        do {
+            files = try fileManager.contentsOfDirectory(
+                at: directoryURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+        } catch {
+            return .unreadable(reason: "directory not listed: \(error.localizedDescription)")
         }
 
         var entries: [ClaudeSessionRegistryEntry] = []
-        var seenAnyEntryFile = false
+        var entryFileCount = 0
         for file in files where file.pathExtension == "json" && isPIDFilename(file) {
-            seenAnyEntryFile = true
+            entryFileCount += 1
             if let entry = Self.parseEntry(at: file) {
                 entries.append(entry)
             }
         }
-        if seenAnyEntryFile && entries.isEmpty {
-            // Entries files exist but all fail to parse → treated as a format change, unavailable.
-            return .unavailable
+        if entryFileCount > 0, entries.isEmpty {
+            return .unreadable(reason: "\(entryFileCount) entry files, none parses")
         }
-        return ClaudeSessionRegistrySnapshot(entries: entries, available: true)
+        return .read(entries)
     }
 
     private func isPIDFilename(_ url: URL) -> Bool {

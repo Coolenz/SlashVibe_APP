@@ -148,7 +148,7 @@ public struct JumpAnchorExecutor: JumpAnchorExecutionPort {
             // single-window Electron app with no per-session window to raise. sessionID is cliSessionId,
             // and it is looked up in the GUI store before firing and resolved to the GUI sessionId (strip local_) — only the GUI sessionId
             // hits the importCliSession de-dup key; using cliSessionId would trigger an import that creates a new one (a duplicate).
-            // Resolution failure (store unavailable / entry missing) → degrade to activating the app, and do not fire a duplicate.
+            // Resolution failure (store missing or unreadable / entry missing) → degrade to activating the app, and do not fire a duplicate.
             if let fireID = await claudeGuiSessionIdResolver(sessionID) {
                 let url = URL(string: "claude://resume?session=\(fireID)")!
                 guard await calls.openURL(url) else {

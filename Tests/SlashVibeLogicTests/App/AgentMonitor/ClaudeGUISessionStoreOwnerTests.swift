@@ -54,10 +54,9 @@ import Testing
     }
 
     @Test
-    func guiSnapshotReturnsFullSetWithAvailabilityAfterColdStart() async throws {
-        // Snapshot port (the read surface of liveness / anchors / jump): the full set of entries (including archived,
-        // filtered by the consumer) + availability; before cold-start reconciliation available=false and the set is empty; an unavailable store
-        // is always an empty set (narrowing semantics match reading the disk directly).
+    func guiSnapshotReturnsFullSetWithTheReadOutcomeAfterColdStart() async throws {
+        // Snapshot port (the read surface of liveness / anchors / jump): the full set of entries (including archived, filtered by
+        // the consumer) with how the read ended; before cold-start reconciliation the read is `notRead`; a missing store reads `missing`.
         try writeGuiEntry(cliSessionID: "snap-1")
         try writeGuiEntry(cliSessionID: "snap-archived", isArchived: true)
         let source = ClaudeGUISessionStoreOwner(
@@ -65,25 +64,22 @@ import Testing
         defer { Task { await source.shutdown() } }
 
         let before = await source.guiSnapshot()
-        #expect(before.available == false)
-        #expect(before.entries.isEmpty)
+        #expect(before == .notRead)
 
         await source.activate()
         let snapshot = await Self.waitUntilAvailable(source)
-        #expect(snapshot.available)
-        let keys = Set(snapshot.entries.map(\.cliSessionID))
+        #expect(snapshot.isRead)
+        let keys = Set((snapshot.value ?? []).map(\.cliSessionID))
         #expect(keys == ["snap-1", "snap-archived"])
 
-        // Unavailable store (directory missing): always an empty set + false.
+        // Store missing (directory missing).
         let missing = ClaudeGUISessionStoreOwner(
             directoryURL: root.appendingPathComponent("no-such-store"),
             projectsRootURL: projectsRoot)
         defer { Task { await missing.shutdown() } }
         await missing.activate()
         try await Task.sleep(for: .milliseconds(100))
-        let unavailable = await missing.guiSnapshot()
-        #expect(unavailable.available == false)
-        #expect(unavailable.entries.isEmpty)
+        #expect(await missing.guiSnapshot() == .missing)
     }
 
     @Test
@@ -107,40 +103,57 @@ import Testing
     }
 
     @Test
-    func unionOfRootsKeepsTheFirstEntryOfASessionAndIsAvailableWhenAnyRootIs() async throws {
+    func unionOfRootsKeepsTheFirstEntryOfASessionAndIsReadWhenAnyRootIs() async throws {
         // The store forks by subscription form, so the roots are read as one list: a session that two roots list is taken from the
-        // first root, and one readable root makes the whole available (design/agents/claude.md "Perception").
+        // first root, and one read root makes the whole read (design/agents/claude.md "Perception"). With no root read, the first
+        // state other than `missing` says why.
         let thirdPartyDir = root.appendingPathComponent("gui-store-3p", isDirectory: true)
         try FileManager.default.createDirectory(at: thirdPartyDir, withIntermediateDirectories: true)
         try writeGuiEntry(cliSessionID: "listed-in-both", lastActivityAt: Date().addingTimeInterval(-20))
         try writeGuiEntry(cliSessionID: "official-only", lastActivityAt: Date().addingTimeInterval(-10))
         try Self.writeEntry(in: thirdPartyDir, cliSessionID: "listed-in-both")
         try Self.writeEntry(in: thirdPartyDir, cliSessionID: "third-party-only")
+        let lockedDir = root.appendingPathComponent("locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: lockedDir, withIntermediateDirectories: true)
         let official = ClaudeGUISessionStoreOwner(directoryURL: storeDir, projectsRootURL: projectsRoot)
         let thirdParty = ClaudeGUISessionStoreOwner(directoryURL: thirdPartyDir, projectsRootURL: projectsRoot)
         let neverUsed = ClaudeGUISessionStoreOwner(
             directoryURL: root.appendingPathComponent("never-used", isDirectory: true), projectsRootURL: projectsRoot)
+        let locked = ClaudeGUISessionStoreOwner(directoryURL: lockedDir, projectsRootURL: projectsRoot)
         defer {
             Task { await official.shutdown() }
             Task { await thirdParty.shutdown() }
+            Task { await neverUsed.shutdown() }
+            Task { await locked.shutdown() }
         }
+        // A list directory that is there and cannot be listed.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: lockedDir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: lockedDir.path) }
         await official.activate()
         await thirdParty.activate()
+        await neverUsed.activate()
+        await locked.activate()
         _ = await Self.waitUntilAvailable(official)
         _ = await Self.waitUntilAvailable(thirdParty)
+        _ = await Self.waitUntilFirstRead(neverUsed)
+        _ = await Self.waitUntilFirstRead(locked)
 
         let union = await ClaudeGUISessionStoreOwner.union(of: [official, thirdParty])
-        #expect(union.available)
-        #expect(union.entries.map(\.cliSessionID).sorted() == ["listed-in-both", "official-only", "third-party-only"])
-        #expect(union.entries.first { $0.cliSessionID == "listed-in-both" }?.title == "Session list")
+        #expect(union.isRead)
+        let ids = (union.value ?? []).map(\.cliSessionID).sorted()
+        #expect(ids == ["listed-in-both", "official-only", "third-party-only"])
+        #expect(union.value?.first { $0.cliSessionID == "listed-in-both" }?.title == "Session list")
 
         let oneReadable = await ClaudeGUISessionStoreOwner.union(of: [neverUsed, thirdParty])
-        #expect(oneReadable.available)
-        #expect(oneReadable.entries.map(\.cliSessionID).sorted() == ["listed-in-both", "third-party-only"])
+        #expect(oneReadable.isRead)
+        #expect((oneReadable.value ?? []).map(\.cliSessionID).sorted() == ["listed-in-both", "third-party-only"])
 
-        let noneReadable = await ClaudeGUISessionStoreOwner.union(of: [neverUsed])
-        #expect(noneReadable.available == false)
-        #expect(noneReadable.entries.isEmpty)
+        #expect(await ClaudeGUISessionStoreOwner.union(of: [neverUsed]) == .missing)
+        let noneRead = await ClaudeGUISessionStoreOwner.union(of: [neverUsed, locked])
+        guard case .unreadable = noneRead else {
+            Issue.record("roots with one unreadable list and none read are unreadable, got \(noneRead)")
+            return
+        }
     }
 
     /// A list entry of another store root, the same shape as `writeGuiEntry` writes.
@@ -157,14 +170,29 @@ import Testing
     }
 
     /// Wait for cold-start reconciliation to finish (the snapshot port is available).
+    /// Wait for a read of the store (the snapshot port is `read`).
     private static func waitUntilAvailable(
         _ source: ClaudeGUISessionStoreOwner,
         timeout: TimeInterval = 3
-    ) async -> ClaudeGUISessionStoreSnapshot {
+    ) async -> AgentRead<[ClaudeCodeGUISessionEntry]> {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             let snapshot = await source.guiSnapshot()
-            if snapshot.available { return snapshot }
+            if snapshot.isRead { return snapshot }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return await source.guiSnapshot()
+    }
+
+    /// Wait for the first read of the store, whatever it ended in.
+    private static func waitUntilFirstRead(
+        _ source: ClaudeGUISessionStoreOwner,
+        timeout: TimeInterval = 3
+    ) async -> AgentRead<[ClaudeCodeGUISessionEntry]> {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let snapshot = await source.guiSnapshot()
+            if snapshot != .notRead { return snapshot }
             try? await Task.sleep(for: .milliseconds(5))
         }
         return await source.guiSnapshot()
@@ -380,8 +408,9 @@ import Testing
 
         await source.activate()
         let snapshot = await Self.waitUntilAvailable(source)
-        #expect(snapshot.entries.count == AgentMonitorConstants.manifestLimit)
-        let keys = Set(snapshot.entries.map(\.cliSessionID))
+        let entries = snapshot.value ?? []
+        #expect(entries.count == AgentMonitorConstants.manifestLimit)
+        let keys = Set(entries.map(\.cliSessionID))
         #expect(keys.contains("manifest-00"))  // the newest is in the manifest
         #expect(!keys.contains(String(format: "manifest-%02d", AgentMonitorConstants.manifestLimit + 1)))  // the oldest is truncated
     }

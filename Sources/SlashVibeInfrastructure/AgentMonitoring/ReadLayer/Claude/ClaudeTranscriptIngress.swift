@@ -26,7 +26,7 @@ import SlashVibeDomain
 /// - Transcript discovery still reads meta once (title reverse scan / cwd / first-line timestamp) — the read-layer port
 ///   contract leaves "start offset and discovery-time meta reading" to the consumer (see the `FileTailSource` documentation).
 ///
-/// Tail observation has no gate — the gate applies only to discovery and eviction, and line increments of already tracked sessions keep reducing. Registry unavailable ⇒ the CLI branch narrows silently (no entries, no discovery), and the GUI branch
+/// Tail observation has no gate — the gate applies only to discovery and eviction, and line increments of already tracked sessions keep reducing. Registry missing or unreadable ⇒ the CLI branch narrows (no entries, no discovery), and the GUI branch
 /// is an independent evidence surface and is not blocked.
 public actor ClaudeTranscriptIngress: PersistedSessionOwner {
 

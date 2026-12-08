@@ -181,7 +181,27 @@ import Testing
             directoryURL: directory,
             launchTime: { _ in .alive(Date(timeIntervalSince1970: 9_999)) }
         )
-        #expect(await registry.liveRecords().isEmpty)
+        #expect(await registry.liveRecords() == .read([]))
         #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("7.json").path))
+    }
+
+    @Test
+    func unreadableRecordIsLeftOutAndTheReadStands() async throws {
+        // A record that cannot be read is one TUI the channel cannot see: it is left out, and the read itself stands.
+        let directory = try Self.viewersDirectory()
+        try Self.writeViewer(in: directory, pid: 1, sessionID: "ses_a", updatedAt: 10)
+        try Data("{broken".utf8).write(to: directory.appendingPathComponent("2.json"))
+
+        let read = await Self.registry(directory).liveRecords()
+
+        #expect(read.value?.map(\.pid) == [1])
+    }
+
+    @Test
+    func missingDirectoryIsReportedMissing() async throws {
+        let missing = FileManager.default.temporaryDirectory
+            .appendingPathComponent("oc-viewers-missing-\(UUID().uuidString)")
+
+        #expect(await Self.registry(missing).liveRecords() == .missing)
     }
 }

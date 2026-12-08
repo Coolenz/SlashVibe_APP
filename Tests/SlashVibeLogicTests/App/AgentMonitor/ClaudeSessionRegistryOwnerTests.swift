@@ -92,17 +92,15 @@ import Testing
         defer { Task { await source.shutdown() } }
 
         let before = await source.rawSnapshot()
-        #expect(before.available == false)
-        #expect(before.entries.isEmpty)
+        #expect(before == .notRead)
 
         await source.activate()
         let snapshot = await Self.waitUntilRawAvailable(source)
-        #expect(snapshot.available)
         // All three raw entries are present (hold filtering is left to the consumer) — compare with the manifest stream (which delivers only held-1).
-        let ids = Set(snapshot.entries.map(\.productSessionID))
+        let ids = Set((snapshot.value ?? []).map(\.productSessionID))
         #expect(ids == ["held-1", "headless", "dead-pid"])
 
-        // Registry unavailable (directory missing): always empty set + false.
+        // Registry missing (directory missing).
         let missing = ClaudeSessionRegistryOwner(
             directoryURL: root.appendingPathComponent("no-such-sessions"),
             projectsRootURL: projectsRoot,
@@ -110,20 +108,42 @@ import Testing
         defer { Task { await missing.shutdown() } }
         await missing.activate()
         try await Task.sleep(for: .milliseconds(100))
-        let unavailable = await missing.rawSnapshot()
-        #expect(unavailable.available == false)
-        #expect(unavailable.entries.isEmpty)
+        #expect(await missing.rawSnapshot() == .missing)
     }
 
-    /// Wait for cold-start reconciliation to complete (snapshot port available).
+    @Test
+    func unreadableRegistryReachesTheSnapshotPort() async throws {
+        // Entry files that exist and none parses: the snapshot port says `unreadable`, and nothing is delivered.
+        try Data("{broken".utf8).write(to: sessionsDir.appendingPathComponent("1.json"))
+        let source = ClaudeSessionRegistryOwner(
+            directoryURL: sessionsDir,
+            projectsRootURL: projectsRoot,
+            livePIDs: { [6001] })
+        defer { Task { await source.shutdown() } }
+
+        await source.activate()
+        let deadline = Date().addingTimeInterval(3)
+        var read = await source.rawSnapshot()
+        while read == .notRead, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+            read = await source.rawSnapshot()
+        }
+        guard case .unreadable(let reason) = read else {
+            Issue.record("a registry whose entry files none parses reaches the snapshot port as unreadable, got \(read)")
+            return
+        }
+        #expect(reason.contains("1 entry files"))
+    }
+
+    /// Wait for cold-start reconciliation to complete (the snapshot port is read).
     private static func waitUntilRawAvailable(
         _ source: ClaudeSessionRegistryOwner,
         timeout: TimeInterval = 3
-    ) async -> ClaudeSessionRegistrySnapshot {
+    ) async -> AgentRead<[ClaudeSessionRegistryEntry]> {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             let snapshot = await source.rawSnapshot()
-            if snapshot.available { return snapshot }
+            if snapshot.isRead { return snapshot }
             try? await Task.sleep(for: .milliseconds(5))
         }
         return await source.rawSnapshot()

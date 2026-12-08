@@ -4,7 +4,8 @@ import SlashVibeDomain
 @testable import SlashVibeInfrastructure
 
 /// `ClaudeSessionRegistryReader`: defensive parsing of `~/.claude/sessions/<pid>.json`.
-/// Three-state availability — directory missing / all entries broken → unavailable; directory present (including empty) → available.
+/// How a read ended (`AgentRead`): a missing directory is `missing`; entry files that exist and none parses are `unreadable`; a listed
+/// directory, empty included, is `read`.
 @Suite struct ClaudeSessionRegistryReaderTests {
 
     private let now = Date(timeIntervalSince1970: 1_783_000_000)
@@ -20,17 +21,16 @@ import SlashVibeDomain
         """)
 
         let snapshot = Self.reader(dir).readEntries()
-        let entries = snapshot.entries
-        let available = snapshot.available
+        let entries = snapshot.value
+        let entry = entries?.first
 
-        #expect(available)
-        #expect(entries.count == 1)
-        #expect(entries.first?.pid == 50545)
-        #expect(entries.first?.productSessionID == "aaaa-1")
-        #expect(entries.first?.entrypoint == "cli")
-        #expect(entries.first?.kind == "interactive")
-        #expect(entries.first?.version == "2.1.308")
-        #expect(entries.first?.startedAt == now)
+        #expect(entries?.count == 1)
+        #expect(entry?.pid == 50545)
+        #expect(entry?.productSessionID == "aaaa-1")
+        #expect(entry?.entrypoint == "cli")
+        #expect(entry?.kind == "interactive")
+        #expect(entry?.version == "2.1.308")
+        #expect(entry?.startedAt == now)
     }
 
     @Test
@@ -46,11 +46,8 @@ import SlashVibeDomain
         """)
 
         let snapshot = Self.reader(dir).readEntries()
-        let entries = snapshot.entries
-        let available = snapshot.available
 
-        #expect(available)
-        #expect(entries.map(\.pid) == [1234])
+        #expect(snapshot.value?.map(\.pid) == [1234])
     }
 
     @Test
@@ -60,53 +57,52 @@ import SlashVibeDomain
         {"sessionId":"fallback-pid"}
         """)
 
-        let snapshot = Self.reader(dir).readEntries()
-        let entries = snapshot.entries
-        let available = snapshot.available
+        let entry = Self.reader(dir).readEntries().value?.first
 
-        #expect(available)
-        #expect(entries.first?.pid == 4242)
-        #expect(entries.first?.startedAt == nil)
+        #expect(entry?.pid == 4242)
+        #expect(entry?.startedAt == nil)
     }
 
-    // MARK: - Three-state availability
+    // MARK: - How the read ended
 
     @Test
-    func missingDirectoryReportsUnavailable() throws {
+    func missingDirectoryIsReportedMissing() throws {
         let dir = try Self.makeDir().appendingPathComponent("does-not-exist")
 
-        let snapshot = Self.reader(dir).readEntries()
-        let entries = snapshot.entries
-        let available = snapshot.available
-
-        #expect(!available)
-        #expect(entries.isEmpty)
+        #expect(Self.reader(dir).readEntries() == .missing)
     }
 
     @Test
-    func emptyDirectoryReportsAvailableWithNoEntries() throws {
+    func emptyDirectoryIsReadWithNoEntries() throws {
         let dir = try Self.makeDir()
 
-        let snapshot = Self.reader(dir).readEntries()
-        let entries = snapshot.entries
-        let available = snapshot.available
-
-        #expect(available)
-        #expect(entries.isEmpty)
+        #expect(Self.reader(dir).readEntries() == .read([]))
     }
 
     @Test
-    func allEntriesCorruptReportsUnavailable() throws {
+    func allEntriesCorruptIsReportedUnreadable() throws {
         let dir = try Self.makeDir()
         try Self.write(dir: dir, name: "1.json", content: "{broken")
         try Self.write(dir: dir, name: "2.json", content: "[]")
 
-        let snapshot = Self.reader(dir).readEntries()
-        let entries = snapshot.entries
-        let available = snapshot.available
+        guard case .unreadable(let reason) = Self.reader(dir).readEntries() else {
+            Issue.record("entry files that exist and none parses are unreadable")
+            return
+        }
+        #expect(reason.contains("2 entry files"))
+    }
 
-        #expect(!available)
-        #expect(entries.isEmpty)
+    @Test
+    func unreadableDirectoryIsReportedUnreadable() throws {
+        let dir = try Self.makeDir()
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path) }
+
+        guard case .unreadable(let reason) = Self.reader(dir).readEntries() else {
+            Issue.record("a directory that is there and cannot be listed is unreadable")
+            return
+        }
+        #expect(reason.contains("directory not listed"))
     }
 
     // MARK: - Helpers

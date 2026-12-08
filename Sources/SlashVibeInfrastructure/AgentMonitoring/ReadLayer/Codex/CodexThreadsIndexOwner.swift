@@ -36,6 +36,8 @@ enum ThreadsDiscoveryAttribution: String, Sendable {
 /// diff (the table has hundreds of rows, negligible cost) and delivers only changed entries; TTL reconciliation idempotently redelivers all entries
 /// (the carrier for re-evaluating the gate when the GUI opens later). The entry `lastActivityAt` = `recency_at_ms` (the real
 /// turn start time, see the comment in readRows; `updated_at` contains load-touch noise and is not read).
+/// A row's `rollout_path` is delivered as `recordPath` only while that file is on disk: Codex compresses an idle rollout to
+/// `<rollout>.jsonl.zst` and leaves the `.jsonl` path in the table, and a path without a file is nothing to tail or to count.
 /// The archive bit (`archived=1` → `isArchived`) is the sole removal signal, with no tombstones. Child-thread rows
 /// (`hiddenThreadSources`: task subagent / Guardian review thread) are not delivered — the turn observation of child-thread
 /// rollouts belongs to the parent session under current semantics and does not create a separate card.
@@ -294,6 +296,12 @@ public actor CodexThreadsIndexOwner: SessionManifestSourceOwner {
 
         var seenThreadIDs = Set<String>()
         for row in rows {
+            var row = row
+            // `rollout_path` outlives the file: Codex compresses an idle rollout to `<rollout>.jsonl.zst` and keeps the `.jsonl` path in the
+            // table. A path that is not on disk is no record to follow, so the entry goes out without one until the file is back.
+            if let path = row.entry.recordPath, !fileManager.fileExists(atPath: path.path) {
+                row.entry.recordPath = nil
+            }
             seenThreadIDs.insert(row.entry.sessionID.productSessionID)
             let threadID = row.entry.sessionID.productSessionID
             let previous = snapshotByThreadID[threadID]

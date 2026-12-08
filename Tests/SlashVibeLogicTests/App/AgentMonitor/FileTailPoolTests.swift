@@ -92,6 +92,27 @@ import Testing
     }
 
     @Test
+    func unreadableFileKeepsItsSubscriptionAndDeliversWhatWasWrittenMeanwhile() async throws {
+        // A file that is there and cannot be opened is not a vanished path: the subscription outlives that round, and the lines
+        // written before it could be read again arrive once, from the cursor the failed round kept.
+        let url = try writeFile(name: "i.jsonl", lines: ["{\"n\":1}"])
+        let pool = FileTailPool()
+        let probe = TailProbe(stream: pool.increments(for: url, startingAt: 0))
+        await probe.start()
+        pool.tick()
+        _ = await probe.collect(max: 1, timeout: 2)
+
+        try appendLine("{\"n\":2}", to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        pool.tick()
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        pool.tick()
+
+        let increments = await probe.collect(max: 2, timeout: 2)
+        #expect(increments.map(\.lines) == [["{\"n\":2}"]])
+    }
+
+    @Test
     func truncatedFileResetsAndReplays() async throws {
         let url = try writeFile(name: "d.jsonl", lines: ["{\"n\":1}", "{\"n\":2}"])
         let pool = FileTailPool()

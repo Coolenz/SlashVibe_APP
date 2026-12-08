@@ -105,7 +105,7 @@ public actor OpenCodeSessionIngress: PersistedSessionOwner {
     /// and the anchor is lost with it, then restored on the next tick; identical anchors are ignored by the reducer as duplicates.
     public func refresh(now: Date = Date()) async {
         guard isStarted, !isStopped else { return }
-        let records = (await reachability.snapshot()).viewers
+        let records = (await reachability.snapshot()).viewers.value ?? []
         let agentProgramRunning = !records.isEmpty
         var batch: [AgentObservation] = []
         for (id, entry) in entries {

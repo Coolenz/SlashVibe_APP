@@ -21,7 +21,7 @@ import SlashVibeDomain
 ///
 /// claude holds no transcript handle (lsof holding detection does not apply), but the process's fd 0/1/2 are attached to the
 /// controlling terminal `/dev/ttys<N>` (verified), so the tty is obtainable — the same evidence surface as the Codex rebuild.
-/// Registry unavailable (directory missing / all entries broken) → no derivation, an honest nil.
+/// Registry missing or unreadable → no derivation, an honest nil.
 public struct ClaudeTerminalAnchorResolver: Sendable {
 
     public typealias Executor = ProcessToolRunner.Executor
@@ -66,11 +66,9 @@ public struct ClaudeTerminalAnchorResolver: Sendable {
     private func guiSessionAnchor(for sessionID: SessionID) async -> JumpAnchor? {
         guard await reachability.snapshot().guiRunning else { return nil }
         let store = await reachability.guiStore()
-        guard store.available,
-              let entry = store.entries.first(where: {
-                  $0.cliSessionID == sessionID.productSessionID && !$0.isArchived
-              })
-        else { return nil }
+        guard let entry = store.value?.first(where: {
+            $0.cliSessionID == sessionID.productSessionID && !$0.isArchived
+        }) else { return nil }
         return .application(.claudeDesktopSession(sessionID: entry.cliSessionID))
     }
 

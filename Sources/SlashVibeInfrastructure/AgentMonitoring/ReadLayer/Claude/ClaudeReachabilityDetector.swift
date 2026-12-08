@@ -35,21 +35,19 @@ public actor ClaudeReachabilityDetector: ChannelProbe {
 
     private let processDetector: ClaudeProcessDetector
     private let appRunning: any AgentAppRunStateSource
-    private let registrySnapshot: @Sendable () async -> ClaudeSessionRegistrySnapshot
-    private let guiSnapshot: @Sendable () async -> ClaudeGUISessionStoreSnapshot
+    private let registrySnapshot: @Sendable () async -> AgentRead<[ClaudeSessionRegistryEntry]>
+    private let guiSnapshot: @Sendable () async -> AgentRead<[ClaudeCodeGUISessionEntry]>
     private let processStartTime: @Sendable (pid_t) -> Date?
     private let clock: @Sendable () -> Date
     private var memo = ReachabilityMemo<Snapshot>()
 
-    /// `registrySnapshot` and `guiSnapshot` default to unavailable sources: a detector built for the process facts alone, as the
-    /// jump anchor tests need, reports no CLI holding and an empty GUI list.
+    /// `registrySnapshot` and `guiSnapshot` default to sources that are not read: a detector built for the process facts alone, as the
+    /// jump anchor tests need, reports no CLI holding and no GUI session.
     public init(
         processDetector: ClaudeProcessDetector = ClaudeProcessDetector(),
         appRunning: any AgentAppRunStateSource,
-        registrySnapshot: @escaping @Sendable () async -> ClaudeSessionRegistrySnapshot = { .unavailable },
-        guiSnapshot: @escaping @Sendable () async -> ClaudeGUISessionStoreSnapshot = {
-            ClaudeGUISessionStoreSnapshot(entries: [], available: false)
-        },
+        registrySnapshot: @escaping @Sendable () async -> AgentRead<[ClaudeSessionRegistryEntry]> = { .notRead },
+        guiSnapshot: @escaping @Sendable () async -> AgentRead<[ClaudeCodeGUISessionEntry]> = { .notRead },
         processStartTime: @escaping @Sendable (pid_t) -> Date? = { ProcessStartTime.forPID($0) },
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
@@ -76,24 +74,23 @@ public actor ClaudeReachabilityDetector: ChannelProbe {
     }
 
     /// The registry's raw entries of this moment, through the manifest source's snapshot port (the read surface of the jump anchor resolver).
-    public func registry() async -> ClaudeSessionRegistrySnapshot {
+    public func registry() async -> AgentRead<[ClaudeSessionRegistryEntry]> {
         await registrySnapshot()
     }
 
     /// The GUI store entries of this moment across roots, through the owners' snapshot ports.
-    public func guiStore() async -> ClaudeGUISessionStoreSnapshot {
+    public func guiStore() async -> AgentRead<[ClaudeCodeGUISessionEntry]> {
         await guiSnapshot()
     }
 
     /// The `claude` process that holds a session this moment: the registry lists it, its pid is live and is the same process
-    /// instance (`ClaudeSessionHolding`). nil when the registry is unavailable or nothing holds the session.
+    /// instance (`ClaudeSessionHolding`). nil when the registry is not read or nothing holds the session.
     public func holdingPID(for productSessionID: String) async -> pid_t? {
-        let registry = await registrySnapshot()
-        guard registry.available else { return nil }
+        guard let entries = await registrySnapshot().value else { return nil }
         let livePIDs = await snapshot().livePIDs
         return ClaudeSessionHolding.holdingPID(
             for: productSessionID,
-            entries: registry.entries,
+            entries: entries,
             livePIDs: Set(livePIDs),
             processStartTime: processStartTime
         )
@@ -105,59 +102,44 @@ public actor ClaudeReachabilityDetector: ChannelProbe {
     /// registry holding binds the agent process executing that turn, which makes the zombie-turn check more accurate, and the GUI
     /// list comes after.
     ///
-    /// Registry unavailable makes the CLI channel `silent`: sessions the GUI list holds still produce evidence, and the others merge
-    /// to `frozen`, neither admitted nor evicted. A session the GUI list does not hold, or that is archived, is absent from the GUI
-    /// channel while the desktop app runs.
+    /// Each channel's result is the shared decision on its read (`AgentRead.channelResult`): a registry or a list the agent program
+    /// has not written holds nothing, and one not read yet or not readable leaves the channel `silent`, so the session merges to
+    /// `frozen` and is neither admitted nor evicted. The desktop app not running reads as a list that holds nothing: the sessions of
+    /// the list are then not reachable.
     public func probe(_ targets: [LivenessProbeTarget]) async -> [SessionProbeResult] {
         let registry = await registrySnapshot()
         let facts = await snapshot()
+        let store: AgentRead<[ClaudeCodeGUISessionEntry]> = facts.host != nil ? await guiSnapshot() : .missing
 
-        // GUI list membership: desktop app not running → the list existing still does not make sessions reachable (the GUI is not open,
-        // and the user cannot work through these sessions), so take the empty set directly.
-        var listMembers: Set<String> = []
-        if facts.host != nil {
-            let store = await guiSnapshot()
-            if store.available {
-                listMembers = Set(store.entries.lazy.filter { !$0.isArchived }.map(\.cliSessionID))
-            }
-        }
-
+        let livePIDSet = Set(facts.livePIDs)
         var holdingBySession: [String: pid_t] = [:]
-        if registry.available {
-            let livePIDSet = Set(facts.livePIDs)
-            for entry in registry.entries {
+        if let entries = registry.value {
+            for entry in entries {
                 guard let pid = ClaudeSessionHolding.holdingPID(
                     for: entry.productSessionID,
-                    entries: registry.entries,
+                    entries: entries,
                     livePIDs: livePIDSet,
                     processStartTime: processStartTime
                 ) else { continue }
                 holdingBySession[entry.productSessionID] = pid
             }
         }
+        let listMembers = Set((store.value ?? []).lazy.filter { !$0.isArchived }.map(\.cliSessionID))
 
         return targets.map { target in
             let sessionKey = target.sessionID.productSessionID
-            let cliResult: ProbeResult
-            if !registry.available {
-                cliResult = .silent
-            } else if let pid = holdingBySession[sessionKey] {
-                cliResult = .held(
+            let cliResult = registry.channelResult(reliability: .bestEffort) { _ in
+                guard let pid = holdingBySession[sessionKey] else { return .absent(.bestEffort) }
+                return .held(
                     AgentProcessIdentity(pid: pid, launchTime: processStartTime(pid), kind: .cliWindow),
                     reliability: .bestEffort)
-            } else {
-                cliResult = .absent(.bestEffort)
             }
-
-            let guiResult: ProbeResult
-            if let host = facts.host, listMembers.contains(sessionKey) {
-                guiResult = .held(
+            let guiResult = store.channelResult(reliability: .authoritative) { _ in
+                guard let host = facts.host, listMembers.contains(sessionKey) else { return .absent(.authoritative) }
+                return .held(
                     AgentProcessIdentity(pid: host.pid, launchTime: host.launchTime, kind: .guiApp),
                     reliability: .authoritative)
-            } else {
-                guiResult = .absent(.authoritative)
             }
-
             return SessionProbeResult(sessionID: target.sessionID, channels: [cliResult, guiResult])
         }
     }

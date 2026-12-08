@@ -118,7 +118,8 @@ import Testing
         processStartTime: @escaping @Sendable (pid_t) -> Date? = { _ in nil },
         registryDirectoryExists: Bool = true,
         appRunning: StubAppRunning = StubAppRunning(host: nil),
-        storeEntries: [[String: Any]] = []
+        storeEntries: [[String: Any]] = [],
+        storeUnreadable: Bool = false
     ) async -> [SessionLivenessEvidence] {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("sv-probe-\(UUID().uuidString.prefix(6))", isDirectory: true)
@@ -132,6 +133,16 @@ import Testing
         }
         let storeDir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("sv-gui-\(UUID().uuidString.prefix(6))", isDirectory: true)
+        // A list directory that is there and cannot be listed; the permissions come back so the temporary directory can be removed.
+        if storeUnreadable {
+            try? FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: storeDir.path)
+        }
+        defer {
+            if storeUnreadable {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: storeDir.path)
+            }
+        }
         if !storeEntries.isEmpty {
             // Real shape: <accountUuid>/<orgUuid>/local_*.json, two levels.
             let orgDir = storeDir
@@ -252,6 +263,38 @@ import Testing
     }
 
     @Test
+    func noCodeListWhileDesktopRunningYieldsAbsent() async {
+        // A missing list directory holds nothing: the desktop app has opened no Code session, and the channel answers `absent` so that
+        // a session whose CLI process has exited leaves the board instead of staying frozen up to the frozen cap
+        // (design/agents/claude.md "Perception").
+        let host = AgentHostProcess(pid: 7001, launchTime: Date(timeIntervalSince1970: 1_783_000_000 - 120))
+        let evidence = await verdicts(
+            registryEntries: [],
+            livePIDs: [],
+            appRunning: StubAppRunning(host: host),
+            storeEntries: []
+        )
+
+        #expect(evidence.first?.liveness == .absent(.bestEffort))
+    }
+
+    @Test
+    func unreadableListWhileDesktopRunningLeavesTheGuiChannelSilent() async {
+        // A list directory that is there and cannot be listed: the GUI channel is silent, so the session is neither held nor declared
+        // ended while the desktop app runs (design/agents/claude.md "Perception").
+        let host = AgentHostProcess(pid: 7001, launchTime: Date(timeIntervalSince1970: 1_783_000_000 - 120))
+        let evidence = await verdicts(
+            registryEntries: [],
+            livePIDs: [],
+            appRunning: StubAppRunning(host: host),
+            storeEntries: [],
+            storeUnreadable: true
+        )
+
+        #expect(evidence.first?.liveness == .frozen)
+    }
+
+    @Test
     func desktopClosedYieldsAbsentEvenWhenInList() async {
         // List exists ≠ GUI open: after the app quits, list membership does not make a session reachable.
         let evidence = await verdicts(
@@ -292,11 +335,47 @@ import Testing
     }
 
     @Test(arguments: ["withGuiHost", "withoutGuiHost"])
-    func unavailableRegistryNarrowsToGuiFactsAndFreezesTheRest(scenario: String) async {
-        // Registry unavailable → the CLI channel is explicitly silent: sessions reachable via the GUI list still produce facts as usual
-        // (a deterministic signal, decoupled from the registry), and the other sessions merge into frozen — neither
-        // is judged neither present nor absent; a weak signal neither admits nor evicts. The host-less half of the narrowing: registry unavailable ∧
-        // GUI not running → all sessions frozen.
+    func missingRegistryLeavesTheGuiFactsAndReportsTheRestAbsent(scenario: String) async {
+        // Registry missing (no CLI session has written one, or the CLI version keeps none): the CLI channel holds nothing. Sessions the
+        // GUI list holds still produce evidence as usual, and a session it does not hold is absent, so nothing stays frozen on the
+        // board (design/agents/claude.md "Perception").
+        let round = await dualSourceRound(scenario: scenario, registry: .missing)
+
+        if round.hasGuiHost {
+            #expect(Set(round.evidence.map(\.sessionID)) == Set([round.guiSession, round.cliSession]))
+            #expect(round.evidence.first { $0.sessionID == round.guiSession }?.liveness == guiVerdict(round.host))
+            #expect(round.evidence.first { $0.sessionID == round.cliSession }?.liveness == .absent(.bestEffort))
+        } else {
+            #expect(round.evidence.count == 1)
+            #expect(round.evidence.first?.liveness == .absent(.bestEffort))
+        }
+    }
+
+    @Test(arguments: ["withGuiHost", "withoutGuiHost"])
+    func unreadableRegistryLeavesTheGuiFactsAndFreezesTheRest(scenario: String) async {
+        // Registry unreadable (entry files exist and none parses): the CLI channel is silent. Sessions the GUI list holds still produce
+        // evidence as usual, and the others merge into frozen: neither present nor absent is judged, and a weak signal neither admits
+        // nor evicts. Without the GUI host every session is frozen.
+        let round = await dualSourceRound(scenario: scenario, registry: .unreadable)
+
+        if round.hasGuiHost {
+            #expect(Set(round.evidence.map(\.sessionID)) == Set([round.guiSession, round.cliSession]))
+            #expect(round.evidence.first { $0.sessionID == round.guiSession }?.liveness == guiVerdict(round.host))
+            #expect(round.evidence.first { $0.sessionID == round.cliSession }?.liveness == .frozen)
+        } else {
+            #expect(round.evidence.count == 1)
+            #expect(round.evidence.first?.liveness == .frozen)
+        }
+    }
+
+    private enum RegistryState {
+        case missing, unreadable
+    }
+
+    /// One round over a GUI-listed session and a CLI-only session, with the registry `missing` (no directory) or `unreadable` (an entry
+    /// file that does not parse). Without the GUI host only the CLI-only session is probed.
+    private func dualSourceRound(scenario: String, registry: RegistryState) async
+        -> (evidence: [SessionLivenessEvidence], hasGuiHost: Bool, host: AgentHostProcess, guiSession: SessionID, cliSession: SessionID) {
         let hasGuiHost = scenario == "withGuiHost"
         let host = AgentHostProcess(pid: 7001, launchTime: Date(timeIntervalSince1970: 1_783_000_000 - 120))
         let guiSession = SessionID(product: .claudeCode, productSessionID: "gui")
@@ -308,22 +387,14 @@ import Testing
                     cliSession: URL(fileURLWithPath: "/tmp/cli.jsonl"),
                 ]
                 : [cliSession: URL(fileURLWithPath: "/tmp/cli.jsonl")],
-            registryEntries: [],
+            registryEntries: registry == .unreadable ? [("5001", ["foo": "bar"])] : [],
             livePIDs: [5001],
-            registryDirectoryExists: false,
+            registryDirectoryExists: registry != .missing,
             appRunning: StubAppRunning(host: hasGuiHost ? host : nil),
             storeEntries: hasGuiHost
                 ? [["cliSessionId": "gui", "title": "t", "cwd": "/p", "isArchived": false]]
                 : [])
-
-        if hasGuiHost {
-            #expect(Set(evidence.map(\.sessionID)) == Set([guiSession, cliSession]))
-            #expect(evidence.first { $0.sessionID == guiSession }?.liveness == guiVerdict(host))
-            #expect(evidence.first { $0.sessionID == cliSession }?.liveness == .frozen)
-        } else {
-            #expect(evidence.count == 1)
-            #expect(evidence.first?.liveness == .frozen)
-        }
+        return (evidence, hasGuiHost, host, guiSession, cliSession)
     }
 }
 

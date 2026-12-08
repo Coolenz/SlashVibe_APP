@@ -28,7 +28,8 @@ public struct SessionManifestEntry: Sendable, Equatable {
     /// against a true value before admission (the Claude registry branch takes the timestamp of the transcript's last turn row as authoritative).
     public var lastActivityAt: Date?
     /// The current persistent file path (rollout / transcript). Index-type sources may temporarily be unable to supply it (nil);
-    /// after a compaction rename the persistent index source delivers the new value.
+    /// after a compaction rename the persistent index source delivers the new value. A path whose file is not on disk, such as a
+    /// rollout the provider has compressed, is delivered as nil until the file is back.
     public var recordPath: URL?
     /// Archived on the provider side (threads.archived / GUI repo archive flag).
     public var isArchived: Bool

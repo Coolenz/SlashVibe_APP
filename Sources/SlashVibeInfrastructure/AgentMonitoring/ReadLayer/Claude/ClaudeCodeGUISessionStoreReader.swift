@@ -49,21 +49,6 @@ public struct ClaudeCodeGUISessionEntry: Sendable, Equatable {
     }
 }
 
-/// The complete output of one round of reading the GUI session store.
-public struct ClaudeGUISessionStoreSnapshot: Sendable, Equatable {
-    /// The Code list sessions of the read. `readSessions()` leaves archived ones out; `readAllSessions()` and the owners' snapshot
-    /// port include them, and a consumer that needs the unarchived list filters on `isArchived`.
-    public let entries: [ClaudeCodeGUISessionEntry]
-    /// Overall availability of the store: directory missing/unreadable → false (GUI not used or version changed),
-    /// and the caller handles it as an "empty member set" without throwing.
-    public let available: Bool
-
-    public init(entries: [ClaudeCodeGUISessionEntry], available: Bool) {
-        self.entries = entries
-        self.available = available
-    }
-}
-
 /// Reads the Claude desktop app's GUI session store
 /// (`~/Library/Application Support/Claude-3p/claude-code-sessions/
 /// <accountUuid>/<orgUuid>/local_*.json`).
@@ -73,7 +58,8 @@ public struct ClaudeGUISessionStoreSnapshot: Sendable, Equatable {
 /// - A single-file parse failure drops only that entry and does not drag down the whole round;
 /// - Archived sessions (`isArchived == true`) are excluded — aligned with Codex archive semantics, sessions removed
 ///   from the list take no part in the reachability judgment;
-/// - Directory missing → `available == false` (same semantics as `ClaudeSessionRegistryReader`).
+/// - The outcome of a read is an `AgentRead`: a missing directory is `missing` (the desktop app has written no list), a directory
+///   that is there and cannot be listed is `unreadable`, and a listed directory is `read`, with zero entries included.
 ///
 /// The CoWork list lives in `local-agent-mode-sessions/` (separate sandbox), outside this reader's
 /// scan scope — the path is pinned, so isolation needs no filtering logic.
@@ -90,23 +76,26 @@ public struct ClaudeCodeGUISessionStoreReader: @unchecked Sendable {
         self.fileManager = fileManager
     }
 
-    /// Read all Code list sessions (unarchived). `available == false` means the store as a whole is unavailable.
-    public func readSessions() -> ClaudeGUISessionStoreSnapshot {
-        let snapshot = readAllSessions()
-        return ClaudeGUISessionStoreSnapshot(
-            entries: snapshot.entries.filter { !$0.isArchived },
-            available: snapshot.available
-        )
+    /// Read the Code list sessions that are not archived, with how the read ended.
+    public func readSessions() -> AgentRead<[ClaudeCodeGUISessionEntry]> {
+        readAllSessions().map { $0.filter { !$0.isArchived } }
     }
 
-    /// Read all sessions (including archived). Archiving is the only removal signal of the manifest stream, and the GUI store source needs to see
-    /// archived entries to deliver "archived" to consumers; existing consumers (liveness / anchor derivation /
+    /// Read all sessions (including archived), with how the read ended. Archiving is the only removal signal of the manifest stream, and the
+    /// GUI store source needs to see archived entries to deliver "archived" to consumers; existing consumers (liveness / anchor derivation /
     /// jump executor) keep using the unarchived view of `readSessions()`.
-    public func readAllSessions() -> ClaudeGUISessionStoreSnapshot {
-        guard let accountDirs = try? fileManager.contentsOfDirectory(
-            at: directoryURL, includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]) else {
-            return ClaudeGUISessionStoreSnapshot(entries: [], available: false)
+    public func readAllSessions() -> AgentRead<[ClaudeCodeGUISessionEntry]> {
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: directoryURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return .missing
+        }
+        let accountDirs: [URL]
+        do {
+            accountDirs = try fileManager.contentsOfDirectory(
+                at: directoryURL, includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles])
+        } catch {
+            return .unreadable(reason: "directory not listed: \(error.localizedDescription)")
         }
 
         var entries: [ClaudeCodeGUISessionEntry] = []
@@ -132,7 +121,7 @@ public struct ClaudeCodeGUISessionStoreReader: @unchecked Sendable {
                 }
             }
         }
-        return ClaudeGUISessionStoreSnapshot(entries: entries, available: true)
+        return .read(entries)
     }
 
     /// `local_<uuid>` → `<uuid>`; no `local_` prefix or empty after stripping → nil.

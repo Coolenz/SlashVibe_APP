@@ -153,7 +153,8 @@ public actor SessionTokenUsageTracker {
             }
             return
         }
-        // A GUI-only session (recordPath == nil) has no transcript to derive.
+        // A session without a record file (recordPath == nil: a GUI-only session, or one whose file is not on disk) has no
+        // transcript to derive.
         guard let recordPath = entry.recordPath else { return }
 
         if let existing = tracked[key] {

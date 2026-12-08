@@ -36,14 +36,10 @@ public struct TailedFile {
     }
 
     /// Read the new complete lines since the last call (with their line-start offsets). Returns empty when there is no new data.
-    /// On file truncation (fileSize < offset) reset to 0 and re-read.
+    /// On file truncation (fileSize < offset) reset to 0 and re-read. Throws when the file cannot be opened or positioned.
     mutating func readNewLines() throws -> [TailedLine] {
-        let fileHandle: FileHandle
-        if let existing = try? FileHandle(forReadingFrom: url) {
-            fileHandle = existing
-        } else {
-            return []
-        }
+        // A file that cannot be opened throws before anything moves: the caller keeps the cursor and reads again next round.
+        let fileHandle = try FileHandle(forReadingFrom: url)
         defer { try? fileHandle.close() }
 
         let fileSize = UInt64(try fileHandle.seekToEnd())

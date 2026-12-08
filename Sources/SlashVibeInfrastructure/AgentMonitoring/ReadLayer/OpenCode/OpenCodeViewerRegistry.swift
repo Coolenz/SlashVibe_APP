@@ -50,6 +50,8 @@ public actor OpenCodeViewerRegistry {
     private let directoryURL: URL
     private let launchTime: @Sendable (Int32) -> ProcessLaunchTimeQuery
     private let fileManager: FileManager
+    /// The record files already reported as unreadable, each once until it reads again or disappears.
+    private var loggedUnreadableRecords: Set<String> = []
 
     public init(
         directoryURL: URL = AgentMonitorPaths.openCodeViewersDirectoryURL(),
@@ -61,14 +63,29 @@ public actor OpenCodeViewerRegistry {
         self.fileManager = fileManager
     }
 
-    /// Read the directory, validate and clean up stale records. Records whose query failed (`.unknown`) are conservatively kept but not trusted.
-    public func liveRecords() -> [OpenCodeViewerRecord] {
-        let names = (try? fileManager.contentsOfDirectory(atPath: directoryURL.path)) ?? []
+    /// Read the directory, validate and clean up stale records, with how the read ended. Records whose query failed (`.unknown`) are
+    /// conservatively kept but not trusted. A record that cannot be read is left out and logged once: one file is one TUI, and a TUI
+    /// still writing its record is read again next round.
+    public func liveRecords() -> AgentRead<[OpenCodeViewerRecord]> {
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: directoryURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return .missing
+        }
+        let names: [String]
+        do {
+            names = try fileManager.contentsOfDirectory(atPath: directoryURL.path)
+        } catch {
+            return .unreadable(reason: "directory not listed: \(error.localizedDescription)")
+        }
         var live: [OpenCodeViewerRecord] = []
+        var unreadable: Set<String> = []
         for name in names where name.hasSuffix(".json") && !name.hasSuffix(".cmd.json") {
             let url = directoryURL.appendingPathComponent(name)
+            // The TUI exited between the listing and this read.
+            guard fileManager.fileExists(atPath: url.path) else { continue }
             guard let data = fileManager.contents(atPath: url.path),
                   let record = try? JSONDecoder().decode(OpenCodeViewerRecord.self, from: data) else {
+                unreadable.insert(name)
                 continue
             }
             switch launchTime(record.pid) {
@@ -82,14 +99,18 @@ public actor OpenCodeViewerRegistry {
                 continue
             }
         }
-        return live
+        for name in unreadable.subtracting(loggedUnreadableRecords).sorted() {
+            SlashVibeLog.log("opencodeViewers record unreadable: \(name)", category: .agent, level: .warning)
+        }
+        loggedUnreadableRecords = unreadable
+        return .read(live)
     }
 
     /// Jump step one: select the TUI that performs the switch. The TUI showing that session first, otherwise the TUI that most recently switched
     /// sessions (a TUI can switch to sessions of any working directory).
     /// A TUI whose terminal is unrecognizable does not take part. Reads only holding records, not the session database.
     public func jumpTarget(sessionID: String) -> OpenCodeTUIJumpTarget? {
-        let candidates = liveRecords()
+        let candidates = (liveRecords().value ?? [])
             .compactMap { record in record.terminalAnchor.map { (record, $0) } }
             .sorted { $0.0.updatedAt > $1.0.updatedAt }
         guard let (record, anchor) = candidates.first(where: { $0.0.sessionID == sessionID }) ?? candidates.first else {

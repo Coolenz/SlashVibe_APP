@@ -11,7 +11,8 @@ import SlashVibeDomain
 ///   layer (the shared `PersistedSessionOwner` round, every 10s).
 /// - Change detection: no re-parse if both the `.blob` file name + mtime + size fingerprint in the cache directory and the Grok Bot run state are unchanged.
 /// - Format mismatch: this round is skipped as a whole (existing session cards are kept), logged by fixed category; the same cause is logged only once.
-/// - Cache directory missing: treated as Grok Bot not installed or never used, tracked sessions are ended, and no error is raised.
+/// - Cache directory missing: treated as Grok Bot not installed or never used, tracked sessions are ended, and no error is raised. The
+///   reader cannot tell an app update that moved the directory apart, so the end is logged with the number of bots it touched.
 public actor GrokBotIngress: PersistedSessionOwner {
 
     public nonisolated let batches: AsyncStream<[AgentObservation]>
@@ -239,6 +240,7 @@ public actor GrokBotIngress: PersistedSessionOwner {
         guard !tracked.isEmpty else { return }
         let batch = tracked.keys.map { ended(botID: $0, now: now) }
         tracked.removeAll()
+        logger.error("grok_cache_directory_missing ended=\(batch.count, privacy: .public)")
         continuation.yield(batch)
     }
 

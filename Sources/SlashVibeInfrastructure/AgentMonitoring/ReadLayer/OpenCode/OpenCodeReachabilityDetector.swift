@@ -16,17 +16,17 @@ public actor OpenCodeReachabilityDetector: ChannelProbe {
     public struct Snapshot: Sendable, Equatable {
         /// Whether the background service `opencode serve` runs.
         public let serviceRunning: Bool
-        /// The TUI holder records whose process is live, not ordered.
-        public let viewers: [OpenCodeViewerRecord]
+        /// The TUI holder records whose process is live, not ordered, with how the read ended.
+        public let viewers: AgentRead<[OpenCodeViewerRecord]>
 
-        public init(serviceRunning: Bool, viewers: [OpenCodeViewerRecord]) {
+        public init(serviceRunning: Bool, viewers: AgentRead<[OpenCodeViewerRecord]>) {
             self.serviceRunning = serviceRunning
             self.viewers = viewers
         }
 
         /// Whether an agent program runs (design/agents/opencode.md "Discovery"): a live TUI exists, including one parked on the
         /// home screen.
-        public var agentProgramRunning: Bool { !viewers.isEmpty }
+        public var agentProgramRunning: Bool { viewers.value?.isEmpty == false }
     }
 
     private let viewers: OpenCodeViewerRegistry
@@ -50,8 +50,8 @@ public actor OpenCodeReachabilityDetector: ChannelProbe {
         if !forceRefresh, let memoized = memo.memoized(now: now) {
             return memoized
         }
-        let liveViewers = await viewers.liveRecords()
-        let snapshot = Snapshot(serviceRunning: serviceDetector.isRunning(), viewers: liveViewers)
+        let read = await viewers.liveRecords()
+        let snapshot = Snapshot(serviceRunning: serviceDetector.isRunning(), viewers: read)
         memo.memoize(snapshot, now: now)
         return snapshot
     }
@@ -61,21 +61,24 @@ public actor OpenCodeReachabilityDetector: ChannelProbe {
     /// The one channel of the round for each target (design/agents/opencode.md "Perception"), a composition of two criteria:
     /// - No service: `absent(authoritative)` for every session, whatever the holding records say. The service is the turn executor;
     ///   when it is killed the zombie-turn check aborts the working turns.
-    /// - Service running and a TUI exists (including one parked on the home screen): every session is `held(bestEffort)` by the TUI
-    ///   showing it, else by the TUI that switched sessions most recently (the rule of jump TUI selection). An unrecognizable terminal
-    ///   only withholds the anchor; the holding fact stands.
-    /// - Service running and no TUI: `absent(bestEffort)`, so a session stays present only within the activity validity of live activity.
+    /// - Service running: the TUI records are decided by the shared decision on their read (`AgentRead.channelResult`). A directory
+    ///   the TUI plugin has not written holds nothing, so a session stays present only within the activity validity of live activity;
+    ///   one not read yet or not readable leaves the channel `silent`. With a TUI, including one parked on the home screen, every
+    ///   session is `held(bestEffort)` by the TUI showing it, else by the TUI that switched sessions most recently (the rule of jump
+    ///   TUI selection). An unrecognizable terminal only withholds the anchor; the holding fact stands.
     public func probe(_ targets: [LivenessProbeTarget]) async -> [SessionProbeResult] {
         let facts = await snapshot()
-        let holders = facts.serviceRunning ? facts.viewers.sorted { $0.updatedAt > $1.updatedAt } : []
+        guard facts.serviceRunning else {
+            return targets.map { SessionProbeResult(sessionID: $0.sessionID, channels: [.absent(.authoritative)]) }
+        }
 
         return targets.map { target in
-            let result: ProbeResult
-            if !facts.serviceRunning {
-                result = .absent(.authoritative)
-            } else if let holder = holders.first(where: { $0.sessionID == target.sessionID.productSessionID })
-                ?? holders.first {
-                result = .held(
+            let result = facts.viewers.channelResult(reliability: .bestEffort) { records in
+                let holders = records.sorted { $0.updatedAt > $1.updatedAt }
+                guard let holder = holders.first(where: { $0.sessionID == target.sessionID.productSessionID }) ?? holders.first else {
+                    return .absent(.bestEffort)
+                }
+                return .held(
                     AgentProcessIdentity(
                         pid: holder.pid,
                         launchTime: Date(timeIntervalSince1970: holder.startedAt / 1_000),
@@ -83,8 +86,6 @@ public actor OpenCodeReachabilityDetector: ChannelProbe {
                     ),
                     reliability: .bestEffort
                 )
-            } else {
-                result = .absent(.bestEffort)
             }
             return SessionProbeResult(sessionID: target.sessionID, channels: [result])
         }

@@ -32,8 +32,9 @@ public struct SessionLivenessEvidence: Sendable, Equatable {
 /// all converge into channel order and channel declarations. Production rules:
 /// - the array within a batch is keyed by `sessionID`, and each entry carries only that session's own verdict;
 /// - **channel weakening = that channel is `.silent`, and the merged output is `.frozen`** (the narrowing when the Claude registry is
-///   unavailable is expressed this way); omitting a session within a batch = the session is not in this source's coverage domain,
-///   not silence;
+///   is unavailable is expressed this way). A channel weakens when the files it reads are not readable or not read yet; a source the
+///   agent program has not written holds nothing (design/mechanisms.md "Liveness evidence source protocol");
+///   omitting a session within a batch = the session is not in this source's coverage domain, not silence;
 /// - no output for the whole round = source-unavailable narrowing: neither alive nor absent is sent, nothing is admitted or evicted,
 ///   and the next round decides again. A single channel weakening is not this case: the other channels still produce evidence.
 ///
