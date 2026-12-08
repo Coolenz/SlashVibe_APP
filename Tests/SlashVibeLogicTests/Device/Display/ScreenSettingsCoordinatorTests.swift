@@ -457,15 +457,21 @@ struct ScreenSettingsCoordinatorTests {
         #expect(patches.count == 2)
         #expect(patches[0] == patches[1])
 
-        transport.emitResponse(ScreenSettingsResponse(
+        let lateResponse = ScreenSettingsResponse(
             kind: .patchResult,
             status: .revisionConflict,
             requestID: patches[0].requestID,
             authoritativeSnapshot: ScreenSettingsSnapshot(revision: 3, values: settingsValues),
             fieldMask: .known,
             detail: 0
-        ))
-        try await Task.sleep(for: .milliseconds(20))
+        )
+        transport.emitResponse(lateResponse)
+        var quiet = 0
+        // wait-exempt: a quiet period: the snapshot stays as loaded for 20 ms after the late response.
+        while quiet < 20, await coordinator.snapshot() == loaded {
+            try await Task.sleep(for: .milliseconds(1))
+            quiet += 1
+        }
         #expect(await coordinator.snapshot() == loaded)
     }
 
@@ -588,8 +594,14 @@ struct ScreenSettingsCoordinatorTests {
     func unsolicitedSnapshotIsIgnored() async throws {
         let (coordinator, transport) = try await loadedCoordinator()
         let before = await coordinator.snapshot()
-        transport.emitResponse(okResponse(requestID: 0, revision: 999))
-        try await Task.sleep(for: .milliseconds(20))
+        let unsolicited = okResponse(requestID: 0, revision: 999)
+        transport.emitResponse(unsolicited)
+        var quiet = 0
+        // wait-exempt: a quiet period: the snapshot does not change for 20 ms after the unsolicited response.
+        while quiet < 20, await coordinator.snapshot() == before {
+            try await Task.sleep(for: .milliseconds(1))
+            quiet += 1
+        }
         #expect(await coordinator.snapshot() == before)
     }
 
@@ -761,16 +773,21 @@ private func retryingCoordinator(
 
 private func waitForSnapshot(
     _ coordinator: ScreenSettingsCoordinator,
-    where predicate: @escaping (ScreenSettingsSyncSnapshot) -> Bool
+    sourceLocation: SourceLocation = #_sourceLocation,
+    where predicate: @escaping @Sendable (ScreenSettingsSyncSnapshot) -> Bool
 ) async throws -> ScreenSettingsSyncSnapshot {
-    let clock = ContinuousClock()
-    let deadline = clock.now + .seconds(1)
-    while clock.now < deadline {
+    let matched = OSAllocatedUnfairLock<ScreenSettingsSyncSnapshot?>(initialState: nil)
+    let held = await eventuallyHolds(
+        "the settings snapshot reached the expected state",
+        sourceLocation: sourceLocation
+    ) {
         let snapshot = await coordinator.snapshot()
-        if predicate(snapshot) { return snapshot }
-        try await Task.sleep(for: .milliseconds(10))
+        guard predicate(snapshot) else { return false }
+        matched.withLock { $0 = snapshot }
+        return true
     }
-    throw SettingsTestError.timeout
+    guard held, let snapshot = matched.withLock({ $0 }) else { throw SettingsTestError.timeout }
+    return snapshot
 }
 
 private enum SettingsTestError: Error { case timeout }
@@ -884,15 +901,13 @@ private final class SettingsTransportSpy: ScreenSettingsTransport, @unchecked Se
         for continuation in targets { continuation.yield(response) }
     }
 
-    func waitForCommand(count: Int) async throws -> ScreenSettingsCommand {
-        let clock = ContinuousClock()
-        let deadline = clock.now + .seconds(1)
-        while clock.now < deadline {
-            if let command = lock.withLock({ storedCommands.count >= count ? storedCommands[count - 1] : nil }) {
-                return command
-            }
-            try await Task.sleep(for: .milliseconds(10))
+    func waitForCommand(
+        count: Int,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws -> ScreenSettingsCommand {
+        guard await eventuallyHolds(sourceLocation: sourceLocation, { self.commands.count >= count }) else {
+            throw SettingsTestError.timeout
         }
-        throw SettingsTestError.timeout
+        return lock.withLock { storedCommands[count - 1] }
     }
 }

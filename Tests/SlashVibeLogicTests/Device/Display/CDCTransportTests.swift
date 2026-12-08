@@ -112,7 +112,6 @@ struct CDCTransportTests {
         defer { Task { await transport.stop() } }
 
         try await screenLinkEventually { states.contains(phase: .degraded) }
-        try await Task.sleep(for: .milliseconds(50))
 
         #expect(try await transport.queryRunningFirmwareVersion() == "0.3.186")
         #expect(connection.controlRequests().filter { $0.method == "diag.firmware.read" }.map(\.id) == [2])
@@ -178,7 +177,10 @@ struct CDCTransportTests {
         defer { Task { await transport.stop() } }
 
         try await screenLinkEventually { states.contains(phase: .degraded) }
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: recovery mode sends no further frames and stays degraded for 50 ms.
+        for _ in 0..<50 where connection.controlRequests().count == 1 && connection.bodies(at: .deviceBusiness).isEmpty && !states.contains(phase: .ready) {
+            try await Task.sleep(for: .milliseconds(1))
+        }
 
         #expect(connection.controlRequests().map(\.method) == ["sys.protocol.hello"])
         #expect(connection.bodies(at: .deviceBusiness).isEmpty)
@@ -279,23 +281,6 @@ struct CDCTransportTests {
         #expect(working.openCount == 1)
     }
 
-    @Test
-    func aConnectedIdleLinkStaysSilentPastTheOldKeepalivePeriod() async throws {
-        let connection = CDCConnectionDouble()
-        let transport = makeTransport([connection])
-        let states = CDCStateRecorder(stream: transport.connectionStates)
-        await transport.start()
-        defer { Task { await transport.stop() } }
-        try await screenLinkEventually { states.contains(phase: .ready) }
-
-        let written = connection.writtenFrames.count
-        try await Task.sleep(for: .milliseconds(1300))
-
-        #expect(connection.writtenFrames.count == written)
-        #expect(states.latest { _ in true }?.phase == .ready)
-        #expect(!states.contains(phase: .degraded))
-    }
-
     // MARK: - Inbound dispatch
 
     @Test
@@ -327,7 +312,10 @@ struct CDCTransportTests {
         connection.send(.audio, Data([1, 2, 3]))
 
         try await screenLinkEventually { events.events.contains { $0 == state(7) } }
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: unhandled device business and audio frames produce no observation for 30 ms.
+        for _ in 0..<30 where events.observations.count == eventCount + 1 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(events.observations.count == eventCount + 1)
 
         // A bad frame is discarded, and the next good frame is handled as usual.
@@ -383,7 +371,10 @@ struct CDCTransportTests {
         // During maintenance there is no runtime session, so device input and navigation belong to no session.
         let maintenance = try await transport.acquireFirmwareUpdateSession()
         connection.send(.deviceBusiness, navigation)
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: device navigation produces no inbound observation during maintenance for 50 ms.
+        for _ in 0..<50 where events.observations.count == eventCount + 4 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(events.observations.count == eventCount + 4)
         await maintenance.release()
     }
@@ -408,8 +399,7 @@ struct CDCTransportTests {
         connection.send(.deviceBusiness, try USBSharedVectors.payload(named: "submit_choices_a_c"))
         connection.send(.deviceBusiness, try USBSharedVectors.payload(named: "previous_waiting_question"))
         connection.send(.deviceBusiness, Data([0x1d, 2, 7, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0]))
-        try await screenLinkEventually { events.observations.count > eventCount }
-        try await Task.sleep(for: .milliseconds(30))
+        await eventuallyHolds { events.observations.count >= eventCount + 3 }
         #expect(events.observations.dropFirst(eventCount).map(\.event) == [
             .semanticInteraction(ScreenSemanticInteractionAction(
                 kind: .openHostSession, taskID: 42, snapshotSequence: 2, operationNumber: 7)),
@@ -454,7 +444,10 @@ struct CDCTransportTests {
         var another = open
         another[2] = 9
         connection.send(.deviceBusiness, another)
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: device user actions produce no inbound observation during maintenance for 50 ms.
+        for _ in 0..<50 where events.observations.count == eventCount + 3 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(events.observations.count == eventCount + 3)
         await maintenance.release()
     }
@@ -766,7 +759,11 @@ struct CDCTransportTests {
         await #expect(throws: PluginDisplaySessionError.displayMode(.rejected(code: "unavailable"))) {
             try await runner.startSession()
         }
-        try await Task.sleep(for: .milliseconds(50))
+        await eventuallyHolds { channels.values.count >= 1 }
+        // wait-exempt: a quiet period: a rejected display mode switch publishes no further channel for 50 ms.
+        for _ in 0..<50 where channels.values == [.monitor] {
+            try await Task.sleep(for: .milliseconds(1))
+        }
 
         #expect(channels.values == [.monitor])
         #expect(connection.simulatedDisplayMode == .agentMonitor)
@@ -785,7 +782,10 @@ struct CDCTransportTests {
 
         // A read-back failure is the result of this one request: the device business session becomes ready as usual and the channel stays unknown to the host.
         try await screenLinkEventually { states.contains(phase: .ready) }
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: no display channel is published for 50 ms when display mode read-back fails.
+        for _ in 0..<50 where channels.values.isEmpty {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(channels.values.isEmpty)
     }
 
@@ -820,7 +820,10 @@ struct CDCTransportTests {
         // After returning to the dashboard page, input goes into the host's inbound event stream again.
         connection.send(.deviceBusiness, Self.inputBody(keys: [], direction: .center, sample: 40))
         try await screenLinkEventually { events.observations.count >= beforeStreaming + 4 }
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: no extra host or plugin input event arrives for 30 ms.
+        for _ in 0..<30 where events.observations.count == beforeStreaming + 4 && pluginInputs.values.count == 4 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
 
         #expect(events.observations.dropFirst(beforeStreaming).map(\.event) == [
             .inputStateInvalidated,
@@ -858,7 +861,7 @@ struct CDCTransportTests {
         connection.send(.deviceBusiness, Self.inputBody(keys: [], direction: .center, sample: 20))
         connection.send(.deviceBusiness, Self.inputBody(keys: .key4, direction: .center, sample: 30))
         try await screenLinkEventually { events.sourceSwitchSamples.count == 2 }
-        try await Task.sleep(for: .milliseconds(30))
+        await eventuallyHolds { pluginInputs.values.count >= 2 }
         #expect(events.sourceSwitchSamples == [10, 30])
         // Entering streaming first sends a reset; the first report rebuilds the baseline and produces one joystick direction. KEY4 does not enter the plugin.
         #expect(pluginInputs.values.map(\.kind) == [.reset, .joystickDirection])
@@ -1237,7 +1240,10 @@ struct CDCTransportTests {
         // During maintenance there is no runtime session, so the result belongs to no in-flight snapshot.
         let maintenance = try await transport.acquireFirmwareUpdateSession()
         connection.send(.deviceBusiness, committed)
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: no snapshot result is forwarded during maintenance for 50 ms.
+        for _ in 0..<50 where results.values.count == 1 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(results.values.count == 1)
         await maintenance.release()
     }

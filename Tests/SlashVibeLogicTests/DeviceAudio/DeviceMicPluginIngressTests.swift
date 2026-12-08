@@ -22,21 +22,6 @@ actor MicListenerProbe {
     }
 }
 
-private func waitUntil(
-    timeout: TimeInterval = 5,
-    _ condition: @escaping () async -> Bool
-) async throws {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(timeout))
-    while clock.now < deadline {
-        if await condition() {
-            return
-        }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    Issue.record("condition not met within \(timeout)s")
-}
-
 /// Three admission facts on the host side.
 struct MicAdmission: Sendable {
     var deviceMicrophone = true
@@ -76,11 +61,11 @@ struct DeviceMicPluginIngressTests {
         await environment.linkServer.emitMicCommand(
             .subscribeRequested(pluginID: "a.alpha", origin: .systemMic))
 
-        try await waitUntil {
+        await eventuallyHolds("the plugin receives the subscribed acknowledgement for systemMic") {
             await environment.linkServer.micNotices(to: "a.alpha")
                 == [.subscribed(format: .linear16Mono16k, origin: .systemMic)]
         }
-        try await waitUntil {
+        await eventuallyHolds("the listener roster includes the subscribed plugin") {
             await environment.listeners.listeners
                 == [DeviceMicListener(pluginID: "a.alpha", origin: .systemMic)]
         }
@@ -101,9 +86,7 @@ struct DeviceMicPluginIngressTests {
             .subscribeRequested(pluginID: "a.alpha", origin: origin))
 
         // Business rejection rather than disconnect: the plugin can retry.
-        try await waitUntil {
-            await environment.linkServer.micNotices(to: "a.alpha") == [.denied(reason)]
-        }
+        await eventuallyHolds { await environment.linkServer.micNotices(to: "a.alpha") == [.denied(reason)] }
         #expect(await environment.listeners.listeners.isEmpty)
     }
 
@@ -112,13 +95,13 @@ struct DeviceMicPluginIngressTests {
         let environment = await makeEnvironment()
         await environment.linkServer.emitMicCommand(
             .subscribeRequested(pluginID: "a.alpha", origin: .deviceMic))
-        try await waitUntil {
+        try #require(await eventuallyHolds("the plugin is registered as a deviceMic listener") {
             await environment.listeners.listeners == [DeviceMicListener(pluginID: "a.alpha", origin: .deviceMic)]
-        }
+        })
 
         await environment.linkServer.emitMicCommand(.unsubscribeRequested(pluginID: "a.alpha"))
 
-        try await waitUntil { await environment.listeners.listeners.isEmpty }
+        await eventuallyHolds { await environment.listeners.listeners.isEmpty }
         // A voluntary unsubscribe produces no termination notice.
         #expect(await environment.linkServer.micNotices(to: "a.alpha")
             == [.subscribed(format: .linear16Mono16k, origin: .deviceMic)])
@@ -132,21 +115,25 @@ struct DeviceMicPluginIngressTests {
             .subscribeRequested(pluginID: "a.alpha", origin: .deviceMic))
         await environment.linkServer.emitMicCommand(
             .subscribeRequested(pluginID: "b.beta", origin: .systemMic))
-        try await waitUntil {
+        try #require(await eventuallyHolds("both plugins are registered as listeners") {
             await environment.listeners.listeners == [
                 DeviceMicListener(pluginID: "a.alpha", origin: .deviceMic),
                 DeviceMicListener(pluginID: "b.beta", origin: .systemMic),
             ]
-        }
+        })
 
         await environment.ingress.handleDeviceUnavailable()
 
-        try await waitUntil {
+        await eventuallyHolds("the deviceMic subscriber receives the stopped notice") {
             await environment.linkServer.micNotices(to: "a.alpha")
                 == [.subscribed(format: .linear16Mono16k, origin: .deviceMic), .stopped(.deviceUnavailable)]
         }
         #expect(await environment.linkServer.micNotices(to: "b.beta")
             == [.subscribed(format: .linear16Mono16k, origin: .systemMic)])
+        await eventuallyHolds("the listener roster keeps only the systemMic subscriber") {
+            await environment.listeners.listeners
+                == [DeviceMicListener(pluginID: "b.beta", origin: .systemMic)]
+        }
         #expect(await environment.listeners.listeners
             == [DeviceMicListener(pluginID: "b.beta", origin: .systemMic)])
     }
@@ -156,14 +143,14 @@ struct DeviceMicPluginIngressTests {
         let environment = await makeEnvironment()
         await environment.linkServer.emitMicCommand(
             .subscribeRequested(pluginID: "a.alpha", origin: .deviceMic))
-        try await waitUntil {
+        try #require(await eventuallyHolds("the plugin is registered as a deviceMic listener") {
             await environment.listeners.listeners == [DeviceMicListener(pluginID: "a.alpha", origin: .deviceMic)]
-        }
+        })
 
         await environment.linkServer.emit(.closed(pluginID: "a.alpha"))
 
         // The subscriber process has exited: remove silently, with no termination notice.
-        try await waitUntil { await environment.listeners.listeners.isEmpty }
+        await eventuallyHolds { await environment.listeners.listeners.isEmpty }
         #expect(await environment.linkServer.micNotices(to: "a.alpha")
             == [.subscribed(format: .linear16Mono16k, origin: .deviceMic)])
     }

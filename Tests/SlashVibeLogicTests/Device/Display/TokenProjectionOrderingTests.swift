@@ -29,14 +29,11 @@ import Testing
         await quota.ingest(next)
         // Both running: Codex quota + Claude quota, with Claude moving to the second slot.
         await runtime.update([.claude, .codex])
-        var sawLatest = false
-        // The polling window must cover the stream projection scheduling delay under full load (concurrent test sharding), and exits on a hit.
-        for _ in 0..<300 {
-            if let last = await collected.last(), last.providers.map(\.billingKind) == [.fixed, .fixed],
-               last.providers.last?.expandedPrimaryValue == 10 { sawLatest = true; break }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(sawLatest)
+        try #require(await eventuallyHolds("the projection shows both fixed-billing providers with the updated Claude quota") {
+            guard let last = await collected.last() else { return false }
+            return last.providers.map(\.billingKind) == [.fixed, .fixed]
+                && last.providers.last?.expandedPrimaryValue == 10
+        })
         let checkpoint = await collected.count()
         await usage.release()
         try await Task.sleep(for: .milliseconds(150))

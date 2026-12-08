@@ -58,17 +58,10 @@ private struct StubViewRenderer: DevicePluginViewRenderer {
 
 private func waitUntil(
     timeout: TimeInterval = 5,
-    _ condition: @escaping () async -> Bool
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: @escaping @Sendable () async -> Bool
 ) async throws {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(timeout))
-    while clock.now < deadline {
-        if await condition() {
-            return
-        }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    Issue.record("condition not met within \(timeout)s")
+    await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation, condition)
 }
 
 /// Two rows of the logical-surface admission matrix: preview focus, non-preview.
@@ -357,7 +350,14 @@ struct DevicePluginDisplayCoordinatorTests {
             makeDisplayInput(kind: .joystickDirection, value: 2, element: 0, eventID: 1))
         await display.deliverDeviceInput(
             makeDisplayInput(kind: .key, value: 1, element: 2, eventID: 2))
-        try await Task.sleep(for: .milliseconds(100))
+        // wait-exempt: a quiet period: dropped input produces no delivery or violation for 100 ms.
+        for _ in 0..<100 {
+            let joysticks = await linkServer.sentJoystickEvents
+            let keys = await linkServer.sentKeyEvents
+            let violations = await linkServer.violations
+            if !joysticks.isEmpty || !keys.isEmpty || !violations.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await linkServer.sentJoystickEvents.isEmpty)
         #expect(await linkServer.sentKeyEvents.isEmpty)
         #expect(await linkServer.violations.isEmpty)
@@ -411,7 +411,11 @@ struct DevicePluginDisplayCoordinatorTests {
         }
         await display.deliverDeviceInput(
             makeDisplayInput(kind: .joystickDirection, value: 3, element: 0, eventID: 2))
-        try await Task.sleep(for: .milliseconds(100))
+        // wait-exempt: a quiet period: no second joystick event arrives after session end for 100 ms.
+        for _ in 0..<100 {
+            if await linkServer.joystickEvents(to: "a.alpha").count != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await linkServer.joystickEvents(to: "a.alpha").count == 1)
     }
 
@@ -474,7 +478,13 @@ struct DevicePluginDisplayCoordinatorTests {
             }
             await linkServer.emitFrame(
                 DevicePluginFrameEvent(pluginID: "a.alpha", jpeg: DevicePluginDisplayFrameFixture.baselineJPEG()))
-            try await Task.sleep(for: .milliseconds(150))
+            // wait-exempt: a quiet period: late frame within grace triggers no violation or submission for 150 ms.
+            for _ in 0..<150 {
+                let violations = await linkServer.violations
+                let submitted = await displaySink.submitted
+                if !violations.isEmpty || !submitted.isEmpty { break }
+                try await Task.sleep(for: .milliseconds(1))
+            }
             #expect(await linkServer.violations.isEmpty)
             #expect(await displaySink.submitted.isEmpty)
         }
@@ -758,10 +768,10 @@ struct DevicePluginDisplayCoordinatorTests {
         let activationsBeforeFrames = await displaySink.activateFPSRequests.count
 
         // Send a few more frames: every frame reaches the probe's throttle point.
-        for _ in 0..<3 {
+        for count in 1...3 {
             await linkServer.emitFrame(
                 DevicePluginFrameEvent(pluginID: "a.alpha", jpeg: DevicePluginDisplayFrameFixture.baselineJPEG()))
-            try await Task.sleep(for: .milliseconds(30))
+            try #require(await eventuallyHolds { await logicalSink.submitted.count == count })
         }
 
         #expect(await logicalSink.submitted.count >= 1)
@@ -790,7 +800,13 @@ struct DevicePluginDisplayCoordinatorTests {
         await displaySink.setActivation(.active(fps: 30, parameters: .current))
         let deviceActivations = await displaySink.activateFPSRequests.count
         await display.handleDisplayChannel(.plugin)
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: plugin channel edge opens no device session for 50 ms.
+        for _ in 0..<50 {
+            let activations = await displaySink.activateFPSRequests.count
+            let stopped = await linkServer.notices(to: "a.alpha").contains(.stopped(.deviceUnavailable))
+            if activations != deviceActivations || stopped { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
 
         #expect(await displaySink.activateFPSRequests.count == deviceActivations)
         #expect(await !linkServer.notices(to: "a.alpha").contains(.stopped(.deviceUnavailable)))
@@ -1205,7 +1221,7 @@ struct DevicePluginDisplayCoordinatorTests {
         await displaySink.setActivation(.active(fps: 30, parameters: .current))
 
         // The name screen's wait expires: it is still displaying on the inspection surface, and no name screen appears on the real device.
-        try await Task.sleep(for: .milliseconds(600))
+        await eventuallyHolds(timeout: .milliseconds(600)) { await states.latest()?.nameCard == nil }
         #expect(await states.latest()?.nameCard == nil)
         #expect(await states.latest()?.logicalHolder == "a.alpha")
 
@@ -1235,7 +1251,12 @@ struct DevicePluginDisplayCoordinatorTests {
         await linkServer.emitControl(.displayStartRequested(pluginID: "a.alpha", fps: 30))
         try await waitUntil { await states.latest()?.holder == "a.alpha" }
         await linkServer.emitFrame(DevicePluginFrameEvent(pluginID: "a.alpha", jpeg: jpeg))
-        try await Task.sleep(for: .milliseconds(50))
+        var held = 0
+        // wait-exempt: a quiet period: within the name screen's dwell period the plugin's frame stays held for 50 ms.
+        while held < 50, await displaySink.submitted.count == 1 {
+            try await Task.sleep(for: .milliseconds(1))
+            held += 1
+        }
 
         // Within the dwell period: the device shows the name screen frame, and the plugin's frames are held back first.
         #expect(await displaySink.submitted.count == 1)
@@ -1388,7 +1409,14 @@ struct DevicePluginDisplayCoordinatorTests {
             kind: .reset, value: 0, element: 0, eventID: 1, generation: 4))
         await display.deliverDeviceInput(makeDisplayInput(
             kind: .key, value: 1, element: 2, eventID: 2, generation: 4))
-        try await Task.sleep(for: .milliseconds(100))
+        // wait-exempt: a quiet period: queued input is not delivered while activation is held for 100 ms.
+        for _ in 0..<100 {
+            let keys = await linkServer.sentKeyEvents
+            let joysticks = await linkServer.sentJoystickEvents
+            let notices = await linkServer.sentNotices
+            if !keys.isEmpty || !joysticks.isEmpty || !notices.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await linkServer.sentKeyEvents.isEmpty)
         #expect(await linkServer.sentJoystickEvents.isEmpty)
         #expect(await linkServer.sentNotices.isEmpty)
@@ -1452,7 +1480,13 @@ struct DevicePluginDisplayCoordinatorTests {
         // Input inside the window is not given to A (already yielded) nor made up for B (the session is not established yet).
         await display.deliverDeviceInput(makeDisplayInput(
             kind: .key, value: 1, element: 2, eventID: 11, generation: 3))
-        try await Task.sleep(for: .milliseconds(100))
+        // wait-exempt: a quiet period: handover window drops input without delivery for 100 ms.
+        for _ in 0..<100 {
+            let keys = await linkServer.sentKeyEvents
+            let joysticks = await linkServer.sentJoystickEvents
+            if !keys.isEmpty || !joysticks.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await linkServer.sentKeyEvents.isEmpty)
         #expect(await linkServer.sentJoystickEvents.isEmpty)
 
@@ -1505,7 +1539,11 @@ struct DevicePluginDisplayCoordinatorTests {
         // Input inside the window is dropped directly: the device may still be streaming, and the plugin session has ended.
         await display.deliverDeviceInput(makeDisplayInput(
             kind: .key, value: 1, element: 1, eventID: 31, generation: 3))
-        try await Task.sleep(for: .milliseconds(100))
+        // wait-exempt: a quiet period: leaving window drops input without delivery for 100 ms.
+        for _ in 0..<100 {
+            if await !linkServer.sentKeyEvents.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await linkServer.sentKeyEvents.isEmpty)
 
         // Switching the selected source inside the window: the invitation is deferred until settling, and the plugin's application at this moment gets a business rejection.
@@ -1513,7 +1551,11 @@ struct DevicePluginDisplayCoordinatorTests {
         let announced = await linkServer.displayAvailableSent.count
         await display.selectNextSource()
         await display.selectNextSource()
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: displayAvailable invitation stays deferred during leaving for 50 ms.
+        for _ in 0..<50 {
+            if await linkServer.displayAvailableSent.count != announced { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await linkServer.displayAvailableSent.count == announced)
         await linkServer.emitControl(.displayStartRequested(pluginID: "b.beta", fps: 30))
         try await waitUntil {
@@ -1578,7 +1620,13 @@ struct DevicePluginDisplayCoordinatorTests {
         await linkServer.emitControl(.displayStartRequested(pluginID: "a.alpha", fps: 30))
         try await waitUntil { await displaySink.activationHeldCount == 1 }
         await display.handleDisplayChannel(.monitor)
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: monitor transition during re-authorization triggers no reclaim for 50 ms.
+        for _ in 0..<50 {
+            let deactivates = await displaySink.deactivateCount
+            let stopped = await linkServer.notices(to: "a.alpha").contains(.stopped(.deviceUnavailable))
+            if deactivates != 0 || stopped { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await displaySink.deactivateCount == 0)
         #expect(await linkServer.notices(to: "a.alpha").contains(.stopped(.deviceUnavailable)) == false)
 

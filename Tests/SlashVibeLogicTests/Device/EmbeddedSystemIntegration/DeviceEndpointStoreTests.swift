@@ -113,7 +113,10 @@ struct DeviceEndpointStoreTests {
         try await eventually { simulated.bindingGeneration == nil }
         simulated.emit(.physicalInput(physicalInput(.key3Down, sequence: 3)), generation: simulatedGeneration)
         simulated.emit(.physicalInput(physicalInput(.key3Up, sequence: 4)), generation: simulatedGeneration)
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: stale simulated keys produce no event for 50 ms.
+        for _ in 0..<50 where physicalControlEvents == [.dismissSelected] {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(physicalControlEvents == [.dismissSelected])
 
         await coordinator.stop()
@@ -188,7 +191,10 @@ struct DeviceEndpointStoreTests {
         try await eventually { events == [.pressSecondary] }
         transport.emit(ScreenConnectionState(phase: .disconnected, bindingGeneration: generation))
         try await eventually { coordinator.connectionState.phase == .disconnected }
-        try await Task.sleep(for: .milliseconds(1100))
+        // wait-exempt: a quiet period: the keys held across the disconnect raise no event for 1100 ms, past the gesture timers.
+        for _ in 0..<110 where stops == 0 && events == [.pressSecondary] {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         #expect(stops == 0)
         #expect(events == [.pressSecondary])
         await coordinator.stop()
@@ -209,7 +215,8 @@ struct DeviceEndpointStoreTests {
         ))
         try await eventually { replayCoordinator.connectionState.phase == .ready }
         replayTransport.emit(.physicalInput(physicalInput(.key2Down)), generation: oldGeneration)
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: a held key raises no event for 50 ms.
+        for _ in 0..<50 where replayEvents.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
         #expect(replayEvents.isEmpty)
         replayTransport.emit(ScreenConnectionState(phase: .disconnected, bindingGeneration: oldGeneration))
         try await eventually { replayCoordinator.connectionState.phase == .disconnected }
@@ -220,7 +227,8 @@ struct DeviceEndpointStoreTests {
         try await eventually { replayCoordinator.connectionState.bindingGeneration == newGeneration }
         replayTransport.emit(.physicalInput(physicalInput(.key2Up)), generation: oldGeneration)
         replayTransport.emit(.physicalInput(physicalInput(.key2Up)), generation: newGeneration)
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: the releases raise no event for 50 ms.
+        for _ in 0..<50 where replayEvents.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
         #expect(replayEvents.isEmpty)
         replayTransport.emit(.physicalInput(physicalInput(.key2Down, sequence: 3)), generation: newGeneration)
         replayTransport.emit(.physicalInput(physicalInput(.key2Up, sequence: 4)), generation: newGeneration)
@@ -291,7 +299,6 @@ struct DeviceEndpointStoreTests {
 
         transport.emit(.physicalInput(physicalInput(.key1Down)), generation: generation1)
         transport.emit(.physicalInput(physicalInput(.key1Up)), generation: generation1)
-        try await Task.sleep(for: .milliseconds(30))
         #expect(physicalControlEvents == [
             .pushToTalkPressed,
             .pressSecondary,
@@ -381,7 +388,10 @@ struct DeviceEndpointStoreTests {
             bindingGeneration: EndpointBindingGeneration(rawValue: 1),
             reason: "late disconnected"
         ))
-        try await Task.sleep(for: .milliseconds(100))
+        // wait-exempt: a quiet period: stale-generation states do not change coordinator state for 100 ms.
+        for _ in 0..<100 where coordinator.connectionState.phase == .ready && publisher.publishCallCount == publishesBeforeStaleStates {
+            try await Task.sleep(for: .milliseconds(1))
+        }
 
         #expect(coordinator.connectionState.phase == .ready)
         #expect(coordinator.connectionState.bindingGeneration == currentGeneration)
@@ -444,7 +454,10 @@ struct DeviceEndpointStoreTests {
         ))
         try await eventually { coordinator.connectionState.bindingGeneration == secondGeneration }
         transport.flushQueuedInbound()
-        try await Task.sleep(for: .milliseconds(100))
+        // wait-exempt: a quiet period: queued old-generation inbound does not set navigationState for 100 ms.
+        for _ in 0..<100 where coordinator.navigationState == nil {
+            try await Task.sleep(for: .milliseconds(1))
+        }
 
         #expect(coordinator.navigationState == nil)
         #expect(coordinator.displayState.connection.phase == .ready)
@@ -474,7 +487,7 @@ struct DeviceEndpointStoreTests {
             deviceInfo: deviceInfo(),
             bindingGeneration: generation
         ))
-        try await Task.sleep(for: .milliseconds(50))
+        try await eventually { coordinator.connectionState.phase == .ready }
         let navigation = DisplayNavigationState(
             page: .detail, detailTaskID: 101, viewedSnapshotNumber: 41)
         transport.emit(.navigationState(navigation), generation: generation)
@@ -584,7 +597,10 @@ struct DeviceEndpointStoreTests {
             taskID: taskID,
             snapshotSequence: published.sequence
         )), generation: generation)
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: focus is not restored while the jump is still in flight for 30 ms.
+        for _ in 0..<30 where focus.activatedProcessIdentifiers.isEmpty {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(focus.activatedProcessIdentifiers.isEmpty)
 
         jumpPort.complete()
@@ -595,7 +611,10 @@ struct DeviceEndpointStoreTests {
             taskID: taskID,
             snapshotSequence: published.sequence
         )), generation: generation)
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: a duplicate return does not restore focus again for 30 ms.
+        for _ in 0..<30 where focus.activatedProcessIdentifiers == [42] {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(focus.activatedProcessIdentifiers == [42])
     }
 
@@ -655,7 +674,10 @@ struct DeviceEndpointStoreTests {
         #expect(focus.capturedAnchors == [anchor])
 
         transport.emit(.hostScroll(scrolling), generation: generation)
-        try await Task.sleep(for: .milliseconds(40))
+        // wait-exempt: a quiet period: scroll does not move before the jump completes for 40 ms.
+        for _ in 0..<40 where scroll.pixels.isEmpty && scroll.preparations == 0 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(scroll.pixels.isEmpty)
         #expect(scroll.preparations == 0)
         jumpPort.complete()
@@ -669,7 +691,10 @@ struct DeviceEndpointStoreTests {
             transport.emit(
                 .hostScroll(HostScrollDirective(direction: .up, target: scrolling.target)),
                 generation: generation)
-            try await Task.sleep(for: .milliseconds(40))
+            // wait-exempt: a quiet period: scroll does not move after leaving detail for 40 ms.
+            for _ in 0..<40 where scroll.pixels.count == count && focus.activatedProcessIdentifiers.isEmpty {
+                try await Task.sleep(for: .milliseconds(1))
+            }
             #expect(scroll.pixels.count == count)
             #expect(focus.activatedProcessIdentifiers.isEmpty)
         }
@@ -682,7 +707,10 @@ struct DeviceEndpointStoreTests {
         // A later DETAIL report must not restore the old host ownership.
         transport.emit(.navigationState(detailNavigation), generation: generation)
         transport.emit(.hostScroll(scrolling), generation: generation)
-        try await Task.sleep(for: .milliseconds(40))
+        // wait-exempt: a quiet period: a later detail report does not resume scrolling for 40 ms.
+        for _ in 0..<40 where scroll.pixels.count == count {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(scroll.pixels.count == count)
 
         // A second explicit right swipe grants ownership only after its jump.
@@ -693,7 +721,10 @@ struct DeviceEndpointStoreTests {
         transport.emit(
             .hostScroll(HostScrollDirective(direction: .up, target: scrolling.target)),
             generation: generation)
-        try await Task.sleep(for: .milliseconds(40))
+        // wait-exempt: a quiet period: scroll waits for the second jump to complete for 40 ms.
+        for _ in 0..<40 where scroll.pixels.count == count {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(scroll.pixels.count == count)
         jumpPort.complete()
         try await eventually { scroll.pixels.count > count }
@@ -760,7 +791,10 @@ struct DeviceEndpointStoreTests {
         // Regular open: success is returned only after the jump completes.
         transport.emit(open(8), generation: generation)
         try await eventually { jumpPort.openedAnchors == [anchor] }
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: no open outcome is sent before the jump completes for 30 ms.
+        for _ in 0..<30 where transport.userActionResults.count == 2 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(transport.userActionResults.count == 2)
         jumpPort.complete()
         try await eventually { transport.userActionResults.count == 3 }
@@ -774,7 +808,10 @@ struct DeviceEndpointStoreTests {
                 operationNumber: operation))
         }
         transport.emit(returned(7), generation: generation)
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: a mismatched return does not restore focus for 30 ms.
+        for _ in 0..<30 where focus.activatedProcessIdentifiers.isEmpty {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(focus.activatedProcessIdentifiers.isEmpty)
         transport.emit(returned(8), generation: generation)
         try await eventually { focus.activatedProcessIdentifiers == [42] }
@@ -905,7 +942,10 @@ struct DeviceEndpointStoreTests {
             waitingID: oldInteraction.waitingID,
             optionID: oldOption.id
         )), generation: generation)
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: replaced question or option produces no submission for 30 ms.
+        for _ in 0..<30 where responsePort.submissions.isEmpty {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(responsePort.submissions.isEmpty)
 
         transport.emit(.semanticInteraction(ScreenSemanticInteractionAction(
@@ -968,7 +1008,10 @@ struct DeviceEndpointStoreTests {
             optionID: currentOption.id
         )
         transport.emit(.semanticInteraction(action), generation: oldGeneration)
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: previous-generation option submit produces no submission for 30 ms.
+        for _ in 0..<30 where responsePort.submissions.isEmpty {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(responsePort.submissions.isEmpty)
         transport.emit(.semanticInteraction(action), generation: currentGeneration)
         try await eventually { responsePort.submissions.count == 1 }
@@ -1029,7 +1072,10 @@ struct DeviceEndpointStoreTests {
         let expectedOptionID = try #require(writableQuestionOptionID(for: presence, optionKey: "second"))
         #expect(responsePort.submissions.last?.answers.first?.value == .singleChoice(
             optionID: expectedOptionID, freeformText: nil))
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: a successful submit sends no user action result for 30 ms.
+        for _ in 0..<30 where transport.userActionResults.count == 2 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(transport.userActionResults.count == 2)
         await coordinator.stop()
     }
@@ -1066,7 +1112,10 @@ struct DeviceEndpointStoreTests {
         // The candidate is not on a published question: no round is opened and no result is written.
         coordinator.beginScreenOtherDictation(USBInputReport.OtherCandidate(
             waitingID: interaction.waitingID &+ 1, optionID: otherOption.id, round: 9))
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: a rejected candidate opens no round and writes no result for 30 ms.
+        for _ in 0..<30 where dictation.starts == 0 && transport.otherDictationResults.isEmpty {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(dictation.starts == 0)
         #expect(transport.otherDictationResults.isEmpty)
 
@@ -1095,7 +1144,10 @@ struct DeviceEndpointStoreTests {
         // When a recording already exists this press only stops the old recording: the new candidate is not confirmed.
         dictation.nextStart = .stoppedPrevious
         coordinator.beginScreenOtherDictation(candidate)
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: stopping the previous recording confirms no new candidate for 30 ms.
+        for _ in 0..<30 where transport.otherDictationResults.count == 4 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(dictation.starts == 3)
         #expect(transport.otherDictationResults.count == 4)
         await coordinator.stop()
@@ -1325,15 +1377,12 @@ struct DeviceEndpointStoreTests {
     }
 
     private func eventually(
-        timeout: TimeInterval = 2,
-        condition: @escaping () async -> Bool
+        sourceLocation: SourceLocation = #_sourceLocation,
+        condition: @escaping @MainActor () async -> Bool
     ) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
+        await eventuallyHolds(sourceLocation: sourceLocation) {
+            await condition()
         }
-        Issue.record("Condition not met before timeout")
     }
 }
 

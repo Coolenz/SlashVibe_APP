@@ -94,10 +94,8 @@ struct MicFirmwareUpdateTests {
         let pair = makeCoordinator(session: session, journal: journal, timeout: .seconds(30), stableDuration: .seconds(20))
         let imageURL = fixture.image
         let installation = Task { try await pair.device.install(target: target, imageURL: imageURL) }
-        for _ in 0..<200 {
-            if await session.endCount == 1 { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        defer { installation.cancel() }
+        try #require(await eventuallyHolds { await session.endCount == 1 })
         installation.cancel()
         await #expect(throws: CancellationError.self) { try await installation.value }
         #expect(await session.endCount == 1)
@@ -283,13 +281,14 @@ struct MicFirmwareUpdateTests {
         #expect(await session.aborts == 0)
     }
 
-    private func waitForWorkflow(_ workflow: DeviceFirmwareWorkflowCoordinator) async throws -> DeviceFirmwareWorkflowSnapshot {
-        for _ in 0..<400 {
-            let result = await workflow.snapshot()
-            if !result.isWorking { return result }
-            try await Task.sleep(for: .milliseconds(10))
+    private func waitForWorkflow(
+        _ workflow: DeviceFirmwareWorkflowCoordinator,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws -> DeviceFirmwareWorkflowSnapshot {
+        guard await eventuallyHolds(sourceLocation: sourceLocation, { !(await workflow.snapshot().isWorking) }) else {
+            throw DeviceFirmwareUpdateError.invalidRequest("Workflow did not terminate")
         }
-        throw DeviceFirmwareUpdateError.invalidRequest("Workflow did not terminate")
+        return await workflow.snapshot()
     }
 
     /// When the device is not idle (in the middle of a previous OTA), direct install is explicitly rejected and does not blindly stack writes.
@@ -501,19 +500,13 @@ struct MicFirmwareUpdateTests {
             controller: controller, display: display,
             controllerSettleTimeout: .seconds(5), controllerPollInterval: .milliseconds(10))
         try await workflow.startStagedUpdate(files: [.tx: stagedPackage(fixture)])
-        for _ in 0..<200 {
-            if await controller.checks > 0 { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try #require(await eventuallyHolds { await controller.checks > 0 })
         #expect(await workflow.snapshot().phase == .waitingForController)
         #expect(await session.queryCount == 0)
         #expect(await session.endCount == 0)
         await #expect(throws: ScreenFirmwareDeviceRestartError.operationAlreadyInProgress) { try await pair.screen.restartCurrentDevice() }
         await workflow.cancelWaiting()
-        for _ in 0..<200 {
-            if await workflow.snapshot().phase == .idle { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        await eventuallyHolds { await workflow.snapshot().phase == .idle }
         #expect(await workflow.snapshot().phase == .idle)
         #expect(await session.endCount == 0)
     }
@@ -529,16 +522,10 @@ struct MicFirmwareUpdateTests {
             controller: controller, display: WorkflowDisplayDouble(),
             controllerSettleTimeout: .seconds(5), controllerPollInterval: .milliseconds(10))
         try await workflow.startStagedUpdate(files: [.tx: stagedPackage(fixture)])
-        for _ in 0..<200 {
-            if await controller.checks > 0 { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try #require(await eventuallyHolds { await controller.checks > 0 })
         #expect(await session.endCount == 0)
         await controller.connect()
-        for _ in 0..<500 {
-            if await workflow.snapshot().phase == .succeeded { break }
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try #require(await eventuallyHolds { await workflow.snapshot().phase == .succeeded })
         #expect(await workflow.snapshot().completedTargets == [.tx])
         #expect(await session.endCount == 1)
         await workflow.refresh()

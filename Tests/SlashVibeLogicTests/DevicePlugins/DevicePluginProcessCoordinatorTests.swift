@@ -151,17 +151,10 @@ struct ProcessEnvironment {
 
 private func waitUntil(
     timeout: TimeInterval = 5,
-    _ condition: @escaping () async -> Bool
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: @escaping @Sendable () async -> Bool
 ) async throws {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(timeout))
-    while clock.now < deadline {
-        if await condition() {
-            return
-        }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    Issue.record("condition not met within \(timeout)s")
+    await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation, condition)
 }
 
 // MARK: - Suite
@@ -277,7 +270,13 @@ struct DevicePluginProcessCoordinatorTests {
 
         // Already enabled is idempotent: if the process is alive, nothing is done.
         await environment.coordinator.reconcile("a.alpha")
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: no second launch or termination arrives for 50 ms.
+        for _ in 0..<50 {
+            let launched = await environment.processHost.launchCount()
+            let terminated = await environment.processHost.terminatedPluginIDs
+            if launched != 1 || !terminated.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await environment.processHost.launchCount() == 1)
         #expect(await environment.processHost.terminatedPluginIDs.isEmpty)
     }
@@ -354,7 +353,12 @@ struct DevicePluginProcessCoordinatorTests {
         #expect(await environment.processHost.forceTerminatedPluginIDs.isEmpty)
 
         await environment.processHost.simulateExitOfLastLaunch(status: 0)
-        try await Task.sleep(for: .milliseconds(50))
+        await eventuallyHolds { await environment.coordinator.currentPids().isEmpty }
+        // wait-exempt: a quiet period: no restart triggers after stop exit for 50 ms.
+        for _ in 0..<50 {
+            if await environment.processHost.launchCount() != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         // A stop does not trigger any restart path.
         #expect(await environment.processHost.launchCount() == 1)
         #expect(await environment.states.latestPhase("a.alpha") == .disabled)
@@ -373,7 +377,12 @@ struct DevicePluginProcessCoordinatorTests {
         try await waitUntil { await environment.states.latestPhase("a.alpha") == .disabled }
 
         await environment.processHost.simulateExitOfLastLaunch(status: 15)
-        try await Task.sleep(for: .milliseconds(50))
+        await eventuallyHolds { await environment.coordinator.currentPids().isEmpty }
+        // wait-exempt: a quiet period: no relaunch triggers after stop exit for 50 ms.
+        for _ in 0..<50 {
+            if await environment.processHost.launchCount() != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await environment.processHost.launchCount() == 1)
     }
 
@@ -396,7 +405,12 @@ struct DevicePluginProcessCoordinatorTests {
         try await waitUntil { await environment.processHost.terminatedPluginIDs == ["a.alpha"] }
         await environment.processHost.simulateExitOfLastLaunch(status: 15)
         await adoptTask.value
-        try await Task.sleep(for: .milliseconds(50))
+        await eventuallyHolds { await environment.coordinator.currentPids().isEmpty }
+        // wait-exempt: a quiet period: no relaunch triggers after stop-on-birth exit for 50 ms.
+        for _ in 0..<50 {
+            if await environment.processHost.launchCount() != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await environment.processHost.launchCount() == 1)
         try await waitUntil { await environment.states.latestPhase("a.alpha") == .disabled }
     }
@@ -416,8 +430,14 @@ struct DevicePluginProcessCoordinatorTests {
         // Disable during backoff: invalidate the queued launch, with no process and nothing to wait for.
         await setEnabled(environment, "a.alpha", false)
         try await waitUntil { await environment.states.latestPhase("a.alpha") == .disabled }
+        let publishesBefore = await environment.states.states.count
         await nap.release(of: 0.5)
-        try await Task.sleep(for: .milliseconds(50))
+        await eventuallyHolds { await environment.states.states.count > publishesBefore }
+        // wait-exempt: a quiet period: no queued launch fires after backoff release for 50 ms.
+        for _ in 0..<50 {
+            if await environment.processHost.launchCount() != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await environment.processHost.launchCount() == 1)
         #expect(await environment.states.latestPhase("a.alpha") == .disabled)
     }
@@ -480,7 +500,11 @@ struct DevicePluginProcessCoordinatorTests {
         await adopt(environment, "a.alpha")
 
         try await waitUntil { await environment.states.latestPhase("a.alpha") == .launchFailed }
-        try await Task.sleep(for: .milliseconds(100))
+        // wait-exempt: a quiet period: no automatic retry launches for 100 ms.
+        for _ in 0..<100 {
+            if await environment.processHost.launchAttempts != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         // A persistent failure is not retried automatically: only when the user clicks restart does it start over, and the enablement state does not change.
         #expect(await environment.processHost.launchAttempts == 1)
 
@@ -611,9 +635,17 @@ struct DevicePluginProcessCoordinatorTests {
         let environment = await makeEnvironment(plugin: try makePlugin(id: "a.alpha"))
         try await launchEnabled(environment, "a.alpha")
 
+        let publishesBefore = await environment.states.states.count
         await environment.processHost.simulateExit(
             DevicePluginExitEvent(pluginID: "a.alpha", pid: 999_999, terminationStatus: 1))
-        try await Task.sleep(for: .milliseconds(50))
+        await eventuallyHolds { await environment.states.states.count > publishesBefore }
+        // wait-exempt: a quiet period: stale exit triggers no phase change or relaunch for 50 ms.
+        for _ in 0..<50 {
+            let phase = await environment.states.latestPhase("a.alpha")
+            let count = await environment.processHost.launchCount()
+            if phase != .waitingForConnection || count != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
 
         #expect(await environment.states.latestPhase("a.alpha") == .waitingForConnection)
         #expect(await environment.processHost.launchCount() == 1)
@@ -661,7 +693,11 @@ struct DevicePluginProcessCoordinatorTests {
         await environment.processHost.simulateExitOfLastLaunch(status: 15)
         await haltTask.value
         // No automatic launch after exit: the enablement state has not changed, and it is released once orchestration has swapped the directory.
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: no automatic launch happens while relaunch is held for 50 ms.
+        for _ in 0..<50 {
+            if await environment.processHost.launchCount() != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await environment.processHost.launchCount() == 1)
 
         await environment.inputs.replace(try makePlugin(id: "a.alpha", version: "2.0.0"))
@@ -684,9 +720,10 @@ struct DevicePluginProcessCoordinatorTests {
         await setEnabled(environment, "a.alpha", false)
         try await waitUntil { await environment.states.latestPhase("a.alpha") == .disabled }
         await environment.processHost.setLaunchError(.entryNotFound("/tmp/sv-process-tests/missing.sh"))
+        let publishesBefore = await environment.states.states.count
         await environment.processHost.openLaunchGate()
         await adoptTask.value
-        try await Task.sleep(for: .milliseconds(50))
+        await eventuallyHolds { await environment.states.states.count > publishesBefore }
         #expect(await environment.states.latestPhase("a.alpha") == .disabled)
 
         await environment.processHost.setLaunchError(nil)
@@ -720,7 +757,11 @@ struct DevicePluginProcessCoordinatorTests {
         await environment.coordinator.forget("a.alpha")
         try await waitUntil { await environment.states.latest("a.alpha") == nil }
         await environment.coordinator.reconcile("a.alpha")
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: forgotten plugin does not launch on reconcile for 50 ms.
+        for _ in 0..<50 {
+            if await environment.processHost.launchCount() != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await environment.processHost.launchCount() == 1)
     }
 
@@ -745,8 +786,13 @@ struct DevicePluginProcessCoordinatorTests {
         try await waitUntil { await environment.processHost.forceTerminatedPluginIDs == ["a.alpha"] }
         await environment.processHost.simulateExitOfLastLaunch(status: 9)
         await stopAllTask.value
+        await eventuallyHolds { await environment.coordinator.currentPids().isEmpty }
         // No revival after exit.
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: no revival launch occurs after stopAll exit for 50 ms.
+        for _ in 0..<50 {
+            if await environment.processHost.launchCount() != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await environment.processHost.launchCount() == 1)
     }
 }
@@ -769,7 +815,11 @@ extension DevicePluginProcessCoordinatorTests {
 
         try await waitUntil { await environment.states.latestPhase("a.alpha") == .launchFailed }
         #expect(await environment.states.latest("a.alpha")?.failure == .crashLoop(crashes: 3))
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: no further restart fires after crash limit for 50 ms.
+        for _ in 0..<50 {
+            if await environment.processHost.launchCount() != 3 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await environment.processHost.launchCount() == 3)
 
         await environment.coordinator.restart("a.alpha")
@@ -795,7 +845,12 @@ extension DevicePluginProcessCoordinatorTests {
 
         try await waitUntil { await environment.states.latestPhase("a.alpha") == .launchFailed }
         #expect(await environment.states.latest("a.alpha")?.failure == .notReady(timeoutSeconds: 7))
-        try await Task.sleep(for: .milliseconds(50))
+        await eventuallyHolds { await environment.coordinator.currentPids().isEmpty }
+        // wait-exempt: a quiet period: no relaunch fires after readiness-timeout exit for 50 ms.
+        for _ in 0..<50 {
+            if await environment.processHost.launchCount() != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await environment.processHost.launchCount() == 1)
     }
 
@@ -809,9 +864,18 @@ extension DevicePluginProcessCoordinatorTests {
         try await launchEnabled(environment, "a.alpha")
         await environment.coordinator.noteConnected("a.alpha")
         await environment.coordinator.noteReady("a.alpha")
+        try #require(await eventuallyHolds { await environment.states.latestPhase("a.alpha") == .running })
 
+        let publishesBefore = await environment.states.states.count
         await nap.release(of: 7)
-        try await Task.sleep(for: .milliseconds(50))
+        await eventuallyHolds { await environment.states.states.count > publishesBefore }
+        // wait-exempt: a quiet period: late ready timer triggers no termination for 50 ms.
+        for _ in 0..<50 {
+            let phase = await environment.states.latestPhase("a.alpha")
+            let terminated = await environment.processHost.terminatedPluginIDs
+            if phase != .running || !terminated.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await environment.states.latestPhase("a.alpha") == .running)
         #expect(await environment.processHost.terminatedPluginIDs.isEmpty)
     }

@@ -120,6 +120,7 @@ final class FakeSettingsTransport: ScreenSettingsTransport, @unchecked Sendable 
 
     func sendSettingsCommand(_ command: ScreenSettingsCommand) async throws {
         if hangCommands {
+            // wait-exempt: holds the request open until cancellation to simulate a hung device command.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
             }

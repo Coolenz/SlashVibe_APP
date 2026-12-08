@@ -99,7 +99,11 @@ struct CDCConnectionBoundedIOTests {
             fixture.markHandoffCompleted()
             return activated
         }
-        try await Task.sleep(for: .milliseconds(20))
+        await eventuallyHolds { !writer.isCurrent(permit) }
+        // wait-exempt: a quiet period: maintenance handoff stays blocked for 20 ms while the in-flight write drains.
+        for _ in 0..<20 where !fixture.handoffCompleted {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(fixture.writtenBytes == Data([1]))
         #expect(!fixture.handoffCompleted)
         #expect(fixture.closeCount == 0)
@@ -166,10 +170,7 @@ struct CDCConnectionBoundedIOTests {
         try await Task.sleep(for: .milliseconds(10))
         consumer.cancel()
         await consumer.value
-        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
-        while fixture.closeCount == 0 && ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(1))
-        }
+        await eventuallyHolds { fixture.closeCount >= 1 }
         #expect(fixture.closeCount == 1)
         await connection.close()
     }
@@ -203,10 +204,7 @@ struct CDCConnectionBoundedIOTests {
         defer { fixture.cleanup() }
         let connection = fixture.connection(reads: true, capacity: 2)
         try await connection.open()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
-        while fixture.closeCount == 0 && ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(1))
-        }
+        await eventuallyHolds { fixture.closeCount >= 1 }
         #expect(fixture.closeCount == 1)
         await connection.close()
         var received: [Data] = []
@@ -298,12 +296,11 @@ private final class BoundedIOFixture: @unchecked Sendable {
         )
     }
 
-    func waitForWrite(minimumAttempts: Int = 1) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
-        while lock.withLock({ writes < minimumAttempts }) && ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        #expect(lock.withLock { writes >= minimumAttempts })
+    func waitForWrite(
+        minimumAttempts: Int = 1,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+        await eventuallyHolds(sourceLocation: sourceLocation) { self.lock.withLock { self.writes >= minimumAttempts } }
     }
 
     func allowWrite(count: Int) { lock.withLock { writeCounts = [count] } }

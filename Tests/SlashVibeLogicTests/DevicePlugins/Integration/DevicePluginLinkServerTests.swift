@@ -58,17 +58,10 @@ struct DevicePluginLinkServerTests {
 
     private func waitUntil(
         timeout: TimeInterval = 10,
-        _ condition: @escaping () async -> Bool
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ condition: @escaping @Sendable () async -> Bool
     ) async throws {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(timeout))
-        while clock.now < deadline {
-            if await condition() {
-                return
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("condition not met within \(timeout)s")
+        await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation, condition)
     }
 
     actor Counter {

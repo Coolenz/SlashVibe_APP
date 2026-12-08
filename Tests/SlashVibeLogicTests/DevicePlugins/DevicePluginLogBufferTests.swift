@@ -3,21 +3,6 @@ import SlashVibeApplication
 import SlashVibeDomain
 import Testing
 
-private func waitUntil(
-    timeout: TimeInterval = 5,
-    _ condition: @escaping () async -> Bool
-) async throws {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(timeout))
-    while clock.now < deadline {
-        if await condition() {
-            return
-        }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    Issue.record("condition not met within \(timeout)s")
-}
-
 actor ChangeCounter {
     private(set) var value = 0
 
@@ -41,7 +26,7 @@ struct DevicePluginLogBufferTests {
         continuation.yield(
             DevicePluginOutputEvent(pluginID: "b.beta", stream: .standardOutput, lines: ["beta"]))
 
-        try await waitUntil { await buffer.lines("a.alpha").count == 3 }
+        await eventuallyHolds { await buffer.lines("a.alpha").count == 3 }
         let lines = await buffer.lines("a.alpha")
         #expect(lines.map(\.text) == ["two", "three", "four"])
         #expect(lines.map(\.isError) == [false, true, true])
@@ -65,13 +50,13 @@ struct DevicePluginLogBufferTests {
 
         continuation.yield(
             DevicePluginOutputEvent(pluginID: "a.alpha", stream: .standardOutput, lines: ["one"]))
-        try await waitUntil { await buffer.lines("a.alpha").count == 1 }
-        try await waitUntil { await counter.value >= 1 }
+        try #require(await eventuallyHolds { await buffer.lines("a.alpha").count == 1 })
+        try #require(await eventuallyHolds { await counter.value >= 1 })
 
         let changesBeforeClear = await counter.value
         await buffer.clear("a.alpha")
         #expect(await buffer.lines("a.alpha").isEmpty)
-        try await waitUntil { await counter.value > changesBeforeClear }
+        await eventuallyHolds { await counter.value > changesBeforeClear }
     }
 
     /// The host has exited: what is written from now on does not enter the buffer, and nothing is published for it.
@@ -88,11 +73,11 @@ struct DevicePluginLogBufferTests {
         defer { changes.cancel() }
 
         await buffer.appendHostNote("a.alpha", "one")
-        try await waitUntil { await counter.value >= 1 }
+        try #require(await eventuallyHolds { await counter.value >= 1 })
 
         await buffer.discardAll()
         // Discarding publishes the now empty buffer; a refused write publishes nothing, so the count stays where that one leaves it.
-        try await waitUntil { await counter.value >= 2 }
+        try #require(await eventuallyHolds { await counter.value >= 2 })
         let changesAfterDiscard = await counter.value
         // Plugin output and host notes enter through the same append; a host note is written synchronously, so it is known to be handled on return.
         await buffer.appendHostNote("a.alpha", "[SlashVibe] late note")

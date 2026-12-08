@@ -134,15 +134,10 @@ struct UACSpeakerOutputTests {
 
     private func waitUntil(
         timeout: TimeInterval = 5,
+        sourceLocation: SourceLocation = #_sourceLocation,
         _ condition: @escaping @Sendable () -> Bool
     ) async throws {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(timeout))
-        while clock.now < deadline {
-            if condition() { return }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        Issue.record("condition not met within \(timeout)s")
+        await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation) { condition() }
     }
 
     @Test(.bug(id: "speaker-uses-host-gain-with-unconfirmed-route"))

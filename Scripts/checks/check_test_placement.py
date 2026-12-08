@@ -67,18 +67,24 @@ SUPPORT = "/Support/"
 ENFORCED: tuple[str, ...] = (
     "Tests/SlashVibeLogicTests/App/AgentMonitor/",
     "Tests/SlashVibeTests/AgentMonitor/",
+    "Tests/SlashVibeLogicTests/Device/",
+    "Tests/SlashVibeLogicTests/DeviceAudio/",
+    "Tests/SlashVibeLogicTests/DevicePlugins/",
+    "Tests/SlashVibeTests/Device/",
 )
 # Held to the wait rule as well: the shared doubles, which both targets compile.
 WAIT_ENFORCED: tuple[str, ...] = ENFORCED + ("Tests/SlashVibeTests/Support/",)
 
 # (reason, pattern). A call is matched only when it is the Darwin or Foundation call itself, not a method of the same
-# name on one of our types, and never a word inside a string of faked output.
+# name on one of our types, and never a word inside a string of faked output. A bare Darwin name is also the name a
+# double may declare (`func connect() { connected = true }`), so a declaration is left out too.
+DARWIN_CALL = r"(?<![\w.])(?<!func )"
 INTEGRATION_ONLY: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("a socket", re.compile(
-        r"\bAF_UNIX\b|\bsockaddr_un\b|(?<![\w.])socket\s*\(|(?<![\w.])listen\s*\(|(?<![\w.])connect\s*\(")),
+        rf"\bAF_UNIX\b|\bsockaddr_un\b|{DARWIN_CALL}socket\s*\(|{DARWIN_CALL}listen\s*\(|{DARWIN_CALL}connect\s*\(")),
     ("a process", re.compile(
-        r"(?<![\w.])Process\s*\(\s*\)|posix_spawn|\bNSWorkspace\.shared\b|\bNSRunningApplication\b"
-        r"|proc_pidinfo|proc_pidpath|\bsysctl\b|(?<![\w.])popen\s*\(")),
+        rf"(?<![\w.])Process\s*\(\s*\)|posix_spawn|\bNSWorkspace\.shared\b|\bNSRunningApplication\b"
+        rf"|proc_pidinfo|proc_pidpath|\bsysctl\b|{DARWIN_CALL}popen\s*\(")),
     ("OS event delivery", re.compile(
         r"\bFSEventStreamCreate\s*\(|\bDispatchSource\.make\w*")),
 )
@@ -109,10 +115,10 @@ def code_lines(path: Path) -> list[tuple[int, str]]:
 def asserts_after_a_fixed_sleep(lines: list[tuple[int, str]]) -> bool:
     """A sleep whose next statement, at the same indentation, is an assertion: the test waits for real time and then
     asserts. Inside a polling loop the next line closes the loop, at a lower indentation, and a loop header that
-    carries the sleep on its own line waits on its condition."""
+    carries the sleep on its own line waits on its condition, as does a loop written on one line."""
     for index, (indent, line) in enumerate(lines):
         match = SLEEP.search(line)
-        if not match or line.lstrip().startswith(("while", "repeat")):
+        if not match or LOOP_HEAD.match(line.lstrip()):
             continue
         if ASSERTION.search(line[match.end():]):
             return True

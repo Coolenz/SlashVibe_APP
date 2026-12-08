@@ -416,12 +416,13 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
         }
     }
 
-    private func waitForCheck(_ engine: WorkflowEngineDouble) async throws {
-        for _ in 0..<200 {
-            if await engine.controllerChecks > 0 { return }
-            try await Task.sleep(for: .milliseconds(5))
+    private func waitForCheck(
+        _ engine: WorkflowEngineDouble,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+        guard await eventuallyHolds(sourceLocation: sourceLocation, { await engine.controllerChecks > 0 }) else {
+            throw DeviceFirmwareUpdateError.invalidRequest("Controller gate was never reached")
         }
-        throw DeviceFirmwareUpdateError.invalidRequest("Controller gate was never reached")
     }
 
     private func make(engine: WorkflowEngineDouble, connectionTimeout: Duration = .seconds(2)) -> DeviceFirmwareWorkflowCoordinator {
@@ -440,13 +441,11 @@ struct DeviceFirmwareWorkflowCoordinatorTests {
         })
     }
 
-    private func terminal(_ workflow: DeviceFirmwareWorkflowCoordinator) async throws -> DeviceFirmwareWorkflowSnapshot {
-        for _ in 0..<500 {
-            let value = await workflow.snapshot()
-            if !value.isWorking { return value }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("Workflow did not complete")
+    private func terminal(
+        _ workflow: DeviceFirmwareWorkflowCoordinator,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws -> DeviceFirmwareWorkflowSnapshot {
+        await eventuallyHolds(sourceLocation: sourceLocation) { !(await workflow.snapshot().isWorking) }
         return await workflow.snapshot()
     }
 }

@@ -13,25 +13,21 @@ private struct ConformanceError: Error {
     let message: String
 }
 
-/// Polls until the condition holds or times out; on timeout returns false, and the caller records the issue with context.
-private func eventually(timeout: TimeInterval = 5, until condition: @escaping () -> Bool) async -> Bool {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(timeout))
-    while clock.now < deadline {
-        if condition() { return true }
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-    return condition()
+/// Waits until the condition holds or times out; on timeout records an issue at the call site and returns false.
+private func eventually(
+    timeout: TimeInterval = 5,
+    sourceLocation: SourceLocation = #_sourceLocation,
+    until condition: @escaping @Sendable () -> Bool
+) async -> Bool {
+    await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation) { condition() }
 }
 
-private func waitFor(timeout: TimeInterval = 5, _ condition: @escaping () async -> Bool) async -> Bool {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(timeout))
-    while clock.now < deadline {
-        if await condition() { return true }
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-    return await condition()
+private func waitFor(
+    timeout: TimeInterval = 5,
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: @escaping @Sendable () async -> Bool
+) async -> Bool {
+    await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation, condition)
 }
 
 actor EventLog<Element> {
@@ -117,8 +113,10 @@ private final class Driver: @unchecked Sendable {
     }
 
     /// Exit status code; if the process has not exited, wait a while, and return nil if it still has not exited.
-    func exited(timeout: TimeInterval) async -> Int32? {
-        _ = await eventually(timeout: timeout) { [weak self] in self?.readExitStatus() != nil }
+    func exited(timeout: TimeInterval, sourceLocation: SourceLocation = #_sourceLocation) async -> Int32? {
+        _ = await eventually(timeout: timeout, sourceLocation: sourceLocation) { [weak self] in
+            self?.readExitStatus() != nil
+        }
         return readExitStatus()
     }
 
@@ -126,16 +124,17 @@ private final class Driver: @unchecked Sendable {
         guard process.isRunning else { return }
         process.terminate()
         let deadline = Date().addingTimeInterval(1)
+        // wait-exempt: waits up to a second for the terminated child process to exit, then kills it with SIGKILL.
         while process.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
         if process.isRunning { kill(process.processIdentifier, SIGKILL) }
     }
 
-    func send(_ command: [String: Any]) async throws {
+    func send(_ command: [String: Any], sourceLocation: SourceLocation = #_sourceLocation) async throws {
         var command = command
         let (id, mark) = reserveCommandID()
         command["id"] = id
         try input.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: command) + Data([0x0A]))
-        let processed = await eventually { [weak self] in
+        let processed = await eventually(sourceLocation: sourceLocation) { [weak self] in
             self?.event("ack", after: mark)?["value"] as? Int == id
         }
         guard processed else {

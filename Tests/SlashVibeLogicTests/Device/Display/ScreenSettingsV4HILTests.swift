@@ -38,9 +38,10 @@ struct ScreenSettingsV4HILTests {
             let device = try await transport.inspectCurrentDevice()
             try validate(device, expectedVersion: expectedVersion)
 
-            var candidate = originalSnapshot.values
-            candidate.joystickOrientation = nextOrientation(after: candidate.joystickOrientation)
-            candidate.brightnessPercent = candidate.brightnessPercent == 60 ? 70 : 60
+            var draft = originalSnapshot.values
+            draft.joystickOrientation = nextOrientation(after: draft.joystickOrientation)
+            draft.brightnessPercent = draft.brightnessPercent == 60 ? 70 : 60
+            let candidate = draft
 
             await coordinator.updateDraft(candidate)
             await coordinator.save()
@@ -139,15 +140,17 @@ struct ScreenSettingsV4HILTests {
     private func waitForSnapshot(
         _ coordinator: ScreenSettingsCoordinator,
         timeout: TimeInterval = 8,
-        matching predicate: (ScreenSettingsSyncSnapshot) -> Bool
+        sourceLocation: SourceLocation = #_sourceLocation,
+        matching predicate: @escaping @Sendable (ScreenSettingsSyncSnapshot) -> Bool
     ) async throws -> ScreenSettingsSyncSnapshot {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let snapshot = await coordinator.snapshot()
-            if predicate(snapshot) { return snapshot }
-            try await Task.sleep(for: .milliseconds(20))
+        guard await eventuallyHolds(
+            timeout: .seconds(timeout),
+            sourceLocation: sourceLocation,
+            { predicate(await coordinator.snapshot()) }
+        ) else {
+            throw V4HILError.timeout(await coordinator.snapshot())
         }
-        throw V4HILError.timeout(await coordinator.snapshot())
+        return await coordinator.snapshot()
     }
 }
 

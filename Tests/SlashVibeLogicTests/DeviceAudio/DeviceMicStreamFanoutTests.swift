@@ -176,18 +176,6 @@ struct DeviceMicStreamFanoutTests {
         Data(values.flatMap { [UInt8](repeating: $0, count: 160) })
     }
 
-    private func waitUntil(
-        timeout: TimeInterval = 5,
-        _ condition: @escaping () async -> Bool
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return await condition()
-    }
-
     private func makeFanout(
         micAccess: DeviceMicAccessCoordinator,
         server: StubLinkServer,
@@ -210,14 +198,17 @@ struct DeviceMicStreamFanoutTests {
         await fanout.start()
 
         // Capture does not start with no subscribers.
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: capture does not start with no subscribers for 50 ms.
+        for _ in 0..<50 where source.startCount == 0 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(source.startCount == 0)
 
         await micAccess.subscribe("plug.a", origin: .deviceMic)
-        #expect(await waitUntil { source.startCount == 1 })
+        try #require(await eventuallyHolds { source.startCount == 1 })
 
         source.emit(Self.twentyMilliseconds(value: 1))
-        #expect(await waitUntil { await !server.micAudio(to: "plug.a").isEmpty })
+        await eventuallyHolds { await !server.micAudio(to: "plug.a").isEmpty }
         #expect(await server.micAudio(to: "plug.a") == [Self.twentyMilliseconds(value: 1)])
         await micAccess.endAll(origin: .deviceMic, reason: .deviceUnavailable)
     }
@@ -232,10 +223,10 @@ struct DeviceMicStreamFanoutTests {
 
         await micAccess.subscribe("plug.a", origin: .deviceMic)
         await micAccess.subscribe("plug.b", origin: .deviceMic)
-        #expect(await waitUntil { source.startCount == 1 })
+        try #require(await eventuallyHolds { source.startCount == 1 })
 
         source.emit(Self.twentyMilliseconds(value: 1))
-        #expect(await waitUntil { await !server.micAudio(to: "plug.b").isEmpty })
+        await eventuallyHolds { await !server.micAudio(to: "plug.b").isEmpty }
         let toA = await server.micAudio(to: "plug.a")
         let toB = await server.micAudio(to: "plug.b")
         #expect(toA == toB)
@@ -252,14 +243,14 @@ struct DeviceMicStreamFanoutTests {
         await fanout.start()
 
         await micAccess.subscribe("plug.a", origin: .deviceMic)
-        #expect(await waitUntil { source.startCount == 1 })
+        try #require(await eventuallyHolds { source.startCount == 1 })
         source.emit(Self.twentyMilliseconds(value: 1))
-        #expect(await waitUntil { await !server.micAudio(to: "plug.a").isEmpty })
+        try #require(await eventuallyHolds { await !server.micAudio(to: "plug.a").isEmpty })
         let deliveredBeforeStop = await server.micAudio(to: "plug.a").count
 
         // Device-disconnect termination: the list is emptied → capture stops; later audio is no longer delivered.
         await micAccess.endAll(origin: .deviceMic, reason: .deviceUnavailable)
-        #expect(await waitUntil { source.stopCount == 1 })
+        try #require(await eventuallyHolds { source.stopCount == 1 })
         source.emit(Self.twentyMilliseconds(value: 2))
         try await Task.sleep(for: .milliseconds(50))
         let deliveredAfterStop = await server.micAudio(to: "plug.a").count
@@ -275,7 +266,7 @@ struct DeviceMicStreamFanoutTests {
         await fanout.start()
 
         await micAccess.subscribe("plug.a", origin: .deviceMic)
-        #expect(await waitUntil { source.startCount == 1 })
+        try #require(await eventuallyHolds { source.startCount == 1 })
 
         let gate = SendGate()
         await server.setSendGate("plug.a", gate: gate)
@@ -285,11 +276,11 @@ struct DeviceMicStreamFanoutTests {
             try await Task.sleep(for: .milliseconds(50))
         }
         // Chunks arriving while the commit is held up do not back up.
-        #expect(await waitUntil { await server.micAudio(to: "plug.a").count == 1 })
+        try #require(await eventuallyHolds { await server.micAudio(to: "plug.a").count == 1 })
 
         // After release only the latest chunk is caught up: in-flight 1 + merge slot 1, and stale ones are dropped.
         gate.open()
-        #expect(await waitUntil { await server.micAudio(to: "plug.a").count == 2 })
+        await eventuallyHolds { await server.micAudio(to: "plug.a").count == 2 }
         let delivered = await server.micAudio(to: "plug.a")
         #expect(delivered.map { $0.first } == [1, 3])
         await micAccess.endAll(origin: .deviceMic, reason: .deviceUnavailable)
@@ -304,7 +295,7 @@ struct DeviceMicStreamFanoutTests {
         await fanout.start()
 
         await micAccess.subscribe("plug.a", origin: .deviceMic)
-        #expect(await waitUntil { source.startCount == 1 })
+        try #require(await eventuallyHolds { source.startCount == 1 })
 
         // Uplink in 5 ms chunks: nothing is sent below 20 ms.
         for value: UInt8 in 1...3 {
@@ -315,7 +306,7 @@ struct DeviceMicStreamFanoutTests {
 
         // The fourth chunk fills 20 ms: exactly one 640 B downlink frame, with the four segments concatenated in order.
         source.emit(Self.fiveMilliseconds(value: 4))
-        #expect(await waitUntil { await server.micAudio(to: "plug.a").count == 1 })
+        await eventuallyHolds { await server.micAudio(to: "plug.a").count == 1 }
         #expect(await server.micAudio(to: "plug.a") == [Self.aggregatedFrame(1...4)])
         await micAccess.endAll(origin: .deviceMic, reason: .deviceUnavailable)
     }
@@ -329,23 +320,23 @@ struct DeviceMicStreamFanoutTests {
         await fanout.start()
 
         await micAccess.subscribe("plug.a", origin: .deviceMic)
-        #expect(await waitUntil { source.startCount == 1 })
+        try #require(await eventuallyHolds { source.startCount == 1 })
         // The previous subscriber unsubscribes after leaving a 15 ms remainder.
         for value: UInt8 in 1...3 {
             source.emit(Self.fiveMilliseconds(value: value))
             try await Task.sleep(for: .milliseconds(20))
         }
         await micAccess.unsubscribe("plug.a")
-        #expect(await waitUntil { source.stopCount == 1 })
+        try #require(await eventuallyHolds { source.stopCount == 1 })
 
         await micAccess.subscribe("plug.b", origin: .deviceMic)
-        #expect(await waitUntil { source.startCount == 2 })
+        try #require(await eventuallyHolds { source.startCount == 2 })
         for value: UInt8 in 5...8 {
             source.emit(Self.fiveMilliseconds(value: value))
             try await Task.sleep(for: .milliseconds(20))
         }
         // The new subscriber's first frame contains only audio after it subscribed.
-        #expect(await waitUntil { await server.micAudio(to: "plug.b").count == 1 })
+        await eventuallyHolds { await server.micAudio(to: "plug.b").count == 1 }
         #expect(await server.micAudio(to: "plug.b") == [Self.aggregatedFrame(5...8)])
         await micAccess.endAll(origin: .deviceMic, reason: .deviceUnavailable)
     }
@@ -375,16 +366,16 @@ struct DeviceMicStreamFanoutTests {
         var terminations = await micAccess.makeTerminationStream().makeAsyncIterator()
 
         await micAccess.subscribe("plug.a", origin: origin)
-        #expect(await waitUntil { source.startCount == 1 })
+        try #require(await eventuallyHolds { source.startCount == 1 })
 
         source.endCapture(failure: failure)
-        #expect(await waitUntil { source.stopCount == 1 })
+        try #require(await eventuallyHolds { source.stopCount == 1 })
         #expect(await terminations.next() == DeviceMicTermination(pluginID: "plug.a", reason: reason))
 
         await micAccess.subscribe("plug.a", origin: origin)
-        #expect(await waitUntil { source.startCount == 2 })
+        try #require(await eventuallyHolds { source.startCount == 2 })
         source.emit(Self.twentyMilliseconds(value: 1))
-        #expect(await waitUntil { await server.micAudio(to: "plug.a").count == 1 })
+        await eventuallyHolds { await server.micAudio(to: "plug.a").count == 1 }
         await micAccess.endAll(origin: origin, reason: reason)
     }
 
@@ -400,15 +391,15 @@ struct DeviceMicStreamFanoutTests {
         var terminations = await micAccess.makeTerminationStream().makeAsyncIterator()
 
         await micAccess.subscribe("plug.a", origin: .systemMic)
-        #expect(await waitUntil { source.stopCount == 1 })
+        try #require(await eventuallyHolds { source.stopCount == 1 })
         #expect(await terminations.next()
             == DeviceMicTermination(pluginID: "plug.a", reason: .inputUnavailable))
 
         source.allowStarts()
         await micAccess.subscribe("plug.a", origin: .systemMic)
-        #expect(await waitUntil { source.startCount == 2 })
+        try #require(await eventuallyHolds { source.startCount == 2 })
         source.emit(Self.twentyMilliseconds(value: 1))
-        #expect(await waitUntil { await server.micAudio(to: "plug.a").count == 1 })
+        await eventuallyHolds { await server.micAudio(to: "plug.a").count == 1 }
         await micAccess.endAll(origin: .systemMic, reason: .inputUnavailable)
     }
 
@@ -425,15 +416,19 @@ struct DeviceMicStreamFanoutTests {
         await systemFanout.start()
 
         await micAccess.subscribe("plug.a", origin: .deviceMic)
-        #expect(await waitUntil { deviceSource.startCount == 1 })
-        try await Task.sleep(for: .milliseconds(50))
+        try #require(await eventuallyHolds { deviceSource.startCount == 1 })
+        // wait-exempt: a quiet period: subscribing to deviceMic does not start systemMic capture for 50 ms.
+        for _ in 0..<50 where systemSource.startCount == 0 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(systemSource.startCount == 0)
 
         await micAccess.subscribe("plug.b", origin: .systemMic)
-        #expect(await waitUntil { systemSource.startCount == 1 })
+        try #require(await eventuallyHolds { systemSource.startCount == 1 })
         deviceSource.emit(Self.twentyMilliseconds(value: 1))
         systemSource.emit(Self.twentyMilliseconds(value: 2))
-        #expect(await waitUntil { await server.micAudio(to: "plug.b").count == 1 })
+        await eventuallyHolds { await server.micAudio(to: "plug.a").count == 1 }
+        await eventuallyHolds { await server.micAudio(to: "plug.b").count == 1 }
         #expect(await server.micAudio(to: "plug.a") == [Self.twentyMilliseconds(value: 1)])
         #expect(await server.micAudio(to: "plug.b") == [Self.twentyMilliseconds(value: 2)])
         #expect(deviceSource.startCount == 1)
@@ -453,14 +448,18 @@ struct DeviceMicStreamFanoutTests {
 
         await micAccess.subscribe("plug.a", origin: .deviceMic)
         // A subscriber unsubscribes while the start has been requested and is still stuck on the release gate.
-        #expect(await waitUntil { source.startCount == 1 })
+        try #require(await eventuallyHolds { source.startCount == 1 })
         await micAccess.unsubscribe("plug.a")
 
         // The empty-list snapshot is handled after the start returns: capture stops right away, leaving no capture without subscribers.
         source.releaseStarts()
-        #expect(await waitUntil { source.stopCount == 1 })
+        try #require(await eventuallyHolds { source.stopCount == 1 })
         source.emit(Self.twentyMilliseconds(value: 1))
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: audio emitted after capture stops is not delivered for 50 ms.
+        for _ in 0..<50 {
+            if !(await server.micAudio(to: "plug.a").isEmpty) { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(await server.micAudio(to: "plug.a").isEmpty)
     }
 }

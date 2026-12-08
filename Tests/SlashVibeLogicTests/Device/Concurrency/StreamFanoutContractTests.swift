@@ -9,7 +9,7 @@ import Testing
 /// terminates its own subscription, and finish on a lock-holding path does not self-deadlock.
 @Suite struct StreamFanoutContractTests {
 
-    /// Subscription collector (lock-protected array + polling wait).
+    /// Subscription collector (lock-protected array + condition wait).
     final class Collector<Element>: @unchecked Sendable {
         private let lock = NSLock()
         private var storage: [Element] = []
@@ -26,12 +26,12 @@ import Testing
             return storage
         }
 
-        func waitForCount(_ expected: Int, timeout: TimeInterval = 2) async throws {
-            let deadline = Date().addingTimeInterval(timeout)
-            while Date() < deadline {
-                if values.count >= expected { return }
-                try await Task.sleep(for: .milliseconds(5))
-            }
+        func waitForCount(
+            _ expected: Int,
+            timeout: TimeInterval = 2,
+            sourceLocation: SourceLocation = #_sourceLocation
+        ) async throws {
+            await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation) { self.values.count >= expected }
         }
     }
 

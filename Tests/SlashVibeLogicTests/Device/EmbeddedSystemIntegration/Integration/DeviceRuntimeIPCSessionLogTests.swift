@@ -15,14 +15,14 @@ struct DeviceRuntimeIPCSessionLogTests {
     }
 
     private func waitForLog(
-        in logs: LogCapture, timeout: TimeInterval = 5, _ predicate: @Sendable (String) -> Bool
+        in logs: LogCapture,
+        timeout: TimeInterval = 5,
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ predicate: @escaping @Sendable (String) -> Bool
     ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if logs.messages().contains(where: predicate) { return true }
-            try? await Task.sleep(for: .milliseconds(20))
+        await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation) {
+            logs.messages().contains(where: predicate)
         }
-        return false
     }
 
     private func sessionEndLines(

@@ -102,7 +102,10 @@ struct CDCTransportMaintenanceTests {
         try await screenLinkEventually { states.contains(phase: .ready, generation: 3) }
         let requests = second.controlRequests().count
         await session.release()
-        try await Task.sleep(for: .milliseconds(40))
+        // wait-exempt: a quiet period: releasing an already-terminated session sends no control requests for 40 ms.
+        for _ in 0..<40 where second.controlRequests().count == requests {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(second.controlRequests().count == requests)
         await transport.stop()
     }
@@ -239,7 +242,6 @@ struct CDCTransportMaintenanceTests {
         let session = try await transport.acquireFirmwareUpdateSession()
         let events = MaintenanceEventRecorder(stream: session.events)
         await dispatchBarrier.release()
-        try await Task.sleep(for: .milliseconds(30))
 
         #expect(events.lines.isEmpty)
         connection.send(.debug, Data("SVOTA:CURRENT".utf8))
@@ -261,13 +263,14 @@ struct CDCTransportMaintenanceTests {
         )
         await transport.start()
         let session = try await transport.acquireFirmwareUpdateSession()
+        let events = MaintenanceEventRecorder(stream: session.events)
 
         await #expect(throws: CDCTransportError.maintenanceSessionBusy) {
             _ = try await transport.acquireFirmwareUpdateSession()
         }
         discovery.set(["/dev/test-unrelated"])
         first.finish()
-        try await Task.sleep(for: .milliseconds(350))
+        try #require(await eventuallyHolds { events.disconnectedCount >= 2 })
         #expect(second.openCount == 0)
 
         discovery.set([expectedPath])
@@ -291,7 +294,10 @@ struct CDCTransportMaintenanceTests {
 
         await transport.stop()
         await session.release()
-        try await Task.sleep(for: .milliseconds(40))
+        // wait-exempt: a quiet period: late session release after stop sends no control requests or closes for 40 ms.
+        for _ in 0..<40 where connection.closeCount == 1 && connection.controlRequests().count == requests {
+            try await Task.sleep(for: .milliseconds(1))
+        }
 
         #expect(connection.closeCount == 1)
         #expect(connection.controlRequests().count == requests)
@@ -449,7 +455,10 @@ struct CDCTransportMaintenanceTests {
         // Reservation released: late replies on the same connection no longer enter the stream.
         try await screenLinkEventually { states.contains(phase: .ready, generation: 3) }
         connection.send(.maintenance, CDCHex.data("80110700000200000200"))
-        try await Task.sleep(for: .milliseconds(20))
+        // wait-exempt: a quiet period: no late maintenance result arrives for 20 ms after release.
+        for _ in 0..<20 where events.results == [acknowledgement, done] {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(events.results == [acknowledgement, done])
         await transport.stop()
     }
@@ -678,13 +687,13 @@ actor MaintenanceArrivalCounter {
         count += 1
     }
 
-    func waitForTarget(timeout: Duration = .seconds(10)) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while ContinuousClock.now < deadline {
-            if count >= target { return }
-            try await Task.sleep(for: .milliseconds(10))
+    func waitForTarget(
+        timeout: Duration = .seconds(10),
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+        guard await eventuallyHolds(timeout: timeout, sourceLocation: sourceLocation, { await self.count >= self.target }) else {
+            throw MaintenanceTestError.timedOut("runtime writes did not reach target \(target)")
         }
-        throw MaintenanceTestError.timedOut("runtime writes did not reach target \(target)")
     }
 }
 

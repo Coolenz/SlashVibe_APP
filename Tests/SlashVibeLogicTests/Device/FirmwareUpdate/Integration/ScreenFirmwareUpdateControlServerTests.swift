@@ -321,6 +321,7 @@ struct ScreenFirmwareUpdateControlServerTests {
         let clock = ContinuousClock()
         let observationDeadline = clock.now.advanced(by: .milliseconds(400))
         var serverClosedConnection = false
+        // wait-exempt: paces a one-byte drip every 20 ms across the server's read deadline until the peer closes or the window expires; the test asserts.
         while clock.now < observationDeadline {
             var byte: UInt8 = 0x41
             if Darwin.write(descriptor, &byte, 1) != 1 {
@@ -488,12 +489,12 @@ struct ScreenFirmwareUpdateControlServerTests {
         try await idleServer?.start()
         #expect(FileManager.default.fileExists(atPath: fixture.socketURL.path))
 
-        weak var weakIdleServer = idleServer
+        let idleProbe = WeakServerProbe(server: idleServer)
         idleServer = nil
-        try await eventually {
-            weakIdleServer == nil
+        try #require(await eventuallyHolds("the idle server deallocates and removes its socket") {
+            idleProbe.server == nil
                 && !FileManager.default.fileExists(atPath: fixture.socketURL.path)
-        }
+        })
 
         let replacement = fixture.makeServer { controlResponse(id: $0.id) }
         try await replacement.start()
@@ -515,9 +516,9 @@ struct ScreenFirmwareUpdateControlServerTests {
         }
         await gate.waitUntilEntered()
 
-        weak var weakBusyServer = busyServer
+        let busyProbe = WeakServerProbe(server: busyServer)
         busyServer = nil
-        try await eventually { weakBusyServer == nil }
+        try #require(await eventuallyHolds { busyProbe.server == nil })
 
         let blocked = fixture.makeServer { controlResponse(id: $0.id) }
         await #expect(throws: ScreenFirmwareUpdateControlServerError.ownershipUnavailable) {
@@ -526,9 +527,7 @@ struct ScreenFirmwareUpdateControlServerTests {
 
         await gate.resume()
         _ = try await client.value
-        try await eventually {
-            !FileManager.default.fileExists(atPath: fixture.socketURL.path)
-        }
+        try #require(await eventuallyHolds { !FileManager.default.fileExists(atPath: fixture.socketURL.path) })
 
         try await blocked.start()
         #expect(try send(request: request, to: fixture.socketURL).id == request.id)
@@ -627,6 +626,15 @@ private final class RequestCallRecorder: @unchecked Sendable {
 
     func requests() -> [ScreenFirmwareUpdateControlRequest] {
         lock.withLock { recorded }
+    }
+}
+
+/// A weak reference a wait's escaping closure can read; a weak local variable cannot be captured by it.
+private final class WeakServerProbe: @unchecked Sendable {
+    weak var server: ScreenFirmwareUpdateControlServer?
+
+    init(server: ScreenFirmwareUpdateControlServer?) {
+        self.server = server
     }
 }
 
@@ -754,6 +762,7 @@ private func readFragmentedLine(from descriptor: Int32) async throws -> Data? {
     let deadline = ContinuousClock.now.advanced(by: .seconds(5))
     var result = Data()
     var buffer = [UInt8](repeating: 0, count: 1024)
+    // wait-exempt: a slow socket reader: drains 1 KiB chunks with 1 ms pacing until a newline arrives.
     while ContinuousClock.now < deadline {
         var pollDescriptor = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
         let ready = poll(&pollDescriptor, 1, 100)
@@ -808,18 +817,6 @@ private func makeStaleUnixSocket(at url: URL) throws {
 private enum POSIXTestError: Error {
     case pathTooLong
     case system(Int32)
-}
-
-private func eventually(
-    timeout: Duration = .seconds(1),
-    condition: @escaping () -> Bool
-) async throws {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: timeout)
-    while !condition() {
-        guard clock.now < deadline else { throw POSIXTestError.system(ETIMEDOUT) }
-        try await Task.sleep(for: .milliseconds(10))
-    }
 }
 
 private extension NSLock {

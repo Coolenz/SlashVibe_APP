@@ -161,10 +161,8 @@ private final class CallbackWriterConnection: CDCCallbackWriter, @unchecked Send
         first?.completion(.success(()))
     }
 
-    func waitForFrames(_ count: Int) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while frames.count < count, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
-        #expect(frames.count >= count)
+    func waitForFrames(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        await eventuallyHolds(sourceLocation: sourceLocation) { self.frames.count >= count }
     }
 }
 
@@ -179,10 +177,8 @@ private final class WriterCompletion: @unchecked Sendable {
         lock.withLock { values.filter { if case .failure(CDCWriterError.waiterCapacityExceeded) = $0 { return true }; return false }.count }
     }
     func record(_ value: Result<Void, Error>) { lock.withLock { values.append(value) } }
-    func waitForCount(_ count: Int) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while self.count < count, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
-        #expect(self.count >= count)
+    func waitForCount(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        await eventuallyHolds(sourceLocation: sourceLocation) { self.count >= count }
     }
 }
 

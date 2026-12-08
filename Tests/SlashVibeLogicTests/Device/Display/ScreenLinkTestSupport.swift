@@ -174,18 +174,15 @@ final class CDCCommitRecorder: @unchecked Sendable {
     }
 }
 
-/// Polls until the condition holds; on timeout records one failure and throws.
+/// Waits until the condition holds; on timeout records one failure and throws.
 func screenLinkEventually(
     timeout: Duration = .seconds(3),
-    _ condition: @Sendable () async -> Bool
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: @escaping @Sendable () async -> Bool
 ) async throws {
-    let deadline = ContinuousClock.now.advanced(by: timeout)
-    while ContinuousClock.now < deadline {
-        if await condition() { return }
-        try await Task.sleep(for: .milliseconds(5))
+    guard await eventuallyHolds(timeout: timeout, sourceLocation: sourceLocation, condition) else {
+        throw CDCConnectionDoubleError.conditionNotMet
     }
-    Issue.record("the condition was not met before the timeout")
-    throw CDCConnectionDoubleError.conditionNotMet
 }
 
 enum CDCHex {

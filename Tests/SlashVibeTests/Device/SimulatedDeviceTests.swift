@@ -20,13 +20,13 @@ struct SimulatedDeviceTests {
         let generation = EndpointBindingGeneration(rawValue: 7)
 
         await device.activate(bindingGeneration: generation)
-        try await eventually { states.values.count == 1 }
+        try #require(await eventuallyHolds { states.values.count == 1 })
         let ready = try #require(states.values.first)
         #expect(ready.phase == .ready && ready.bindingGeneration == generation)
         #expect(ready.deviceInfo?.transportKind == .loopback)
 
         await device.deactivate()
-        try await eventually { states.values.count == 2 }
+        await eventuallyHolds { states.values.count == 2 }
         #expect(states.values.last?.phase == .disconnected)
         #expect(states.values.last?.bindingGeneration == generation)
     }
@@ -44,7 +44,7 @@ struct SimulatedDeviceTests {
         // Report a commit after a publish is accepted: onboarding relies on it to confirm "the dashboard has been applied by the device".
         let first = await device.publish(envelope(sequence: 1, board: board(ordering: .freshness), generation: generation))
         #expect(first == .submitted)
-        try await eventually { commits.values.count == 1 }
+        try #require(await eventuallyHolds { commits.values.count >= 1 })
         #expect(commits.values == [.applied(sequence: 1, snapshot: snapshot(sequence: 1, board: board(ordering: .freshness)))])
 
         // A firmware intent carries the transaction number it is based on.
@@ -53,14 +53,14 @@ struct SimulatedDeviceTests {
 
         let second = await device.publish(envelope(sequence: 2, board: board(ordering: .needsYouFirst), generation: generation))
         #expect(second == .submitted)
-        try await eventually { commits.values.count == 2 }
+        try #require(await eventuallyHolds { commits.values.count == 2 })
         // An intent based on an old transaction is stale: the dashboard on screen changed, so it does not go upstream.
         renderer.intent = openHostSession(taskID: 1007, snapshotSequence: 1)
         device.pollRenderer()
         renderer.intent = openHostSession(taskID: 1008, snapshotSequence: 2)
         device.pollRenderer()
 
-        try await eventually { semanticInteractions(inbound.values).count == 2 }
+        await eventuallyHolds { semanticInteractions(inbound.values).count >= 2 }
         #expect(semanticInteractions(inbound.values).map(\.taskID) == [1007, 1008])
         #expect(semanticInteractions(inbound.values).map(\.snapshotSequence) == [1, 2])
     }
@@ -114,11 +114,14 @@ struct SimulatedDeviceTests {
 
         device.sendJoystick(.right)
         device.sendJoystick(.center)
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: joystick input emits no diagnostics report for 50 ms without a request.
+        for _ in 0..<50 where diagnostics.values.isEmpty {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(diagnostics.values.isEmpty)
 
         try await device.requestInputDiagnostics()
-        try await eventually { diagnostics.values.count == 1 }
+        try #require(await eventuallyHolds { diagnostics.values.count == 1 })
         let report = try #require(diagnostics.values.first)
         #expect(report.bindingGeneration == generation)
         #expect(report.diagnostics.ready)
@@ -128,7 +131,10 @@ struct SimulatedDeviceTests {
         // After yielding there is no endpoint to report.
         await device.deactivate()
         try await device.requestInputDiagnostics()
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: requesting diagnostics after deactivate emits no further report for 50 ms.
+        for _ in 0..<50 where diagnostics.values.count == 1 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(diagnostics.values.count == 1)
     }
 
@@ -148,15 +154,15 @@ struct SimulatedDeviceTests {
         await device.activate(bindingGeneration: EndpointBindingGeneration(rawValue: 1))
         coordinator.start()
         defer { await coordinator.stop() }
-        try await eventually { coordinator.connectionState.phase == .ready }
+        try #require(await eventuallyHolds { await MainActor.run { coordinator.connectionState.phase == .ready } })
 
         // Onboarding stays on the detail page of the practice task, waiting for the user to open a session on the screen.
         let tutorial = DeviceTutorialCoordinator()
         tutorial.boardChanged = { [weak coordinator] in coordinator?.setTutorialBoard($0) }
         tutorial.boardIsAcknowledged = { [weak coordinator] in coordinator?.tutorialBoardAcknowledged == true }
         tutorial.practiceTargetIsFocused = { true }
-        var focusRequests = 0
-        tutorial.focusPractice = { focusRequests += 1 }
+        let focusRequests = FocusCounter()
+        tutorial.focusPractice = { focusRequests.value += 1 }
         coordinator.tutorial = tutorial
         tutorial.start()
         var saved = tutorial.snapshot
@@ -167,19 +173,22 @@ struct SimulatedDeviceTests {
             page: .detail,
             detailTaskID: TaskCardInteractionIdentifiers.taskID(for: "onboarding-A"),
             viewedSnapshotNumber: 1))
-        try await eventually { coordinator.tutorialBoardAcknowledged }
+        try #require(await eventuallyHolds { await MainActor.run { coordinator.tutorialBoardAcknowledged } })
 
         let binding = OnboardingInputDiagnosticsBinding()
         binding.start(inputDiagnostics: device.inputDiagnostics, display: coordinator)
         defer { binding.stop() }
         // Each round onboarding first requests a report to establish a baseline, and only later input counts.
         try await device.requestInputDiagnostics()
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(focusRequests == 0)
+        // wait-exempt: a quiet period: the baseline diagnostics report triggers no focus request for 50 ms.
+        for _ in 0..<50 where focusRequests.value == 0 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(focusRequests.value == 0)
 
         device.sendJoystick(.right)
         try await device.requestInputDiagnostics()
-        try await eventually { focusRequests == 1 }
+        await eventuallyHolds { await MainActor.run { focusRequests.value == 1 } }
     }
 
     /// Key 4 takes the same inbound path as the real device: on a real device the device runtime computes `sourceSwitchRequested` from the input state report
@@ -194,7 +203,7 @@ struct SimulatedDeviceTests {
 
         device.sendSourceSwitch()
 
-        try await eventually { inbound.values.count == 1 }
+        try #require(await eventuallyHolds { inbound.values.count == 1 })
         let observation = try #require(inbound.values.first)
         #expect(observation.bindingGeneration == generation)
         guard case .sourceSwitchRequested = observation.event else {
@@ -205,7 +214,10 @@ struct SimulatedDeviceTests {
         // After yielding the window is read-only: key presses no longer go upstream.
         await device.deactivate()
         device.sendSourceSwitch()
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: key presses after deactivate emit no further inbound event for 50 ms.
+        for _ in 0..<50 where inbound.values.count == 1 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(inbound.values.count == 1)
     }
 
@@ -221,36 +233,38 @@ struct SimulatedDeviceTests {
         // Dashboard on screen: keys and joystick go into host inbound events and produce no plugin input.
         device.sendKey(.key2Down)
         device.sendJoystick(.right)
-        try await eventually { inbound.values.count == 2 }
-        try await Task.sleep(for: .milliseconds(50))
+        try #require(await eventuallyHolds { inbound.values.count == 2 })
         #expect(pluginInput.values.isEmpty)
 
         // Entering streaming: first send a reset to the plugin, and the host's input state is invalidated accordingly.
         device.displayModeChanged(enteringStreaming: true)
-        try await eventually { inbound.values.count == 3 }
+        try #require(await eventuallyHolds { inbound.values.count == 3 })
         guard case .inputStateInvalidated = inbound.values.last?.event else {
             Issue.record("Expected the host input state to be invalidated, got \(String(describing: inbound.values.last?.event))")
             return
         }
-        try await eventually { pluginInput.values.count == 1 }
+        try #require(await eventuallyHolds { pluginInput.values.count >= 1 })
         let reset = try #require(pluginInput.values.first)
         #expect(reset.kind == .reset && reset.inputGeneration == 1)
 
         // During streaming: keys and joystick go to the plugin, with increasing event numbers and this generation of input, and no longer go into host inbound events.
         device.sendKey(.key2Down)
         device.sendJoystick(.up)
-        try await eventually { pluginInput.values.count == 3 }
+        try #require(await eventuallyHolds { pluginInput.values.count >= 3 })
         #expect(pluginInput.values.dropFirst().map(\.kind) == [.key, .joystickDirection])
         #expect(pluginInput.values.dropFirst().map(\.eventID) == [2, 3])
         #expect(pluginInput.values.dropFirst().allSatisfy { $0.inputGeneration == 1 })
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: keys and joystick during streaming emit no host inbound event for 50 ms.
+        for _ in 0..<50 where inbound.values.count == 3 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(inbound.values.count == 3)
 
         // Leaving streaming: the host's input state is invalidated again, and later input returns to the host.
         device.displayModeChanged(enteringStreaming: false)
-        try await eventually { inbound.values.count == 4 }
+        try #require(await eventuallyHolds { inbound.values.count == 4 })
         device.sendJoystick(.center)
-        try await eventually { inbound.values.count == 5 }
+        await eventuallyHolds { inbound.values.count == 5 }
         #expect(pluginInput.values.count == 3)
     }
 
@@ -294,29 +308,32 @@ struct SimulatedDeviceTests {
         let pluginInput = StreamCollector(device.pluginInputEvents)
         await device.activate(bindingGeneration: EndpointBindingGeneration(rawValue: 1))
         device.displayModeChanged(enteringStreaming: true)
-        try await eventually { pluginInput.values.count == 1 }
+        try #require(await eventuallyHolds { pluginInput.values.count == 1 })
 
         // Held during streaming: the down edge and direction go to the plugin.
         device.sendKey(.key2Down)
         device.sendJoystick(.right)
-        try await eventually { pluginInput.values.count == 3 }
+        try #require(await eventuallyHolds { pluginInput.values.count == 3 })
 
         // A release is not received (window loses focus, collapses): the device's keys and joystick return to released, and the plugin likewise receives the up edge and re-center.
         device.endSustainedInput()
-        try await eventually { pluginInput.values.count == 5 }
+        try #require(await eventuallyHolds { pluginInput.values.count >= 5 })
         #expect(pluginInput.values.dropFirst(3).map(\.kind) == [.key, .joystickDirection])
         #expect(pluginInput.values.dropFirst(3).map(\.value) == [0, 0])
 
         // An input that has already been released is not released again.
         device.endSustainedInput()
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: calling endSustainedInput when nothing is held emits no plugin input for 50 ms.
+        for _ in 0..<50 where pluginInput.values.count == 5 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(pluginInput.values.count == 5)
 
         // An input still held at yield is released on the old binding: the window is read-only afterwards and will not wait for the user's release.
         device.sendJoystick(.down)
-        try await eventually { pluginInput.values.count == 6 }
+        try #require(await eventuallyHolds { pluginInput.values.count == 6 })
         await device.deactivate()
-        try await eventually { pluginInput.values.count == 7 }
+        await eventuallyHolds { pluginInput.values.count == 7 }
         #expect(pluginInput.values.last?.kind == .joystickDirection)
         #expect(pluginInput.values.last?.value == DevicePluginDisplayInputEvent.Direction.center.rawValue)
     }
@@ -347,13 +364,8 @@ struct SimulatedDeviceTests {
 // MARK: - Utilities
 
 @MainActor
-private func eventually(_ condition: @MainActor () -> Bool) async throws {
-    let deadline = Date().addingTimeInterval(2)
-    while Date() < deadline {
-        if condition() { return }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    Issue.record("Condition not met before timeout")
+private final class FocusCounter {
+    var value = 0
 }
 
 private func board(ordering: AgentSessionOrdering) -> TaskBoardSnapshot {

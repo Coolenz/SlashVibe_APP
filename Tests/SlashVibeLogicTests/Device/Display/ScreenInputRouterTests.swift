@@ -32,7 +32,8 @@ struct ScreenInputRouterTests {
         #expect(events == [.pushToTalkPressed, .pushToTalkReleased, .pressSecondary])
         router.handle(input(.key3Up, timestamp: 1550))
 
-        try await Task.sleep(for: .milliseconds(400))
+        let eventCount: @MainActor () -> Int = { events.count }
+        await eventuallyHolds { await MainActor.run { eventCount() >= 4 } }
         #expect(events == [.pushToTalkPressed, .pushToTalkReleased, .pressSecondary, .dismissSelected])
         #expect(physicalInputs == [.key1Down, .key1Up, .key2Down, .key3Down])
         #expect(chords.isEmpty)
@@ -75,14 +76,15 @@ struct ScreenInputRouterTests {
         router.handle(input(.key3Down, timestamp: 20))
         router.handle(input(.key3Up, timestamp: 30))
         router.handle(input(.key1Up, timestamp: 40))
-        try await Task.sleep(for: .milliseconds(400))
+        let eventCount: @MainActor () -> Int = { events.count }
+        await eventuallyHolds { await MainActor.run { eventCount() >= 1 } }
         #expect(events == [.dismissSelected])
 
         router.handle(input(.key2Down, timestamp: 50))
         router.handle(input(.key3Down, timestamp: 60))
         router.handle(input(.key3Up, timestamp: 70))
         router.handle(input(.key2Up, timestamp: 80))
-        try await Task.sleep(for: .milliseconds(400))
+        await eventuallyHolds { await MainActor.run { eventCount() >= 2 } }
         #expect(events == [.dismissSelected, .dismissSelected])
         #expect(chords.isEmpty)
         router.reset()
@@ -114,7 +116,10 @@ struct ScreenInputRouterTests {
         #expect(events.isEmpty)
         router.reset()
         router.handle(input(.key2Up, timestamp: 20))
-        try await Task.sleep(for: .milliseconds(250))
+        // wait-exempt: a quiet period: no event arrives for 250 ms after reset drops the held send key.
+        for _ in 0..<25 where events.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         #expect(events.isEmpty)
         router.handle(input(.key2Down, timestamp: 30))
         #expect(events.isEmpty)

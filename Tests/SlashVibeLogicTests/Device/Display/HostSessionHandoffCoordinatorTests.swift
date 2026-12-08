@@ -201,7 +201,6 @@ struct HostSessionHandoffCoordinatorTests {
         coordinator.reset()
         jump.finish()
         try await wait { jump.completed == 1 }
-        try await Task.sleep(for: .milliseconds(20))
         #expect(jump.opened == [anchor(1)])
         #expect(calibrated.isEmpty)
         #expect(coordinator.voiceInputTarget(for: 1) == nil)
@@ -299,12 +298,14 @@ struct HostSessionHandoffCoordinatorTests {
         .application(.codexThread(id: "thread-\(id)"))
     }
 
-    private func wait(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while !condition(), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        try #require(condition())
+    private func wait(
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ condition: @escaping @MainActor () -> Bool
+    ) async throws {
+        try #require(
+            await eventuallyHolds(sourceLocation: sourceLocation) { await MainActor.run { condition() } },
+            sourceLocation: sourceLocation
+        )
     }
 }
 

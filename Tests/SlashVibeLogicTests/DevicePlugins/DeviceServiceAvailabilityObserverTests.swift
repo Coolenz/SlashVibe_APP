@@ -10,17 +10,10 @@ import Testing
 
 private func waitUntil(
     timeout: TimeInterval = 5,
-    _ condition: @escaping () async -> Bool
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: @escaping @Sendable () async -> Bool
 ) async throws {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(timeout))
-    while clock.now < deadline {
-        if await condition() {
-            return
-        }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    Issue.record("condition not met within \(timeout)s")
+    await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation, condition)
 }
 
 /// Latest value of the endpoint subscription stream.
@@ -228,9 +221,18 @@ struct DeviceServiceAvailabilityObserverTests {
             await environment.linkServer.micNotices(to: "a.beta").contains(.subscribed(format: .linear16Mono16k, origin: .deviceMic))
         }
 
+        let endpoints = EndpointCollector()
+        await endpoints.collect(await environment.availability.makeEndpointStream())
         environment.connectionStates.yield(state(.ready))
         environment.connectionStates.yield(state(.ready))
-        try await Task.sleep(for: .milliseconds(100))
+        await eventuallyHolds { await endpoints.latest == .physicalDevice }
+        // wait-exempt: a quiet period: repeated ready states disturb neither display nor mic for 100 ms.
+        for _ in 0..<100 {
+            let deactivates = await environment.displaySink.deactivateCount
+            let micCount = await environment.linkServer.micNotices(to: "a.beta").count
+            if deactivates != 0 || micCount != 1 { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
 
         // The hold state does not trigger: the session and subscription are both still there.
         #expect(await environment.displaySink.deactivateCount == 0)

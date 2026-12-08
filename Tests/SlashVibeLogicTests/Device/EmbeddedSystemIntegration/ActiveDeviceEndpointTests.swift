@@ -33,7 +33,7 @@ struct ActiveDeviceEndpointTests {
 
         // While the simulated device holds the endpoint, the real device becomes ready with the next number in its runtime counter: do not forward yet, wait for the arbitration switch.
         real.connections.continuation.yield(readyState(2))
-        try await Task.sleep(for: .milliseconds(50))
+        await states.waitUntilQuiet()
         #expect(states.values.count == 3)
 
         arbitration.continuation.yield(.physicalDevice)
@@ -78,7 +78,7 @@ struct ActiveDeviceEndpointTests {
         real.inbound.continuation.yield(ScreenInboundObservation(
             event: .physicalInput(keyEdge(.key2Down, sequence: 1)), bindingGeneration: generation(2)))
         try await eventually { commits.values.count == 1 }
-        try await Task.sleep(for: .milliseconds(50))
+        await inbound.waitUntilQuiet()
         #expect(inbound.values.isEmpty)
 
         // The real device is the endpoint: the generation of upstream events is shifted up, and snapshots and operation results sent back to the real device are converted back to the runtime's own numbers.
@@ -119,7 +119,7 @@ struct ActiveDeviceEndpointTests {
         simulated.diagnostics.continuation.yield(
             ScreenDebugInputDiagnosticsObservation(diagnostics: report, bindingGeneration: generation(1)))
         try await eventually { diagnostics.values.count == 1 }
-        try await Task.sleep(for: .milliseconds(50))
+        await diagnostics.waitUntilQuiet()
         #expect(real.diagnosticRequests == 0)
         #expect(simulated.diagnosticRequests == 1)
         #expect(diagnostics.values.first?.bindingGeneration == generation(1))
@@ -157,7 +157,7 @@ struct ActiveDeviceEndpointTests {
         simulated.pluginInput.continuation.yield(event)
         real.pluginInput.continuation.yield(event)
         try await eventually { pluginInput.values == [event] }
-        try await Task.sleep(for: .milliseconds(50))
+        await pluginInput.waitUntilQuiet()
         #expect(pluginInput.values == [event])
 
         // The real device is the endpoint: the real device's plugin input passes through.
@@ -171,13 +171,11 @@ struct ActiveDeviceEndpointTests {
 // MARK: - Helpers
 
 @MainActor
-private func eventually(_ condition: @MainActor () -> Bool) async throws {
-    let deadline = Date().addingTimeInterval(2)
-    while Date() < deadline {
-        if condition() { return }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    Issue.record("Condition not met before timeout")
+private func eventually(
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: @escaping @MainActor () -> Bool
+) async throws {
+    await eventuallyHolds(sourceLocation: sourceLocation) { await MainActor.run { condition() } }
 }
 
 private func generation(_ rawValue: UInt64) -> EndpointBindingGeneration {
@@ -239,6 +237,14 @@ private final class StreamCollector<Element: Sendable>: @unchecked Sendable {
 
     var values: [Element] { buffer.values }
     func discardAll() { buffer.removeAll() }
+
+    func waitUntilQuiet(quietMilliseconds: Int = 50) async {
+        let initial = values.count
+        // wait-exempt: a quiet period: no element has arrived for `quietMilliseconds`.
+        for _ in 0..<quietMilliseconds where values.count == initial {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+    }
 }
 
 /// Stand-in for the real-device runtime port: state, upstream events, input diagnostics and plugin input are fed by the test, and received requests are recorded.

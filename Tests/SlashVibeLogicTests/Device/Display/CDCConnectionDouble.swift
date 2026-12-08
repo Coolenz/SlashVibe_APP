@@ -192,8 +192,8 @@ final class CDCConnectionDouble: CDCConnection, @unchecked Sendable {
         lock.withLock { shouldSuspendNextWrite = true }
     }
 
-    func waitUntilWriteIsSuspended() async throws {
-        try await suspendedWrite.waitUntilSuspended()
+    func waitUntilWriteIsSuspended(sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        try await suspendedWrite.waitUntilSuspended(sourceLocation: sourceLocation)
     }
 
     func resumeSuspendedWrite() async {
@@ -246,15 +246,17 @@ final class CDCConnectionDouble: CDCConnection, @unchecked Sendable {
     /// Polls until the written frames satisfy the condition; on timeout records a failure and throws.
     func waitUntil(
         timeout: Duration = .seconds(2),
-        _ condition: @Sendable ([USBHDLCFrame]) -> Bool
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ condition: @escaping @Sendable ([USBHDLCFrame]) -> Bool
     ) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while ContinuousClock.now < deadline {
-            if condition(writtenFrames) { return }
-            try await Task.sleep(for: .milliseconds(5))
+        guard await eventuallyHolds(
+            "the transport wrote the expected frame",
+            timeout: timeout,
+            sourceLocation: sourceLocation,
+            { condition(self.writtenFrames) }
+        ) else {
+            throw CDCConnectionDoubleError.conditionNotMet
         }
-        Issue.record("the transport did not write the expected frame before the timeout")
-        throw CDCConnectionDoubleError.conditionNotMet
     }
 
     /// Called under the lock: answers hello, list, the device business session binding and debug queries per script, returning the frames the device sends back to the host.
@@ -464,18 +466,20 @@ private actor CDCSuspendedWrite {
 
     func suspend(timeout: Duration = .seconds(10)) async throws {
         suspendRequested = true
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while ContinuousClock.now < deadline && !resumed {
-            try await Task.sleep(for: .milliseconds(10))
+        await eventuallyHolds(timeout: timeout) {
+            if Task.isCancelled { return true }
+            return await self.resumed
         }
+        try Task.checkCancellation()
     }
 
-    func waitUntilSuspended(timeout: Duration = .seconds(10)) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while ContinuousClock.now < deadline && !suspendRequested {
-            try await Task.sleep(for: .milliseconds(10))
+    func waitUntilSuspended(
+        timeout: Duration = .seconds(10),
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+        guard await eventuallyHolds(timeout: timeout, sourceLocation: sourceLocation, { await self.suspendRequested }) else {
+            throw CDCConnectionDoubleError.conditionNotMet
         }
-        guard suspendRequested else { throw CDCConnectionDoubleError.conditionNotMet }
     }
 
     func resume() {

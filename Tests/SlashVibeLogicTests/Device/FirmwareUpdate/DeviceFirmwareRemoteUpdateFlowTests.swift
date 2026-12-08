@@ -614,9 +614,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         let task = Task { try await made.flow.stageAndStart() }
         await blocker.waitStarted()
         // With the blocker preventing staging from completing, the staging snapshot must already have reached the subscriber.
-        for _ in 0..<200 where !statuses.containsStaging() {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await eventuallyHolds { statuses.containsStaging() }
         #expect(statuses.containsStaging())
 
         blocker.release()
@@ -656,10 +654,8 @@ private final class StagingBlocker: RemoteDeviceFirmwareStagingPort, @unchecked 
         return body()
     }
 
-    func waitStarted() async {
-        for _ in 0..<500 where !withLock({ started }) {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+    func waitStarted(sourceLocation: SourceLocation = #_sourceLocation) async {
+        await eventuallyHolds(sourceLocation: sourceLocation) { self.withLock { self.started } }
     }
     func release() {
         _ = withLock { released = true }
@@ -670,11 +666,8 @@ private final class StagingBlocker: RemoteDeviceFirmwareStagingPort, @unchecked 
                progress: (@Sendable (Int64) -> Void)?) async throws
         -> [DeviceFirmwareTarget: StagedDeviceFirmwareFiles] {
         _ = withLock { started = true }
-        for _ in 0..<6000 {
-            try Task.checkCancellation()
-            try await Task.sleep(for: .milliseconds(10))
-            if withLock({ released }) { break }
-        }
+        await eventuallyHolds { Task.isCancelled || self.withLock { self.released } }
+        try Task.checkCancellation()
         progress?(targets.totalPackageBytes)
         return [.p4: StagedDeviceFirmwareFiles(
             imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"),

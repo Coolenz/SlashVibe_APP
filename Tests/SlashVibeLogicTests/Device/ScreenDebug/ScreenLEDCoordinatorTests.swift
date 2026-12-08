@@ -114,11 +114,11 @@ private final class LEDEndpoints: DeviceEndpointSource {
 }
 
 @MainActor
-private func ledCoordinatorEventually(_ condition: @escaping @MainActor () async -> Bool) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-    while ContinuousClock.now < deadline {
-        if await condition() { return }
-        try await Task.sleep(for: .milliseconds(5))
+private func ledCoordinatorEventually(
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: @escaping @MainActor () async -> Bool
+) async throws {
+    guard await eventuallyHolds(sourceLocation: sourceLocation, { await condition() }) else {
+        throw ScreenLEDError.timeout
     }
-    throw ScreenLEDError.timeout
 }

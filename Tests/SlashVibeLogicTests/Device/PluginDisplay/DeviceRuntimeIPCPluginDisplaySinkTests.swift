@@ -67,14 +67,6 @@ struct DeviceRuntimeIPCPluginDisplaySinkTests {
         }
     }
 
-    private func poll(until condition: @autoclosure () async -> Bool) async -> Bool {
-        for _ in 0..<200 {
-            if await condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return await condition()
-    }
-
     @Test
     func admissionKeepsOneInFlightAndLatestCandidate() async throws {
         let gate = SubmitGate()
@@ -97,19 +89,22 @@ struct DeviceRuntimeIPCPluginDisplaySinkTests {
         await sink.submitFrame(jpeg: b, from: "plugin.a")
         await sink.submitFrame(jpeg: c, from: "plugin.a")
 
-        #expect(await poll(until: recorder.submits.count == 1))
+        try #require(await eventuallyHolds { recorder.submits.count == 1 })
         // a is in flight: b is pushed out by the candidate, c is the latest candidate.
         #expect(recorder.submits == [a])
 
         await gate.open()
-        #expect(await poll(until: recorder.submits.count == 2))
+        try #require(await eventuallyHolds { recorder.submits.count == 2 })
         #expect(recorder.submits == [a, c])
 
         await gate.open()
         await sink.deactivate()
         // After release, no new frames are accepted.
         await sink.submitFrame(jpeg: Data([0x04]), from: "plugin.a")
-        try await Task.sleep(for: .milliseconds(50))
+        // wait-exempt: a quiet period: no frame is submitted for 50 ms after deactivate.
+        for _ in 0..<50 where recorder.submits == [a, c] {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(recorder.submits == [a, c])
         #expect(recorder.stops == 1)
     }
@@ -154,12 +149,12 @@ struct DeviceRuntimeIPCPluginDisplaySinkTests {
 
         _ = await sink.activate(fps: 30)
         await sink.submitFrame(jpeg: Data([0x01]), from: "plugin.a")
-        #expect(await poll(until: !recorder.logLines.isEmpty))
+        try #require(await eventuallyHolds { !recorder.logLines.isEmpty })
         #expect(recorder.logLines.allSatisfy { $0.contains("pluginDisplay submit failed") })
 
         // A write failure does not reclaim the session: later frames still enter the channel (errors are still traced per frame).
         let logged = recorder.logLines.count
         await sink.submitFrame(jpeg: Data([0x02]), from: "plugin.a")
-        #expect(await poll(until: recorder.logLines.count > logged))
+        await eventuallyHolds { recorder.logLines.count > logged }
     }
 }

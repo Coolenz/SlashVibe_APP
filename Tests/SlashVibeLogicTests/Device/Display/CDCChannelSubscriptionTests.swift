@@ -76,11 +76,13 @@ import Testing
             return storage
         }
 
-        func waitForCount(_ expected: Int, timeout: TimeInterval = 2) async throws {
-            let deadline = Date().addingTimeInterval(timeout)
-            while Date() < deadline {
-                if values.count >= expected { return }
-                try await Task.sleep(for: .milliseconds(5))
+        func waitForCount(
+            _ expected: Int,
+            timeout: TimeInterval = 2,
+            sourceLocation: SourceLocation = #_sourceLocation
+        ) async throws {
+            await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation) {
+                self.values.count >= expected
             }
         }
     }

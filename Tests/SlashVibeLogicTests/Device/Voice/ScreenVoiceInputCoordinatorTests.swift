@@ -108,7 +108,10 @@ struct ScreenVoiceInputCoordinatorTests {
         try await wait { f.host.snapshot.state == .recording }
         oldClient.emit(.final(text: "old audio", secondPass: nil))
         oldClient.emit(.closed)
-        try await Task.sleep(for: .milliseconds(20))
+        // wait-exempt: a quiet period: late events from the replaced client do not disturb recording for 20 ms.
+        for _ in 0..<20 where f.host.snapshot.state == .recording {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(f.host.snapshot.state == .recording)
         #expect(f.starter.startRequests.count == 2)
         #expect(await f.foreground.snapshot().isEmpty)
@@ -210,7 +213,10 @@ struct ScreenVoiceInputCoordinatorTests {
         f.device.handle(.pressSecondary, target: .focusedInput)
         f.device.handle(.pressPrimary, target: .focusedInput)
         // Give the existing asynchronous completion path a chance to run; do not only check the moment the key callback returns.
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: send keys do not end recording for 30 ms.
+        for _ in 0..<30 where f.host.snapshot.state == .recording {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(f.host.snapshot.state == .recording)
         #expect(f.device.activeCaptureID == captureID)
         #expect(f.enter.snapshot() == 0)
@@ -226,8 +232,11 @@ struct ScreenVoiceInputCoordinatorTests {
         #expect(await f.foreground.snapshot() == ["recording stopped by its own button"])
     }
 
-    private func wait(_ predicate: () async -> Bool) async throws {
-        try await awaitCondition(predicate)
+    private func wait(
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ predicate: @escaping @MainActor () async -> Bool
+    ) async throws {
+        try await awaitCondition(sourceLocation: sourceLocation, predicate)
     }
 
     @MainActor private final class Fixture {
@@ -263,21 +272,23 @@ struct ScreenVoiceInputCoordinatorTests {
                 host.routePhysicalControlEvent(.init(source: .screen, kind: kind))
             }
         )
-        func complete(_ text: String) async throws {
-            try await awaitCondition { self.host.snapshot.state == .finalizing }
+        func complete(_ text: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+            try await awaitCondition(sourceLocation: sourceLocation) { self.host.snapshot.state == .finalizing }
             starter.client.emit(.final(text: text, secondPass: nil))
             starter.client.emit(.closed)
-            try await awaitCondition { self.host.snapshot.state == .idle }
+            try await awaitCondition(sourceLocation: sourceLocation) { self.host.snapshot.state == .idle }
         }
     }
 }
 
-@MainActor private func awaitCondition(_ predicate: () async -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(3)
-    while await !predicate() {
-        try #require(ContinuousClock.now < deadline)
-        try await Task.sleep(for: .milliseconds(10))
-    }
+@MainActor private func awaitCondition(
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ predicate: @escaping @MainActor () async -> Bool
+) async throws {
+    try #require(
+        await eventuallyHolds(sourceLocation: sourceLocation) { await predicate() },
+        sourceLocation: sourceLocation
+    )
 }
 
 actor EnvironmentSpy: SceneEnvironmentSource, HostScreenLineSource {

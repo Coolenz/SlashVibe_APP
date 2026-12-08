@@ -12,16 +12,27 @@ import SlashVibeDeviceRuntimeCore
 /// device-runtime-ipc-v1, "Error model".
 @Suite
 struct DeviceRuntimeIPCContractTests {
+    private final class ValueBox<Value: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: Value?
+        var value: Value? { lock.withLock { stored } }
+        func set(_ value: Value) { lock.withLock { stored = value } }
+    }
+
     private func waitFor<T: Sendable>(
         timeout: TimeInterval = 5,
-        _ probe: @Sendable () async -> T?
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ probe: @escaping @Sendable () async -> T?
     ) async -> T? {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if let value = await probe() { return value }
-            try? await Task.sleep(for: .milliseconds(20))
+        let box = ValueBox<T>()
+        await eventuallyHolds(timeout: .seconds(timeout), sourceLocation: sourceLocation) {
+            if let value = await probe() {
+                box.set(value)
+                return true
+            }
+            return false
         }
-        return nil
+        return box.value
     }
 
     private enum StreamProbe<T: Sendable>: Sendable {
@@ -525,18 +536,9 @@ struct DeviceRuntimeIPCContractTests {
 
         // Reconnect points to the new socket path of the new helper; the read loop may not yet have observed EOF on the old connection,
         // so an attach race only needs a retry on connClosed failure.
-        var reconnected = false
-        let deadline = Date().addingTimeInterval(5)
-        while Date() < deadline {
-            do {
-                _ = try await client.reconnect(socketPath: second.socketPath)
-                reconnected = true
-                break
-            } catch {
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-        }
-        #expect(reconnected)
+        try #require(await eventuallyHolds("the client reconnects to the restarted helper") {
+            (try? await client.reconnect(socketPath: second.socketPath)) != nil
+        })
 
         // runtime.start is replayed from the host-side record (stateless helper restart).
         let replayed = await waitFor { second.runtime.startCount == 1 ? true : nil }
@@ -615,17 +617,9 @@ struct DeviceRuntimeIPCContractTests {
         }
         kill(pid, SIGKILL)
 
-        var secondReady: Bool?
-        let deadline = Date().addingTimeInterval(15)
-        while Date() < deadline {
-            if client.runtime.supportsFragmentation {
-                // The restart only counts as complete after the disconnect clears the capability snapshot and the handshake is redone; poll gaps avoid the race.
-                secondReady = true
-                break
-            }
-            try? await Task.sleep(for: .milliseconds(100))
+        await eventuallyHolds("the restarted helper completes the handshake", timeout: .seconds(15)) {
+            client.runtime.supportsFragmentation
         }
-        #expect(secondReady != nil)
         // Forensic chain of one crash restart: the host connection records the peer disconnect, the supervisor records the signal exit and backoff,
         // and after the new helper's handshake succeeds the supervisor records start success.
         let restartedLogged = await waitFor(timeout: 10) {

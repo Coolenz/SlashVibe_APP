@@ -117,7 +117,7 @@ struct CDCControlMessageClientTests {
         _ = try await client.open(timeout: .milliseconds(20))
 
         let hanging = Task { try await client.request(USBControlMethod(target: .screen, name: "diag.hang.read")) }
-        try await waitUntil { device.requests.count == 2 }
+        try #require(await eventuallyHolds { device.requests.count == 2 })
         client.reset()
         await #expect(throws: CDCControlMessageError.disconnected) { try await hanging.value }
 
@@ -133,9 +133,12 @@ struct CDCControlMessageClientTests {
         _ = try await client.open(timeout: .milliseconds(20))
 
         let slow = Task { try await client.request(USBControlMethod(target: .screen, name: "diag.slow.read")) }
-        try await waitUntil { device.requests.count == 2 }
+        try #require(await eventuallyHolds { device.requests.count == 2 })
         let queued = Task { try await client.request(Self.firmwareRead) }
-        try await Task.sleep(for: .milliseconds(30))
+        // wait-exempt: a quiet period: the queued request is not sent for 30 ms while the first request is in flight.
+        for _ in 0..<30 where device.requests.count == 2 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         #expect(device.requests.count == 2)
 
         client.receive(Self.ok(device.requests[1], "{}"), onEvent: { _ in })
@@ -178,15 +181,6 @@ struct CDCControlMessageClientTests {
         let client = CDCControlMessageClient(write: { try await device.write($0) })
         device.attach(client)
         return client
-    }
-
-    /// Polls until the condition holds; records a failure if still not true after 10 ms x 500 attempts.
-    private func waitUntil(_ condition: @Sendable () -> Bool) async throws {
-        for _ in 0..<500 {
-            if condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("condition was not met within 5 s")
     }
 
     private static func ok(_ request: ControlDevice.Request, _ fields: String) -> Data {

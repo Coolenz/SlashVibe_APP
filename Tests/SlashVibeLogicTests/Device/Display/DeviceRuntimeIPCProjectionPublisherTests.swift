@@ -297,13 +297,15 @@ struct DeviceRuntimeIPCProjectionPublisherTests {
 
         func framesWritten(at index: Int) -> [ScreenPacketFrame] { lock.withLock { writes[index] } }
 
-        /// Polls until the write count is not less than `count`; on timeout records one failure and throws.
-        func wait(writeCount count: Int) async throws {
-            let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-            while writeCount < count, ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(5))
-            }
-            try #require(writeCount >= count, "the publisher did not write \(count) transactions")
+        /// Waits until the write count is not less than `count`; on timeout records a failure and throws.
+        func wait(
+            writeCount count: Int,
+            sourceLocation: SourceLocation = #_sourceLocation
+        ) async throws {
+            try #require(
+                await eventuallyHolds(sourceLocation: sourceLocation) { self.writeCount >= count },
+                sourceLocation: sourceLocation
+            )
         }
 
         func failNextWrite(with receipt: DisplayProjectionReceipt) {
@@ -331,12 +333,12 @@ struct DeviceRuntimeIPCProjectionPublisherTests {
 
         var all: [DisplayProjectionCommit] { lock.withLock { items } }
 
-        /// Waits for at least `count` commit notifications, up to 2 seconds.
-        func wait(until count: Int) async -> [DisplayProjectionCommit] {
-            let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-            while all.count < count, ContinuousClock.now < deadline {
-                try? await Task.sleep(for: .milliseconds(10))
-            }
+        /// Waits for at least `count` commit notifications.
+        func wait(
+            until count: Int,
+            sourceLocation: SourceLocation = #_sourceLocation
+        ) async -> [DisplayProjectionCommit] {
+            await eventuallyHolds(sourceLocation: sourceLocation) { self.all.count >= count }
             return all
         }
     }
@@ -371,14 +373,20 @@ struct DeviceRuntimeIPCProjectionPublisherTests {
         }
 
         /// The transaction written the `index`-th time; read it after it has been written.
-        func transactionWritten(at index: Int) async throws -> TransactionHeader {
-            try await transport.wait(writeCount: index + 1)
+        func transactionWritten(
+            at index: Int,
+            sourceLocation: SourceLocation = #_sourceLocation
+        ) async throws -> TransactionHeader {
+            try await transport.wait(writeCount: index + 1, sourceLocation: sourceLocation)
             return try TransactionHeader(transport.framesWritten(at: index))
         }
 
         /// Make the transaction written the `index`-th time be handled as a commit.
-        func commit(at index: Int) async throws {
-            let transaction = try await transactionWritten(at: index)
+        func commit(
+            at index: Int,
+            sourceLocation: SourceLocation = #_sourceLocation
+        ) async throws {
+            let transaction = try await transactionWritten(at: index, sourceLocation: sourceLocation)
             transport.deliver(
                 .committed(version: transaction.targetVersion, digest: transaction.digest, duplicate: false),
                 for: transaction)
