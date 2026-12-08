@@ -236,6 +236,7 @@ public struct ScreenSettingsSyncSnapshot: Sendable, Equatable, Codable {
     public let failure: ScreenSettingsFailure?
     public var speakerVolume: ScreenSpeakerVolumeStatus
     public var speakerVolumeBindingGeneration: EndpointBindingGeneration?
+    public var speakerVolumeFailure: ScreenSettingsFailure?
 
     public init(
         phase: ScreenSettingsSyncPhase,
@@ -244,7 +245,8 @@ public struct ScreenSettingsSyncSnapshot: Sendable, Equatable, Codable {
         pendingRequestID: UInt32?,
         failure: ScreenSettingsFailure?,
         speakerVolume: ScreenSpeakerVolumeStatus = .unknown,
-        speakerVolumeBindingGeneration: EndpointBindingGeneration? = nil
+        speakerVolumeBindingGeneration: EndpointBindingGeneration? = nil,
+        speakerVolumeFailure: ScreenSettingsFailure? = nil
     ) {
         self.phase = phase
         self.authoritative = authoritative
@@ -253,6 +255,7 @@ public struct ScreenSettingsSyncSnapshot: Sendable, Equatable, Codable {
         self.failure = failure
         self.speakerVolume = speakerVolume
         self.speakerVolumeBindingGeneration = speakerVolumeBindingGeneration
+        self.speakerVolumeFailure = speakerVolumeFailure
     }
 
     public static let reconnecting = Self(

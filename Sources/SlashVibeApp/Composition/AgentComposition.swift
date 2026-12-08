@@ -2,8 +2,8 @@ import AppKit
 import Foundation
 import SlashVibeApplication
 import SlashVibeDomain
-import SlashVibeInfrastructure
 import SlashVibeDeviceProtocols
+import SlashVibeInfrastructure
 import SlashVibeDeviceClient
 
 @MainActor
@@ -133,10 +133,6 @@ enum AgentComposition {
                     return UInt8(min(max(stored, 20), 100))
                 },
                 persist: { AppPreferenceStore.current.set(Int($0), forKey: AppPreferenceKeys.DeviceScreen.brightness) }),
-            legacyHostGainBasisPoints: {
-                UInt16((SpeakerVolume.gain(from: AppPreferenceStore.current) *
-                        Double(ScreenSpeakerVolumeReading.maximumBasisPoints)).rounded())
-            },
             speakerRouteChanged: speakerRouteChanged,
             log: { SlashVibeLog.log($0, category: .display, level: $1) }
         )

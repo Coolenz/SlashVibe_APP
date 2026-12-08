@@ -1,3 +1,4 @@
+// file-length-exempt: one actor owns the settings request lane, the in-flight request and the published snapshot; splitting would expose that lane's state
 import Foundation
 import SlashVibeDomain
 import SlashVibeDeviceProtocols
@@ -11,7 +12,8 @@ public actor ScreenSettingsCoordinator {
 
     private struct SpeakerVolumeIntent: Sendable, Equatable {
         let basisPoints: UInt16
-        var isMigration = false
+        /// A failed write is retried once; a target that arrived meanwhile replaces this intent instead of being retried.
+        var retryCount = 0
         var needsSend = true
     }
 
@@ -40,12 +42,12 @@ public actor ScreenSettingsCoordinator {
     private let maximumSendAttempts: Int
     private let retryBackoff: Duration
     private let brightnessStore: BrightnessStore
-    private let legacyHostGainBasisPoints: @Sendable () -> UInt16?
     private let speakerRouteChanged: @Sendable (UInt64?, SpeakerGainOwner) -> Void
     private let log: @Sendable (String, LogLevel) -> Void
     private var connectionTask: Task<Void, Never>?
     private var responseTask: Task<Void, Never>?
     private var timeoutTask: Task<Void, Never>?
+    private var speakerVolumeRetryTask: Task<Void, Never>?
     private var continuations: [UUID: AsyncStream<ScreenSettingsSyncSnapshot>.Continuation] = [:]
     private var currentSnapshot = ScreenSettingsSyncSnapshot.reconnecting
     private var pendingRequest: PendingRequest?
@@ -57,8 +59,8 @@ public actor ScreenSettingsCoordinator {
     private var hasUncertainPatch = false
     private var deferredSettingsSave: ScreenSettingsValues?
     private var speakerVolumeIntent: SpeakerVolumeIntent?
+    private var speakerVolumeFailure: ScreenSettingsFailure?
     private var hasSpeakerVolumeReading = false
-    private var triedSpeakerVolumeMigration = false
 
     public init(
         transport: any ScreenSettingsTransport,
@@ -66,7 +68,6 @@ public actor ScreenSettingsCoordinator {
         maximumSendAttempts: Int = 3,
         retryBackoff: Duration = .milliseconds(100),
         brightnessStore: BrightnessStore = .none,
-        legacyHostGainBasisPoints: @escaping @Sendable () -> UInt16? = { nil },
         speakerRouteChanged: @escaping @Sendable (UInt64?, SpeakerGainOwner) -> Void = { _, _ in },
         log: @escaping @Sendable (String, LogLevel) -> Void = { _, _ in }
     ) {
@@ -75,7 +76,6 @@ public actor ScreenSettingsCoordinator {
         self.maximumSendAttempts = max(1, maximumSendAttempts)
         self.retryBackoff = retryBackoff
         self.brightnessStore = brightnessStore
-        self.legacyHostGainBasisPoints = legacyHostGainBasisPoints
         self.speakerRouteChanged = speakerRouteChanged
         self.log = log
         if let stored = brightnessStore.load(), Self.isValidBrightness(stored) {
@@ -88,6 +88,7 @@ public actor ScreenSettingsCoordinator {
         connectionTask?.cancel()
         responseTask?.cancel()
         timeoutTask?.cancel()
+        speakerVolumeRetryTask?.cancel()
     }
 
     public func start() {
@@ -241,28 +242,27 @@ public actor ScreenSettingsCoordinator {
               basisPoints <= ScreenSpeakerVolumeReading.maximumBasisPoints,
               let volume = currentSnapshot.authoritative?.speakerVolume,
               volume.state != .unavailable else { return }
+        speakerVolumeRetryTask?.cancel()
+        speakerVolumeRetryTask = nil
+        speakerVolumeFailure = nil
         speakerVolumeIntent = SpeakerVolumeIntent(basisPoints: basisPoints)
         publish(currentSnapshot)
         await drainSettingsWrites()
     }
 
     private func resetSpeakerVolumeBinding() {
+        speakerVolumeRetryTask?.cancel()
+        speakerVolumeRetryTask = nil
         speakerVolumeIntent = nil
+        speakerVolumeFailure = nil
         hasSpeakerVolumeReading = false
-        triedSpeakerVolumeMigration = false
         activePhysicalUSBRegistryID = nil
     }
 
     private func observeSpeakerVolume(_ volume: ScreenSpeakerVolumeReading?) {
         hasSpeakerVolumeReading = true
-        let gainOwner: SpeakerGainOwner = volume == nil || volume?.state == .unset ? .host : .screen
+        let gainOwner: SpeakerGainOwner = volume == nil ? .host : .screen
         speakerRouteChanged(activePhysicalUSBRegistryID, gainOwner)
-        if !triedSpeakerVolumeMigration, volume?.state == .unset, volume?.persistence == .stored,
-           speakerVolumeIntent == nil, let legacy = legacyHostGainBasisPoints(),
-           legacy <= ScreenSpeakerVolumeReading.maximumBasisPoints {
-            triedSpeakerVolumeMigration = true
-            speakerVolumeIntent = SpeakerVolumeIntent(basisPoints: legacy, isMigration: true)
-        }
     }
 
     private func flushSpeakerVolume() async {
@@ -270,12 +270,6 @@ public actor ScreenSettingsCoordinator {
               let authoritative = currentSnapshot.authoritative,
               let volume = authoritative.speakerVolume, volume.state != .unavailable,
               let intent = speakerVolumeIntent, intent.needsSend else { return }
-        if intent.isMigration, volume.state == .set {
-            speakerVolumeIntent = nil
-            publish(currentSnapshot)
-            return
-        }
-
         speakerVolumeIntent?.needsSend = false
         let request = PendingRequest(id: allocateRequestID(), kind: .applyPatch, isSpeakerVolume: true)
         pendingRequest = request
@@ -475,24 +469,108 @@ public actor ScreenSettingsCoordinator {
     }
 
     private func ingestSpeakerVolumeResponse(_ response: ScreenSettingsResponse) async {
-        if response.status == .ok || response.status == .revisionConflict {
-            // Keep the device revision and gain owner from the reply. The slider keeps the last user target.
-            let observed = response.authoritativeSnapshot
+        let observed = response.authoritativeSnapshot
+        switch response.status {
+        case .ok:
             observeSpeakerVolume(observed.speakerVolume)
-            let oldDraft = currentSnapshot.draft
-            let keepsDraft = oldDraft != currentSnapshot.authoritative?.values
-            publish(ScreenSettingsSyncSnapshot(
-                phase: currentSnapshot.phase,
-                authoritative: observed,
-                draft: keepsDraft ? oldDraft : observed.values,
-                pendingRequestID: nil,
-                failure: currentSnapshot.failure
-            ))
-        } else {
-            log("Screen speaker volume write ended with \(response.status.rawValue)", .debug)
-            publish(currentSnapshot)
+            clearSpeakerVolumeIntentIfNoNewerTarget()
+            speakerVolumeFailure = nil
+            publishSpeakerVolumeSnapshot(authoritative: observed)
+        case .revisionConflict:
+            observeSpeakerVolume(observed.speakerVolume)
+            clearSpeakerVolumeIntentIfNoNewerTarget()
+            let failure = ScreenSettingsFailure.response(status: response.status, detail: response.detail)
+            speakerVolumeFailure = failure
+            logSpeakerVolumeFailure(failure, retrying: false)
+            publishSpeakerVolumeSnapshot(authoritative: observed)
+        case .busy:
+            await handleSpeakerVolumeFailure(
+                .response(status: response.status, detail: response.detail),
+                retryable: true
+            )
+            return
+        default:
+            await handleSpeakerVolumeFailure(
+                .response(status: response.status, detail: response.detail),
+                retryable: false
+            )
+            return
         }
         await drainSettingsWrites()
+    }
+
+    /// A reply or failure belongs to one write. A target that arrived while that write was in flight is kept and sent by the drain;
+    /// the failed value is discarded, so the slider falls back to the device-confirmed value.
+    private func clearSpeakerVolumeIntentIfNoNewerTarget() {
+        if speakerVolumeIntent?.needsSend != true { speakerVolumeIntent = nil }
+    }
+
+    private func handleSpeakerVolumeFailure(
+        _ failure: ScreenSettingsFailure,
+        retryable: Bool
+    ) async {
+        if speakerVolumeIntent?.needsSend == true {
+            // A newer target is queued; this failure belongs to the older write.
+            logSpeakerVolumeFailure(failure, retrying: false)
+            publish(currentSnapshot)
+            await drainSettingsWrites()
+            return
+        }
+        if retryable, let intent = speakerVolumeIntent, intent.retryCount == 0 {
+            speakerVolumeIntent?.retryCount += 1
+            logSpeakerVolumeFailure(failure, retrying: true)
+            publish(currentSnapshot)
+            scheduleSpeakerVolumeRetry(expectedBasisPoints: intent.basisPoints)
+            await drainSettingsWrites()
+            return
+        }
+        speakerVolumeIntent = nil
+        speakerVolumeFailure = failure
+        logSpeakerVolumeFailure(failure, retrying: false)
+        publish(currentSnapshot)
+        await drainSettingsWrites()
+    }
+
+    private func scheduleSpeakerVolumeRetry(expectedBasisPoints: UInt16) {
+        speakerVolumeRetryTask?.cancel()
+        let retryBackoff = retryBackoff
+        speakerVolumeRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: retryBackoff)
+            guard !Task.isCancelled else { return }
+            await self?.retrySpeakerVolume(expectedBasisPoints: expectedBasisPoints)
+        }
+    }
+
+    private func retrySpeakerVolume(expectedBasisPoints: UInt16) async {
+        speakerVolumeRetryTask = nil
+        guard isReady,
+              let intent = speakerVolumeIntent,
+              !intent.needsSend,
+              intent.basisPoints == expectedBasisPoints else { return }
+        speakerVolumeIntent?.needsSend = true
+        await drainSettingsWrites()
+    }
+
+    private func publishSpeakerVolumeSnapshot(authoritative: ScreenSettingsSnapshot) {
+        let oldDraft = currentSnapshot.draft
+        let keepsDraft = oldDraft != currentSnapshot.authoritative?.values
+        publish(ScreenSettingsSyncSnapshot(
+            phase: currentSnapshot.phase,
+            authoritative: authoritative,
+            draft: keepsDraft ? oldDraft : authoritative.values,
+            pendingRequestID: nil,
+            failure: currentSnapshot.failure
+        ))
+    }
+
+    private func logSpeakerVolumeFailure(_ failure: ScreenSettingsFailure, retrying: Bool) {
+        let reason: String
+        switch failure {
+        case .transport: reason = "transport"
+        case .responseTimeout: reason = "timeout"
+        case .response(let status, let detail): reason = "\(status.rawValue) (\(detail))"
+        }
+        log("Screen speaker volume write failed: \(reason)\(retrying ? "; retrying once" : "")", .warning)
     }
 
     private func sendAttempt(
@@ -556,9 +634,7 @@ public actor ScreenSettingsCoordinator {
         timeoutTask = nil
         pendingRequest = nil
         if request.isSpeakerVolume {
-            log("Screen speaker volume write did not complete", .debug)
-            publish(currentSnapshot)
-            await drainSettingsWrites()
+            await handleSpeakerVolumeFailure(failure, retryable: true)
             return
         }
         if request.kind == .applyPatch {
@@ -605,6 +681,7 @@ public actor ScreenSettingsCoordinator {
         snapshot.pendingRequestID = pendingRequest?.id
         snapshot.speakerVolume = speakerVolumeStatus(for: updated)
         snapshot.speakerVolumeBindingGeneration = isReady ? activeBindingGeneration : nil
+        snapshot.speakerVolumeFailure = speakerVolumeFailure
         guard currentSnapshot != snapshot else { return }
         currentSnapshot = snapshot
         for continuation in continuations.values { continuation.yield(snapshot) }

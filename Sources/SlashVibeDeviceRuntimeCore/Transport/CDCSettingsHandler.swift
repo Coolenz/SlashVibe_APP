@@ -57,8 +57,17 @@ final class CDCSettingsHandler: @unchecked Sendable {
             } catch CDCControlMessageError.device(let failure) {
                 let status = USBScreenSettingsControl.status(forDeviceCode: failure.code)
                 // A stale revision is the only volume failure that needs a fresh snapshot for the next write.
+                // Other device errors still surface their real status without triggering an extra readback.
                 if isSpeakerVolume, status != .revisionConflict {
-                    throw Self.transportError(CDCControlMessageError.device(failure))
+                    let fallback = lock.withLock { lastSnapshot } ?? ScreenSettingsSnapshot(revision: 0, values: .wireDefaults)
+                    publish(Self.response(
+                        snapshot: fallback,
+                        requestID: command.requestID,
+                        kind: .patchResult,
+                        status: status,
+                        detail: failure.revision ?? 0
+                    ))
+                    return
                 }
                 let snapshot = try await reconciledSnapshot(
                     using: control, writer: writer, allowCached: allowsCachedReadback)

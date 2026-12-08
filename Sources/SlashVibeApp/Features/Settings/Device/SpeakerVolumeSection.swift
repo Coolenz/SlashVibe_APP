@@ -1,12 +1,9 @@
 import SwiftUI
 import SlashVibeApplication
-import SlashVibeDeviceProtocols
 
 /// The slider controls Screen speaker volume when the device supports it. Legacy endpoints and the simulator use host gain for plugin PCM.
 struct SpeakerVolumeSection: View {
     private static let maximumPercentage = 100.0
-    private static let basisPointsPerPercent =
-        Double(ScreenSpeakerVolumeReading.maximumBasisPoints) / maximumPercentage
 
     @Environment(\.locale) private var interfaceLocale
     @AppStorage(AppPreferenceKeys.DeviceSpeaker.volume, store: AppPreferenceStore.current) private var hostVolume = SpeakerVolume.defaultValue
@@ -39,7 +36,9 @@ struct SpeakerVolumeSection: View {
                                 if usesHostVolume {
                                     hostVolume = wholePercentage / Self.maximumPercentage
                                 } else {
-                                    model.setSpeakerVolume(UInt16((wholePercentage * Self.basisPointsPerPercent).rounded()))
+                                    model.setSpeakerVolume(
+                                        SpeakerVolume.basisPoints(fromPosition: wholePercentage / Self.maximumPercentage)
+                                    )
                                 }
                             }
                         ), in: 0...Self.maximumPercentage) { editing in
@@ -74,7 +73,9 @@ struct SpeakerVolumeSection: View {
         case .unknown, .legacy, .unavailable:
             nil
         }
-        return basisPoints.map { (Double($0) / Self.basisPointsPerPercent).rounded() }
+        return basisPoints.map {
+            (SpeakerVolume.position(fromBasisPoints: $0) * Self.maximumPercentage).rounded()
+        }
     }
 
     private var volumePercent: String {

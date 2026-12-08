@@ -35,7 +35,8 @@ final class ScreenSettingsModel: ObservableObject {
             pendingRequestID: snapshot.pendingRequestID,
             failure: nil,
             speakerVolume: snapshot.speakerVolume,
-            speakerVolumeBindingGeneration: snapshot.speakerVolumeBindingGeneration
+            speakerVolumeBindingGeneration: snapshot.speakerVolumeBindingGeneration,
+            speakerVolumeFailure: snapshot.speakerVolumeFailure
         )
         let updatedDraft = draft
         enqueue { coordinator in

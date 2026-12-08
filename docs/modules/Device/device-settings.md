@@ -1,6 +1,6 @@
 # Device Settings (Mac ↔ Screen)
 
-This page defines the structure of the Mac Device settings chapter, the Screen configuration and custom cue sound sync contracts, and the TX battery and end-to-end device communication gate. Wire field definitions live in the protocol codecs, and visual tokens follow `Sources/SlashVibeApp/DesignSystem/Theme.swift`.
+This page defines the structure of the Mac Device settings chapter, the Screen configuration contracts, and the TX battery and end-to-end device communication gate. Wire field definitions live in the protocol codecs, and visual tokens follow `Sources/SlashVibeApp/DesignSystem/Theme.swift`.
 
 ## Page structure and ownership
 
@@ -28,9 +28,9 @@ Persisted Screen configuration uses address-2 control methods `settings.screen.r
 
 ## Screen speaker volume
 
-On firmware that advertises unified volume, address 2 `settings.screen.read` returns both `speaker_volume_bps` (0–10000) and `speaker_volume_state` (`unset`, `set`, or `unavailable`). Its linear gain applies to cues, startup sound and streaming audio. Mac uses `settings.screen.apply` with the current `expected_revision` and a `changes` object containing only `speaker_volume_bps`. Volume and other Screen settings share one request lane. The slider displays the latest requested value and keeps only the newest queued target. A completed or failed volume write releases the lane so the next target can be sent. A revision conflict refreshes the settings snapshot for subsequent writes.
+On firmware that advertises unified volume, address 2 `settings.screen.read` returns both `speaker_volume_bps` (0–10000) and `speaker_volume_state` (`unset`, `set`, or `unavailable`). The device applies its gain linearly, so Mac maps the slider position through the square law to basis points (position² × 10000); that gain applies to cues, startup sound and streaming audio. Mac uses `settings.screen.apply` with the current `expected_revision` and a `changes` object containing only `speaker_volume_bps`. Volume and other Screen settings share one request lane. The slider keeps only the newest queued target. A completed write adopts the device snapshot; a busy or timed-out write is retried once, then the slider falls back to the device-confirmed value; a revision conflict adopts the device snapshot without resending.
 
-Initialization sends the previous host gain, including mute, when the live reply reports `unset` and `ok.persistence=stored`. Playback continues with host gain until a settings reply reports that Screen owns gain. If initialization times out, later slider changes can still be sent. Older firmware and the simulator use the host slider's square-law gain. See the [Screen speaker-volume specification](https://github.com/SlashVibeTeam/SlashVibe_Screen/blob/main/docs/development/cross_device_protocol.md#device-speaker-volume).
+A device that reports `unset` is left unchanged on connection; Screen already owns speaker gain using its default (`10000`), and the first slider move writes the user's value. Older firmware without the volume fields and the simulator use the host slider's square-law gain. See the [Screen speaker-volume specification](https://github.com/SlashVibeTeam/SlashVibe_Screen/blob/main/docs/development/cross_device_protocol.md#device-speaker-volume).
 
 ## TX battery and connection status
 
@@ -53,4 +53,3 @@ TX battery readings travel over address-2 control messages: `TX/status.battery.r
 - Implemented by: `Sources/SlashVibeApplication/Display/ScreenSettingsCoordinator.swift`
 - Implemented by: `Sources/SlashVibeApplication/ScreenDebug/TXPowerCoordinator.swift`
 - Implemented by: `Sources/SlashVibeApplication/ScreenDebug/ScreenLEDCoordinator.swift`
-- Implemented by: `Sources/SlashVibeInfrastructure/Display/AVFoundationScreenSoundAssetPreparer.swift`

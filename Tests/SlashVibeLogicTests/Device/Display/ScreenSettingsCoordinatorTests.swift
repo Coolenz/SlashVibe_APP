@@ -105,14 +105,13 @@ struct ScreenSettingsCoordinatorTests {
         #expect(volumeWrite.fieldMask.isEmpty)
     }
 
-    @Test(.bug(id: "screen-volume-migration-timeout-pauses-plugin-audio"))
-    func migrationTimeoutKeepsHostGainAndLetsTheNextVolumeTargetThrough() async throws {
+    @Test
+    func unsetVolumeReportsScreenGainAndDoesNotWriteAHostValue() async throws {
         let transport = SettingsTransportSpy()
         let route = OSAllocatedUnfairLock<(usbID: UInt64?, owner: ScreenSettingsCoordinator.SpeakerGainOwner)>(
             initialState: (nil, .unknown))
         let coordinator = ScreenSettingsCoordinator(
-            transport: transport, responseTimeout: .milliseconds(350),
-            legacyHostGainBasisPoints: { 625 },
+            transport: transport,
             speakerRouteChanged: { usbID, owner in route.withLock { $0 = (usbID, owner) } }
         )
         let generation = EndpointBindingGeneration(rawValue: 9)
@@ -121,19 +120,17 @@ struct ScreenSettingsCoordinatorTests {
         let initialRead = try await transport.waitForCommand(count: 1)
         transport.emitResponse(speakerVolumeResponse(
             to: initialRead, revision: 1, basisPoints: 10000, state: .unset))
-        let migration = try await transport.waitForCommand(count: 2)
-        #expect(migration.speakerVolumeBasisPoints == 625)
-        #expect(route.withLock { $0.owner } == .host)
 
         _ = try await waitForSnapshot(coordinator) {
-            $0.pendingRequestID == nil && $0.speakerVolume == .ready(625)
+            $0.pendingRequestID == nil && $0.speakerVolume == .ready(10000)
         }
-        #expect(route.withLock { $0.owner } == .host)
+        #expect(route.withLock { $0.owner } == .screen)
         #expect(route.withLock { $0.usbID } == 42)
-        #expect(transport.commands.count == 2)
+        // A device that reports unset is left alone until the user moves the slider; no host volume is written on connection.
+        #expect(transport.commands.count == 1)
 
         await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
-        let volumeWrite = try await transport.waitForCommand(count: 3)
+        let volumeWrite = try await transport.waitForCommand(count: 2)
         #expect(volumeWrite.kind == .applyPatch)
         #expect(volumeWrite.speakerVolumeBasisPoints == 6000)
         #expect(volumeWrite.expectedBindingGeneration == generation)
@@ -142,7 +139,143 @@ struct ScreenSettingsCoordinatorTests {
 
         _ = try await waitForSnapshot(coordinator) { $0.pendingRequestID == nil && $0.speakerVolume == .ready(6000) }
         #expect(route.withLock { $0.owner } == .screen)
-        #expect(transport.commands.count == 3)
+        #expect(transport.commands.count == 2)
+    }
+
+    @Test
+    func volumeWriteRetriesOnceAfterBusyThenAppliesTheTarget() async throws {
+        let applies = OSAllocatedUnfairLock(initialState: 0)
+        let transport = SettingsTransportSpy { command, _ in
+            guard command.kind == .applyPatch else { return .none }
+            let count = applies.withLock { $0 += 1; return $0 }
+            return count == 1
+                ? .respond(speakerVolumeFailureResponse(
+                    to: command, status: .busy, revision: 0, basisPoints: 0))
+                : .none
+        }
+        let coordinator = ScreenSettingsCoordinator(transport: transport, retryBackoff: .milliseconds(10))
+        let generation = EndpointBindingGeneration(rawValue: 9)
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: generation.rawValue))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(to: initialRead, revision: 1, basisPoints: 5000))
+        _ = try await waitForSnapshot(coordinator) { $0.speakerVolume == .ready(5000) }
+
+        await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
+        _ = try await transport.waitForCommand(count: 2)
+        let retry = try await transport.waitForCommand(count: 3)
+        #expect(retry.speakerVolumeBasisPoints == 6000)
+        #expect(retry.expectedRevision == 1)
+        transport.emitResponse(speakerVolumeResponse(to: retry, revision: 2, basisPoints: 6000))
+
+        let applied = try await waitForSnapshot(coordinator) {
+            $0.pendingRequestID == nil && $0.speakerVolume == .ready(6000) && $0.speakerVolumeFailure == nil
+        }
+        #expect(applied.failure == nil)
+        #expect(applied.speakerVolumeFailure == nil)
+        #expect(transport.commands.map(\.kind) == [.getSnapshot, .applyPatch, .applyPatch])
+    }
+
+    @Test
+    func volumeWriteRetriesOnceThenFallsBackToDeviceValueWithoutCorruptingSettingsFailure() async throws {
+        let transport = SettingsTransportSpy { command, _ in
+            guard command.kind == .applyPatch else { return .none }
+            return .respond(speakerVolumeFailureResponse(
+                to: command, status: .busy, revision: 0, basisPoints: 0))
+        }
+        let coordinator = ScreenSettingsCoordinator(transport: transport, retryBackoff: .milliseconds(10))
+        let generation = EndpointBindingGeneration(rawValue: 9)
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: generation.rawValue))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(to: initialRead, revision: 1, basisPoints: 5000))
+        _ = try await waitForSnapshot(coordinator) { $0.speakerVolume == .ready(5000) }
+
+        await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
+        _ = try await transport.waitForCommand(count: 3)
+
+        let rolledBack = try await waitForSnapshot(coordinator) {
+            $0.pendingRequestID == nil && $0.speakerVolume == .ready(5000) && $0.speakerVolumeFailure != nil
+        }
+        #expect(rolledBack.speakerVolumeFailure == .response(status: .busy, detail: 7))
+        #expect(rolledBack.failure == nil)
+        #expect(rolledBack.authoritative?.revision == 1)
+        #expect(transport.commands.map(\.kind) == [.getSnapshot, .applyPatch, .applyPatch])
+    }
+
+    @Test
+    func volumeWriteConflictFallsBackToDeviceValueWithoutResend() async throws {
+        let transport = SettingsTransportSpy { command, _ in
+            guard command.kind == .applyPatch else { return .none }
+            return .respond(speakerVolumeFailureResponse(
+                to: command, status: .revisionConflict, revision: 2, basisPoints: 5500))
+        }
+        let coordinator = ScreenSettingsCoordinator(transport: transport)
+        let generation = EndpointBindingGeneration(rawValue: 9)
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: generation.rawValue))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(to: initialRead, revision: 1, basisPoints: 5000))
+        _ = try await waitForSnapshot(coordinator) { $0.speakerVolume == .ready(5000) }
+
+        await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
+        let rolledBack = try await waitForSnapshot(coordinator) {
+            $0.pendingRequestID == nil && $0.speakerVolume == .ready(5500) && $0.speakerVolumeFailure != nil
+        }
+        #expect(rolledBack.speakerVolumeFailure == .response(status: .revisionConflict, detail: 7))
+        #expect(rolledBack.failure == nil)
+        #expect(transport.commands.map(\.kind) == [.getSnapshot, .applyPatch])
+    }
+
+    @Test
+    func volumeWriteTimeoutRetriesOnceThenFallsBackToDeviceValue() async throws {
+        let transport = SettingsTransportSpy()
+        let coordinator = ScreenSettingsCoordinator(
+            transport: transport,
+            responseTimeout: .milliseconds(50),
+            retryBackoff: .milliseconds(2)
+        )
+        let generation = EndpointBindingGeneration(rawValue: 9)
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: generation.rawValue))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(to: initialRead, revision: 1, basisPoints: 5000))
+        _ = try await waitForSnapshot(coordinator) { $0.speakerVolume == .ready(5000) }
+
+        await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
+        _ = try await transport.waitForCommand(count: 3)
+
+        let rolledBack = try await waitForSnapshot(coordinator) {
+            $0.pendingRequestID == nil && $0.speakerVolume == .ready(5000) && $0.speakerVolumeFailure != nil
+        }
+        #expect(rolledBack.speakerVolumeFailure == .responseTimeout)
+        #expect(rolledBack.failure == nil)
+        #expect(transport.commands.map(\.kind) == [.getSnapshot, .applyPatch, .applyPatch])
+    }
+
+    @Test
+    func volumeWriteSuccessClearsTheTargetSoALaterReadbackWins() async throws {
+        let transport = SettingsTransportSpy()
+        let coordinator = ScreenSettingsCoordinator(transport: transport)
+        let generation = EndpointBindingGeneration(rawValue: 9)
+        await coordinator.start()
+        transport.emitConnection(readyState(bindingGeneration: generation.rawValue))
+        let initialRead = try await transport.waitForCommand(count: 1)
+        transport.emitResponse(speakerVolumeResponse(to: initialRead, revision: 1, basisPoints: 5000))
+        _ = try await waitForSnapshot(coordinator) { $0.speakerVolume == .ready(5000) }
+
+        await coordinator.setSpeakerVolume(6000, bindingGeneration: generation)
+        let volumeWrite = try await transport.waitForCommand(count: 2)
+        transport.emitResponse(speakerVolumeResponse(to: volumeWrite, revision: 2, basisPoints: 6000))
+        _ = try await waitForSnapshot(coordinator) {
+            $0.pendingRequestID == nil && $0.authoritative?.revision == 2 && $0.speakerVolume == .ready(6000)
+        }
+
+        await coordinator.reload()
+        let reload = try await transport.waitForCommand(count: 3)
+        transport.emitResponse(speakerVolumeResponse(to: reload, revision: 3, basisPoints: 4500))
+
+        _ = try await waitForSnapshot(coordinator) { $0.speakerVolume == .ready(4500) }
     }
 
     @Test(.bug(id: "idle-screen-volume-polls-before-brightness-sync"))
@@ -693,6 +826,25 @@ private func speakerVolumeResponse(
             speakerVolume: .init(basisPoints: basisPoints, state: state, persistence: persistence)),
         fieldMask: [],
         detail: 0)
+}
+
+private func speakerVolumeFailureResponse(
+    to command: ScreenSettingsCommand,
+    status: ScreenSettingsStatus,
+    revision: UInt32,
+    basisPoints: UInt16,
+    detail: UInt32 = 7
+) -> ScreenSettingsResponse {
+    ScreenSettingsResponse(
+        kind: .patchResult,
+        status: status,
+        requestID: command.requestID,
+        authoritativeSnapshot: ScreenSettingsSnapshot(
+            revision: revision, values: settingsValues,
+            speakerVolume: .init(basisPoints: basisPoints, state: .set, persistence: .stored)),
+        fieldMask: [],
+        detail: detail
+    )
 }
 
 private func okPatchResponse(

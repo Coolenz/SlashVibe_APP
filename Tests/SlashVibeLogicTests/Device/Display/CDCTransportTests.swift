@@ -1061,13 +1061,16 @@ struct CDCTransportTests {
         try await screenLinkEventually { states.contains(phase: .ready) }
         let generation = try #require(states.latest { $0.phase == .ready }?.bindingGeneration)
         connection.failNextSettingsApply(code: "busy")
+        let responses = transport.settingsResponses
+        var iterator = responses.makeAsyncIterator()
 
-        await #expect(throws: CDCTransportError.invalidControlPayload) {
-            try await transport.sendSettingsCommand(ScreenSettingsCommand(
-                kind: .applyPatch, requestID: 22, expectedRevision: 3, values: .wireDefaults,
-                speakerVolumeBasisPoints: 6000, expectedBindingGeneration: generation
-            ))
-        }
+        try await transport.sendSettingsCommand(ScreenSettingsCommand(
+            kind: .applyPatch, requestID: 22, expectedRevision: 3, values: .wireDefaults,
+            speakerVolumeBasisPoints: 6000, expectedBindingGeneration: generation
+        ))
+        let response = try #require(await iterator.next())
+        #expect(response.requestID == 22)
+        #expect(response.status == .busy)
 
         #expect(connection.controlRequests().map(\.method) == [
             "sys.protocol.hello", "sys.protocol.list", "settings.screen.apply",

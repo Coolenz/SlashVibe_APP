@@ -2387,13 +2387,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Applies to audio that plugins play on the device speaker"
+            "value" : "Applies to the device speaker: prompt cues, the startup sound, and plugin audio"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "作用于插件经设备扬声器播放的音频"
+            "value" : "作用于设备扬声器：提示音、开机音和插件播放的音频"
           }
         }
       }
