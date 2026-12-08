@@ -28,8 +28,9 @@ Composition is split by business capability into primary builders (plus domain-s
 |---------|---------|
 | `PhysicalControlComposition` | Host-side physical-control sources and their merging, the switchable audio input, the plugin microphone capture source, and the simulated device's level |
 | `SpeechComposition` | Auth session, speech engine router (cloud / plugin), `VoiceSessionCoordinator`, the transcript publish chain |
-| `AgentMonitorComposition` | `AgentMonitorCoordinator` and one `ProviderDataPlane` per agent, each built in that agent's branch of `AgentRegistration.make`; quota and token usage |
-| `AgentComposition` | `DisplayCoordinator` (wired over `DeviceRuntimeIPCProjectionPublisher` / `ActiveDeviceEndpoint`), and the device-side coordinators |
+| `AgentMonitorComposition` | `AgentMonitorCoordinator` and one `ProviderDataPlane` per agent, each built in that agent's branch of `AgentRegistration.make`; the hook lane and the installer, which take the machine's sockets and paths as inputs (`Inputs`); quota and token usage. One recipe for the product and for the monitoring integration tests |
+| `DisplayComposition` | The display side: `DisplayCoordinator` over the current device endpoint (`ActiveDeviceEndpoint`, real device and simulated device relayed); one recipe for the product and for the display side's integration tests |
+| `AgentComposition` | The device-side coordinators, and the display side over the monitor's coordinator, jump executor and scroll |
 | `AppPreferenceStore` | The app's preference store: the standard domain; a Debug build opens the domain `SLASHVIBE_DEBUG_PREFERENCES_DOMAIN` names instead, for the end-to-end run |
 | `DebugDeviceInputComposition` | Debug builds only: with `SLASHVIBE_DEBUG_DEVICE_INPUT=stdin`, the device's debug keys from standard input, sent to the current device endpoint — the end-to-end run's way to press the simulated device's keys without taking the keyboard focus; under that launch the app opens no home window and does not activate itself, and the simulated device's screen keeps running while its window is covered |
 | `AppDependencies` | Chains the builders above, Combine subscriptions, starts coordinators, creates UI controllers |
@@ -57,6 +58,7 @@ App-layer models project coordinator snapshots into view state without blocking 
 - Implemented by: `Sources/SlashVibeApp/Composition/SpeechComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/AgentMonitorComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/AgentComposition.swift`
+- Implemented by: `Sources/SlashVibeApp/Composition/DisplayComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/DebugDeviceInputComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/AppPreferenceStore.swift`
 - Implemented by: `Sources/SlashVibeApp/StatusBar/StatusBarExtraContent.swift`

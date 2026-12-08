@@ -85,7 +85,7 @@ Every async boundary validates that its session or generation is still current b
 - Injected closures (e.g. `returnKeyHandler`) are valid seams, provided OS behavior lives in Infrastructure (precedent: `CGEventInputAdapter`) and business decisions live in Application coordinators, leaving only mechanical translation in Composition (precedents: `DeviceTutorialCoordinator.devicePollPlan`, `DisplayCoordinator.applyTutorialInputDiagnostics`).
 - Use protocol ports for new cross-layer seams instead of adding more closure-bundle wrappers (such as `OnboardingVoicePreview`).
 - Inject test seams through `init` rather than adding test-only branches in Application ([Testability](testability.md)).
-- **Registered deviation**: `RuntimeActivationGate` and `AgentMonitoringRuntime` stay in Composition because each coordinates over a dozen concrete composition types whose port inversion costs more than it returns. Keep new runtime truth in Application rather than extending this deviation.
+- **Registered deviation**: `RuntimeActivationGate` and `AgentMonitoringRuntime` stay in Composition because each coordinates over a dozen concrete composition types whose port inversion costs more than it returns. The Island is the one type reached through a protocol (`AgentIslandLifecycle`): its controller opens windows, and the runtime has to be assemblable where none may open. Keep new runtime truth in Application rather than extending this deviation.
 
 ## 8. Domain directory conventions
 

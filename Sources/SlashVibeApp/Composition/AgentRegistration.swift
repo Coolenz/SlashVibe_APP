@@ -56,6 +56,8 @@ struct AgentRegistrationContext {
     let hookIntegration: HookIntegrationStore
     /// Claude's GUI store roots; the jump executor and the viewed outlet read them too.
     let claudeGuiSessionStores: [(name: String, owner: ClaudeGUISessionStoreOwner)]
+    /// Where Claude Code keeps its state, and what its registration asks the OS about its processes.
+    let claude: ClaudeComposition.Inputs
     /// OpenCode's TUI holder records; the jump executor reads them too.
     let openCodeViewerRegistry: OpenCodeViewerRegistry
     /// The outbound write-back chain: the bridge ingress and every agent's native write-back lane route through it.

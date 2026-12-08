@@ -18,10 +18,7 @@ struct AgentHookBridgeRelayTests {
         let transport = HookTransport(sockets: [.claudeCode: socketURL])
         await transport.activate()
         defer { Task { await transport.shutdown() } }
-        for _ in 0..<100 where !FileManager.default.fileExists(atPath: socketURL.path) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(FileManager.default.fileExists(atPath: socketURL.path))
+        try await waitUntilTheTransportTakesConnections(at: socketURL)
 
         let process = Process()
         process.executableURL = helperURL()
@@ -69,10 +66,7 @@ struct AgentHookBridgeRelayTests {
 
         for used in [23, 48] {
             await source.activate()
-            for _ in 0..<100 where !FileManager.default.fileExists(atPath: socketURL.path) {
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            try #require(FileManager.default.fileExists(atPath: socketURL.path))
+            try await waitUntilTheTransportTakesConnections(at: socketURL)
             let reset = Date().addingTimeInterval(600).timeIntervalSince1970
             let input = Data("{\"session_id\":\"s1\",\"rate_limits\":{\"five_hour\":{\"used_percentage\":\(used),\"resets_at\":\(reset)}},\"cwd\":\"/private/example\"}\n\n".utf8)
             let output = try await runStatusLine(command, input: input)
@@ -225,11 +219,7 @@ struct AgentHookBridgeRelayTests {
         await transport.activate()
         defer { Task { await transport.shutdown() } }
 
-        for _ in 0..<40 where !FileManager.default.fileExists(atPath: socketURL.path) {
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        try #require(FileManager.default.fileExists(atPath: socketURL.path))
-
+        try await waitUntilTheTransportTakesConnections(at: socketURL)
         let relay = try startRelay(source: "grok", socketURL: socketURL)
         defer { if relay.process.isRunning { relay.process.terminate() } }
         // The relay refuses before it reads stdin, so its end of the pipe can be closed by the time the payload is written.
@@ -250,6 +240,13 @@ struct AgentHookBridgeRelayTests {
 
     // MARK: - Plan approval writeback (translation of ExitPlanMode's four options)
 
+    /// The transport binds its socket before it listens, and a relay that connects in between is refused without a word:
+    /// the relay is started only once a connection succeeds.
+    private func waitUntilTheTransportTakesConnections(at socketURL: URL) async throws {
+        try await UnixSocketProbe.waitUntilTakingConnections(
+            atPath: socketURL.path, "the transport takes connections on the test socket")
+    }
+
     /// Run one blocking relay of an agent: stdin goes to the helper as is, the wire acts as the socket response, and the parsed
     /// hook stdout root is returned. Covers the write-back branch of RelayResponseSerializer.
     private func runBlockingRelay(
@@ -264,11 +261,7 @@ struct AgentHookBridgeRelayTests {
         let transport = HookTransport(sockets: [product: socketURL])
         await transport.activate()
         defer { Task { await transport.shutdown() } }
-
-        for _ in 0..<40 where !FileManager.default.fileExists(atPath: socketURL.path) {
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        #expect(FileManager.default.fileExists(atPath: socketURL.path))
+        try await waitUntilTheTransportTakesConnections(at: socketURL)
 
         let relay = try startRelay(source: spec.provider, socketURL: socketURL)
         defer { if relay.process.isRunning { relay.process.terminate() } }

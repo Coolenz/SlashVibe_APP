@@ -41,6 +41,13 @@ Run the tests:
 
 The app-hosted tests build without a development team: a project that names none is signed ad-hoc for the test run. A project that names a team keeps its own signing settings.
 
+Agent Monitor also has an end-to-end slice: the real app and the real `claude` CLI, the model replaced by a local mock, one question answered on the simulated device. It runs on demand, by harness (`--harnesses claude-cli,...`), and prints its plan first. It needs the packaged app as a Debug build with the firmware rendering library; the driver says what else is missing before it starts.
+
+```sh
+SIGNING_IDENTITY=- ./Scripts/build/build_app.sh --local-signing --firmware-screen
+python3 ./Scripts/testing/e2e/run_e2e.py
+```
+
 macOS ties microphone and accessibility permissions to the app's signature. If you change how the app is signed, macOS will ask for those permissions again. Always launch the built `.app` bundle, not the bare executable.
 
 ### Simulated device
@@ -49,6 +56,8 @@ The simulated device stands in for a SlashVibe on your Mac, so you can try the d
 
 Its screen needs the firmware rendering library from [SlashVibe_Screen](https://github.com/SlashVibeTeam/SlashVibe_Screen), which the normal build does not include. If the window shows "Preview unavailable", build with `./Scripts/build/build_app.sh --firmware-screen` to download it.
 
+The app loads the library from the bundle, or from the path named by the `SLASHVIBE_FIRMWARE_SCREEN_LIBRARY` environment variable. The test runners use that variable to hand the app-hosted tests a library built by `./Scripts/firmware-screen/build_firmware_screen.sh`.
+
 ## Repository layout
 
 | Path | Contents |
@@ -56,8 +65,6 @@ Its screen needs the firmware rendering library from [SlashVibe_Screen](https://
 | `Sources/` | App source code (Swift) |
 | `Tests/` | Unit and integration tests, including shared protocol test vectors under `Tests/Fixtures/DeviceProtocols/` |
 | `lab/agent-monitoring/fixtures/` | Recorded agent sessions (Claude Code, Codex, OpenCode) replayed by the agent monitoring tests |
-The app loads the library from the bundle, or from the path named by the `SLASHVIBE_FIRMWARE_SCREEN_LIBRARY` environment variable. The test runners use that variable to hand the app-hosted tests a library built by `./Scripts/firmware-screen/build_firmware_screen.sh`.
-
 | `sdk/` | Plugin SDK: Swift and Node libraries, message schemas and plugin templates |
 | `Examples/speech-plugins/` | Example speech recognition plugins |
 | `Config/` | Build settings, entitlements and backend environments |

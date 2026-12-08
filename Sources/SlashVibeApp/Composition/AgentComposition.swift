@@ -49,16 +49,6 @@ enum AgentComposition {
         )
         let monitorRuntime = AgentMonitoringRuntimeComposition.make(monitor)
 
-        let snapshotBuilder = DefaultDisplaySnapshotBuilder()
-        let projectionPublisher = DeviceRuntimeIPCProjectionPublisher(transport: projectionPort)
-        // The coordinator talks only to the "current device endpoint": real device and simulated device are relayed through it.
-        let deviceEndpoint = ActiveDeviceEndpoint(
-            transport: runtimePort, projectionPublisher: projectionPublisher, diagnostics: inputDiagnostics,
-            pluginInput: pluginInput, simulated: simulatedDevice)
-        #if DEBUG
-        // Debug builds: the device's debug keys from standard input, when the environment asks for them (the end-to-end run).
-        DebugDeviceInputComposition.startIfEnabled(endpoint: deviceEndpoint)
-        #endif
         let deviceVoice = ScreenVoiceInputCoordinator(
             capture: voiceCoordinator,
             voiceState: voiceCoordinator,
@@ -78,14 +68,15 @@ enum AgentComposition {
         )
         let keymapCoordinator = KeymapComposition.makeCoordinator()
         weak var tutorialDisplay: DisplayCoordinator?
-        let displayCoordinator = DisplayCoordinator(
+        let display = DisplayComposition.make(
+            monitor: monitor.coordinator,
+            deviceEndpointStore: deviceEndpointStore,
+            runtimePort: runtimePort,
+            inputDiagnostics: inputDiagnostics,
+            pluginInput: pluginInput,
+            projectionPort: projectionPort,
+            simulatedDevice: simulatedDevice,
             voiceCoordinator: deviceVoice,
-            taskObservation: monitor.coordinator,
-            questionResponsePort: monitor.coordinator,
-            displayBuilder: snapshotBuilder,
-            transport: deviceEndpoint,
-            projectionPublisher: deviceEndpoint,
-            endpointStore: deviceEndpointStore,
             voiceInputHandler: { kind, target, otherCandidate in
                 if let otherCandidate, kind == .pushToTalkPressed {
                     // Dictation inside the Screen's Other row is started by the display coordinator, which reports to the device.
@@ -123,8 +114,12 @@ enum AgentComposition {
             frontmostApplication: { KeymapComposition.frontmostApplication() },
             keymapActionHandler: KeymapComposition.actionHandler(voiceCoordinator: voiceCoordinator)
         )
-        tutorialDisplay = displayCoordinator
-        screenDisplay = displayCoordinator
+        tutorialDisplay = display.displayCoordinator
+        screenDisplay = display.displayCoordinator
+        #if DEBUG
+        // Debug builds: the device's debug keys from standard input, when the environment asks for them (the end-to-end run).
+        DebugDeviceInputComposition.startIfEnabled(endpoint: display.deviceEndpoint)
+        #endif
         let screenSettingsCoordinator = ScreenSettingsCoordinator(
             transport: settingsPort,
             brightnessStore: ScreenSettingsCoordinator.BrightnessStore(
@@ -163,8 +158,8 @@ enum AgentComposition {
         )
 
         return Result(
-            displayCoordinator: displayCoordinator,
-            deviceEndpoint: deviceEndpoint,
+            displayCoordinator: display.displayCoordinator,
+            deviceEndpoint: display.deviceEndpoint,
             screenSettingsCoordinator: screenSettingsCoordinator,
             txPowerCoordinator: txPowerCoordinator,
             wirelessHallCoordinator: screenFirmwareUpdate.hallCoordinator,

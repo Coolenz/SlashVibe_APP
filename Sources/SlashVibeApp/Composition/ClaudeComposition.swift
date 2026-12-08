@@ -8,6 +8,27 @@ import SlashVibeInfrastructure
 @MainActor
 enum ClaudeComposition {
 
+    /// What stands between Claude's registration and the machine: where Claude Code and its desktop app keep their state, and what
+    /// the registration asks the OS about their processes. The product's are the defaults; an integration scenario passes a sandbox's.
+    struct Inputs {
+        /// The roots of the desktop app's GUI session store. `AgentMonitorComposition.make` builds the store owners from them.
+        var guiSessionStoreDirectories: [URL] = AgentMonitorPaths.claudeGuiSessionStoreDirectoryURLs()
+        var projectsDirectory: URL = AgentMonitorPaths.claudeProjectsDirectoryURL()
+        var sessionsDirectory: URL = AgentMonitorPaths.claudeSessionsRegistryDirectoryURL()
+        /// `pgrep` and its answer: which `claude` processes are live.
+        var processDetector = ClaudeProcessDetector()
+        /// Whether Claude's desktop app runs.
+        var appRunning: any AgentAppRunStateSource = AgentAppRunningDetector(
+            bundleIdentifier: AgentAppRunningDetector.claudeDesktopBundleIdentifier)
+        /// When a process started: the probe binds a session to the process that holds it by pid and launch time.
+        var processStartTime: @Sendable (pid_t) -> Date? = { ProcessStartTime.forPID($0) }
+        /// The statusLine usage integration: its socket and its cache, and where the desktop app keeps its usage.
+        var statusLineSocket: URL = AgentMonitorPaths.claudeStatusLineSocketURL()
+        var quotaCacheFile: URL = AgentMonitorPaths.stateDirectory().appendingPathComponent("claude-quota-cache.json")
+        var desktopUsageDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Claude")
+    }
+
     static func makeRegistration(_ context: AgentRegistrationContext) -> AgentRegistration {
         // Reachability is judged by session form: the live-session registry Claude Code maintains itself
         // (~/.claude/sessions/<pid>.json) + pgrep cross-check (SIGKILL orphan entries are not trusted)
@@ -19,19 +40,22 @@ enum ClaudeComposition {
         // Claude-side reads are owner-ized — GUI store source + registry source (FSEvents + TTL), tail
         // pool, unified tick engine; ingress consumes only the manifest stream and the line-increment stream, with no polling
         // loop or directory enumeration of its own.
+        let inputs = context.claude
         let guiStores = context.claudeGuiSessionStores
         let guiOwners = guiStores.map(\.owner)
         let fileTailPool = FileTailPool()
-        let processDetector = ClaudeProcessDetector()
+        let processDetector = inputs.processDetector
         let registrySource = ClaudeSessionRegistryOwner(
+            directoryURL: inputs.sessionsDirectory,
+            projectsRootURL: inputs.projectsDirectory,
             livePIDs: { [detector = processDetector] in detector.livePIDs() }
         )
         let reachability = ClaudeReachabilityDetector(
             processDetector: processDetector,
-            appRunning: AgentAppRunningDetector(
-                bundleIdentifier: AgentAppRunningDetector.claudeDesktopBundleIdentifier),
+            appRunning: inputs.appRunning,
             registrySnapshot: { [registrySource] in await registrySource.rawSnapshot() },
-            guiSnapshot: { [guiOwners] in await ClaudeGUISessionStoreOwner.union(of: guiOwners) }
+            guiSnapshot: { [guiOwners] in await ClaudeGUISessionStoreOwner.union(of: guiOwners) },
+            processStartTime: inputs.processStartTime
         )
         // Anchor reverse-derivation: tty / host resolution is process probing and stays in the resolver; every other fact comes from the probe.
         let anchorResolver = ClaudeTerminalAnchorResolver(reachability: reachability)
@@ -77,12 +101,9 @@ enum ClaudeComposition {
 
         // Claude Code actively pushes statusLine usage; the standalone IPC listener does not enter session hook reduction.
         let quotaSource = ClaudeStatusLineQuotaSource(
-            transport: HookTransport(sockets: [.claudeCode: AgentMonitorPaths.claudeStatusLineSocketURL()]),
-            cache: ClaudeQuotaCache(fileURL: AgentMonitorPaths.stateDirectory().appendingPathComponent("claude-quota-cache.json")),
-            desktopUsage: ClaudeDesktopUsageCacheReader(
-                desktopDirectory: FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent("Library/Application Support/Claude")
-            ),
+            transport: HookTransport(sockets: [.claudeCode: inputs.statusLineSocket]),
+            cache: ClaudeQuotaCache(fileURL: inputs.quotaCacheFile),
+            desktopUsage: ClaudeDesktopUsageCacheReader(desktopDirectory: inputs.desktopUsageDirectory),
         )
 
         // Token usage derivation consumer (design/read-layer.md "Unified read layer"): the agent supplies its manifest

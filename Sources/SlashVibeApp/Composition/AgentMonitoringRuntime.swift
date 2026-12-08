@@ -56,7 +56,7 @@ final class AgentMonitoringRuntime {
     private let sessionTokenUsageTracker: SessionTokenUsageTracker
     private let agentQuotaCoordinator: AgentQuotaCoordinator
     private let completionAdapter: CompletionNotificationAdapter
-    private let islandOverlay: AgentIslandOverlayController
+    private let islandOverlay: any AgentIslandLifecycle
 
     private var isStarted = false
     private var isTerminated = false
@@ -86,7 +86,7 @@ final class AgentMonitoringRuntime {
         sessionTokenUsageTracker: SessionTokenUsageTracker,
         agentQuotaCoordinator: AgentQuotaCoordinator,
         completionAdapter: CompletionNotificationAdapter,
-        islandOverlay: AgentIslandOverlayController
+        islandOverlay: any AgentIslandLifecycle
     ) {
         self.monitorCoordinator = monitorCoordinator
         self.hookInstaller = hookInstaller

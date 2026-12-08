@@ -18,7 +18,7 @@ Paths are relative to `Sources/`; a row that starts with `AgentMonitoring/` is u
 | `AgentMonitoring/IPC` | The Codex IPC reply client and the snapshot, approval and elicitation parsers |
 | `AgentMonitoring/Liveness` | `AgentAppRunningDetector`, the platform implementation of `AgentAppRunStateSource` (the `NSRunningApplication` GUI-open signal and the host process identity), and `CodexCLIWindowDetector` |
 | `SlashVibeApplication/AgentMonitoring` | `Ingress/`, `Observation/` (the reducers), `Presence/`, `Liveness/`, `Registry/` (`AgentPresenceIndex`), `Projection/`, `Writeback/` |
-| `SlashVibeApp/Composition` | Assembly: `AgentMonitorComposition` (the shared runtime objects), `AgentRegistration` (one branch per agent: its plane, hooks and resident reads), `AgentMonitoringRuntime`, `AppDependencies` |
+| `SlashVibeApp/Composition` | Assembly: `AgentMonitorComposition` (the shared runtime objects, the hook lane among them), `AgentRegistration` (one branch per agent: its plane, hooks and resident reads), `AgentMonitoringRuntime`, `AgentMonitoringRuntimeComposition` (the runtime and the Island), `DisplayComposition` (the display side), `AppDependencies` |
 | `SlashVibeApp/Overlays/AgentIsland` | The Agent Island and its snapshot projection |
 
 ## Bridge ingress (live hook)
@@ -84,3 +84,5 @@ Quota and token usage stay out of `AgentMonitorSnapshot`. The types are in `Slas
 - Implemented by: `Sources/SlashVibeApplication/AgentMonitoring/AgentMonitorCoordinator.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/AgentMonitorComposition.swift`
 - Implemented by: `Sources/SlashVibeApp/Composition/AgentRegistration.swift`
+- Implemented by: `Sources/SlashVibeApp/Composition/DisplayComposition.swift`
+- Implemented by: `Sources/SlashVibeApp/Composition/AgentComposition.swift`

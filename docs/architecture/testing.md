@@ -43,7 +43,7 @@ A call on a double is behavior only when the outside world would receive it — 
 - **Integration tests cover every standard business flow**, from its public entry to its public outcome: device firmware update, sign-in and software update, the dictation round trip, an agent event onto the device screen and its answer written back, device plug and the display session, plugin install and configuration.
 - **End-to-end tests cover the important product paths**, Agent Monitor and device firmware update first, and stay few. They run on a development machine on demand, not on every commit: they need a real WindowServer and the real agent CLI.
 
-The in-process full-chain suites for the flows above and the end-to-end layer are not in place yet; these rules are what both are built against.
+The in-process full-chain suites for the flows above are not in place yet, except three scenarios of the agent-monitor flow under `Tests/SlashVibeTests/AgentMonitor/Integration/`: the hook lane, driven by the packaged relay and a real capture; the display side, which carries a captured question onto the real screen firmware through the simulated device and answers it with the device's keys; and the Claude data plane, which replays a captured transcript from the directories Claude Code keeps, while the runtime is suspended and started again. The end-to-end layer has its first slice, `Scripts/testing/e2e/run_e2e.py`: the packaged app and the real `claude` CLI against a mock model, one choice question answered on the simulated device. These rules are what the three are built against.
 
 ## Each behavior is verified once
 
@@ -86,9 +86,10 @@ A fake for something we do not control answers in the counterpart's real format.
 ## Writing a test
 
 - Tests use Swift Testing (`import Testing`, `@Suite`, `@Test`). Every type containing `@Test` carries an explicit `@Suite`, and a suite's type name is what the runners address it by: `xcodebuild -only/-skip-testing` matches every suite whose type name contains the given name, so no suite name may sit inside another one's. `suite_selection.py` lists suites by type name, takes no account of display names, and rejects a name inside another.
-- Wait on a condition, never on a fixed `Task.sleep`, choose a predicate that holds only once the transition has completed, and keep setup/handshake timeouts generous enough not to trip under parallel load.
+- Wait on a condition, never on a fixed `Task.sleep`, choose a predicate that holds only once the transition has completed, and keep setup/handshake timeouts generous enough not to trip under parallel load. Wait for a listener with a connection that succeeds, never with its socket's file ([the file exists before the socket listens, and a client refused in between exits 0](../pitfalls/socket-file-before-listen.md)).
 - A child process a test starts is reaped with `posix_spawn` and `waitpid`, not with `Process.waitUntilExit()` ([Process.waitUntilExit() can hang forever under Swift concurrency](../pitfalls/swift-concurrency-wait-until-exit-hang.md)).
 - Tests are not more defensive than the product: inject the global state a test depends on (such as an ephemeral `UserDefaults` suite) instead of reading the shared one or adding guards the product does not have.
+- The firmware rendering library is an in-process singleton: a test that drives it sits in one serialized suite (`DisplayCompositionTests`) and stands in for the simulated device window with `SimulatedScreen`, beside the scenarios in `Tests/SlashVibeTests/AgentMonitor/Integration/`. The runners hand the library to the test host by path ([Running](#running)).
 - Test files are named after the object under test; test names describe behavior.
 
 ## Where tests and fixtures live

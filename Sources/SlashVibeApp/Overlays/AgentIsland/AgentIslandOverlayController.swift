@@ -12,7 +12,7 @@ import SwiftUI
 /// frame while they hold it, and open/close cannot start during that time either (`AgentIslandView.synchronizeMotion`). After a state change,
 /// a gesture ending, a screen parameter change, or a frame change from any source, it is recomputed from the state.
 @MainActor
-final class AgentIslandOverlayController {
+final class AgentIslandOverlayController: AgentIslandLifecycle {
     private let model: AgentIslandModel
     private let motion: AgentIslandMotionController
     private let panelHost: SwiftUIFloatingPanelHost<AgentIslandView>

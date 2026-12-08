@@ -106,5 +106,5 @@ AgentPresence
 - Authority: [design.md](design.md)
 - Related: [design/process.md](design/process.md), [agent-matrix.md](agent-matrix.md), [support-status.md](support-status.md)
 - Related: [[modules/AgentMonitoring/design/agents/codex-contracts]]
-- Implemented by: `Sources/SlashVibe{Domain,Application,Infrastructure}/AgentMonitoring/`; assembled in `Sources/SlashVibeApp/Composition/AgentMonitorComposition.swift`, with one registration per agent in `AgentRegistration.swift`
-- Tests: `Tests/SlashVibeLogicTests/App/AgentMonitor/`; replay fixtures under `lab/agent-monitoring/fixtures/replay/`
+- Implemented by: `Sources/SlashVibe{Domain,Application,Infrastructure}/AgentMonitoring/`; assembled in `Sources/SlashVibeApp/Composition/AgentMonitorComposition.swift`, with one registration per agent in `AgentRegistration.swift`, `DisplayComposition.swift` (the display side)
+- Tests: `Tests/SlashVibeLogicTests/App/AgentMonitor/` and `Tests/SlashVibeTests/AgentMonitor/`; the integration scenarios sit under `Tests/SlashVibeTests/AgentMonitor/Integration/`: the hook lane's, driven by the packaged relay; the display side's, which carries a question onto the real screen firmware through the simulated device and answers it with the device's keys; and the Claude data plane's, which replays a captured transcript; the end-to-end slice, the packaged app with the real `claude` CLI against a mock model, is `Scripts/testing/e2e/run_e2e.py`; replay fixtures under `lab/agent-monitoring/fixtures/replay/`

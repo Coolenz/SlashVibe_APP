@@ -7,7 +7,8 @@ This directory records failure modes that can still recur under the current arch
 1. Find your area below and read **Clues** first when diagnosing an issue.
 2. Before changing signing, permissions, audio capture, suspend/resume gates, or build targets, read **Rules** in the matching entry.
 3. Before writing async tests that spawn child processes, read [Process.waitUntilExit() can hang forever under Swift concurrency](swift-concurrency-wait-until-exit-hang.md).
-4. Before writing a script or a test that finds processes on the machine, read [A process matched by command shape belongs to every run on the machine](process-matched-by-shape.md).
+4. Before writing a test that connects to a socket the product listens on, read [A socket's file exists before the socket listens](socket-file-before-listen.md).
+5. Before writing a script or a test that finds processes on the machine, read [A process matched by command shape belongs to every run on the machine](process-matched-by-shape.md).
 
 ## Build, signing, and permissions
 
@@ -25,6 +26,7 @@ This directory records failure modes that can still recur under the current arch
 | [Silent failure after suspend/resume gate recovery](suspend-resume-silent-death.md) | Monitoring or device links go silently dead after sign-out/sign-in (`AsyncStream` cancel or terminal `shutdown()` masked by silent guard) |
 | [An actor discovers one session twice when two streams deliver it during a suspension](actor-double-discovery-across-await.md) | Duplicate claims, anchors or tails for one session; an actor reads state, awaits, then writes; two list sources feed one ingress |
 | [A process matched by command shape belongs to every run on the machine](process-matched-by-shape.md) | A script or a test that finds its process by command shape picks up another session's run: `Tests/ScriptTests` fails only while another test run is on the machine, a hang is not reported, or a phase's host marker names another run's host |
+| [A socket's file exists before the socket listens, and a refused relay exits 0](socket-file-before-listen.md) | A test starts a client once the socket file exists; the first frame after a start or a resume is missing, and the relay exited 0 |
 | [Process.waitUntilExit() can hang forever under Swift concurrency](swift-concurrency-wait-until-exit-hang.md) | Full test suite stalls at 0% CPU on a child-process test while single runs pass; `await` between `run()` and `waitUntilExit()` |
 | [A task-group timeout hangs when a child awaits an unstructured task](task-group-timeout-hangs-on-unstructured-task.md) | A test helper that races an event against a timeout never returns when no event comes; a group child awaits `someTask.value` |
 | [Foundation Data traps when emptied with removeFirst on shared storage then cleared in place](data-remove-first-empty-shared-storage-trap.md) | Process exits with `SIGTRAP` (133) inside `__DataStorage.ensureUniqueBufferReference` on macOS 26 even when macOS 27 tests pass |

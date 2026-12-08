@@ -4,7 +4,7 @@ The Application monitoring pipeline knows no agent name. Adding an agent means t
 
 ## Data-plane bundle
 
-The monitoring runtime holds one `ProviderDataPlane` per agent. Its fields are Domain protocols. Composition assembles a plane in that agent's branch of `AgentRegistration.make`, an exhaustive switch over `AgentProduct`, and the runtime receives one per case of `AgentProduct.allCases`:
+The monitoring runtime holds one `ProviderDataPlane` per agent. Its fields are Domain protocols. Composition assembles a plane in that agent's branch of `AgentRegistration.make`, an exhaustive switch over `AgentProduct`, and the runtime receives one per registered agent. The product registers every case of `AgentProduct.allCases`:
 
 | Field | Type | Role |
 |---|---|---|
@@ -20,6 +20,7 @@ The monitoring runtime holds one `ProviderDataPlane` per agent. Its fields are D
 - The runtime fails its precondition on a duplicate `provider` id or `product`.
 - Consent starts and stops a plane as a whole. `attachConsumers` runs for every plane, consented or not: consumers are wired first, and the producers of a plane start only when it is consented.
 - Activation runs in this order: `persistedIngress`, `scanner`, `manifestSources`, `evidenceOwner`, `viewedSources`, extras. Deactivation runs in reverse.
+- Claude's branch takes where Claude Code keeps its state, and what it asks the OS about its processes, as inputs (`ClaudeComposition.Inputs`), so a scenario runs the same branch on a sandbox.
 
 ## Liveness evidence owner
 
@@ -65,4 +66,4 @@ Onboarding a third agent of the hook + file + probe form leaves `SlashVibeApplic
 
 - Related: [[modules/AgentMonitoring/design]]
 - Related: [[modules/AgentMonitoring/agent-matrix]]
-- Implemented by: `Sources/SlashVibeApp/Composition/AgentMonitoringRuntime.swift` (the plane and its lifecycle), `Sources/SlashVibeApp/Composition/AgentRegistration.swift` (one branch per agent: its plane, hooks and resident reads), `Sources/SlashVibeApp/Composition/AgentMonitoringRuntimeComposition.swift` (the runtime and the Island)
+- Implemented by: `Sources/SlashVibeApp/Composition/AgentMonitorComposition.swift` (the hook lane, the installer and the shared runtime objects), `Sources/SlashVibeApp/Composition/AgentMonitoringRuntime.swift` (the plane and its lifecycle), `Sources/SlashVibeApp/Composition/AgentRegistration.swift` (one branch per agent: its plane, hooks and resident reads), `Sources/SlashVibeApp/Composition/AgentMonitoringRuntimeComposition.swift` (the runtime and the Island), `Sources/SlashVibeApp/Composition/DisplayComposition.swift` (the display side)
