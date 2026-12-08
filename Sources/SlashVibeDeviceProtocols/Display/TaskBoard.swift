@@ -180,6 +180,7 @@ public struct TaskBoardSnapshot: Sendable, Equatable, Codable {
 
     /// Provider codes accepted by the bundled macOS Screen renderer. See
     /// docs/modules/Device/links/SV-cdc-display-downlink.md, “Snapshot downlink and acknowledgement”.
+    /// Remove the Grok Bot rewrite once the bundled renderer accepts `.grokBot` (Screen firmware 0.3.193 and later).
     public func usingBundledRendererTaskProviderCodes() -> Self {
         var board = self
         for index in cards.indices where cards[index].providerCode == .grokBot {

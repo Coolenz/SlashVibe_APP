@@ -27,7 +27,7 @@ public struct DeviceUpdatePlannedTargets: Sendable, Equatable {
         }
     }
 
-    /// Total bytes of packages in the plan (P4 includes assets) — the denominator for unified progress and staging progress.
+    /// Total bytes of packages in the plan (P4 is the single image) — the denominator for unified progress and staging progress.
     public var totalPackageBytes: Int64 {
         var total: Int64 = 0
         if let p4 { total += p4.package.sizeBytes }

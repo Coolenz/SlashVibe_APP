@@ -294,6 +294,8 @@ public enum USBMaintenanceCodec {
                 maximumChunkLength: USBMaintenanceRequest.readUInt16(body, at: 10),
                 revision: USBMaintenanceRequest.readUInt32(body, at: 12)))
         case 0x85:
+            // Capabilities reply: bit 7 means the layout fields are present; offsets 8/12/44 carry app-slot bytes,
+            // layout SHA-256 and profile (firmware contract, "Address 5 maintenance").
             guard body.count >= 8 else { throw malformed("capabilities have \(body.count) bytes") }
             let flags = USBMaintenanceRequest.readUInt16(body, at: 6)
             let layout: USBMaintenanceScreenLayout?

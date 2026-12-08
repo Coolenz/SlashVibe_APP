@@ -157,7 +157,7 @@ Mac depends on these `SVDBG:TXUSB SHIP_STATUS` fields (update `TXShippingCommand
 
 - **`debug screen version`.** Sends one `diag.firmware.read` control request on address 2 and returns the running version string (supported by both the normal app and standalone Recovery).
 - **`debug screen health`.** Sends one `maint.ota.inspect` control request on address 2, sends no address 4 text, and triggers neither OTA reconciliation nor recovery-banner dismissal. `ScreenFirmwareHealthSnapshot.isValid` checks `state == "valid" && !pendingVerify` and does not replace full OTA activation gates.
-- **Full inspection (`inspectCurrentDevice` / `debug screen inspect`).** Requests `maint.ota.inspect` and `diag.firmware.read` on address 2 for app name, version, partitions, health, and ELF SHA-256. Normal app sessions also send an address 4 text batch (`SVDBG:ID` closes the batch). Standalone Recovery registers only address 2 control methods, so inspection sends no text. Replies match by request ID; timeouts, error replies, or contract mismatches fail explicitly.
+- **Full inspection (`inspectCurrentDevice` / `debug screen inspect`).** Requests `maint.ota.inspect` and `diag.firmware.read` on address 2 for app name, version, partitions, health, and ELF SHA-256. Normal app sessions also send an address 4 text batch (`SVDBG:STATUS OTA` first, `SVDBG:ID` closes the batch). Standalone Recovery registers only address 2 control methods, so inspection sends no text. Replies match by request ID; timeouts, error replies, or contract mismatches fail explicitly.
 
 ## Related
 

@@ -1,10 +1,10 @@
 import Foundation
 
 /// A single target's staged firmware file (its form after a remote-distribution download lands on disk).
-/// totalBytes is the unified progress weight: P4 = image + assets bytes, TX/RX = package bytes.
+/// totalBytes is the unified progress weight: P4 = image bytes, TX/RX = package bytes.
 public struct StagedDeviceFirmwareFiles: Sendable, Equatable {
     public let imageURL: URL
-    /// Sidecar manifest for TX/RX (remote single .bin distribution, synthesized by the client); nil for P4.
+    /// Manifest beside the image: the synthesized TX/RX sidecar, or the P4 layout manifest written by the stager.
     public let manifestURL: URL?
     public let totalBytes: Int64
 
