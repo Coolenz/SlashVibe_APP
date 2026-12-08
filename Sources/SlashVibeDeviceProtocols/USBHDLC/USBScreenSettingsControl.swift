@@ -65,7 +65,7 @@ public enum USBScreenSettingsControl {
               let startupPreset = startupPreset(forCode: preset) else {
             throw USBScreenSettingsControlError.malformed
         }
-        let speakerVolume = try speakerVolume(values: values, fields: fields)
+        let speakerVolume = try decodeSpeakerVolumeReading(values: values, fields: fields)
         return ScreenSettingsResponse(
             kind: kind,
             status: .ok,
@@ -107,7 +107,7 @@ public enum USBScreenSettingsControl {
         }
     }
 
-    private static func speakerVolume(
+    private static func decodeSpeakerVolumeReading(
         values: [String: PluginLinkJSON], fields: [String: PluginLinkJSON]
     ) throws -> ScreenSpeakerVolumeReading? {
         let basisPointsValue = values["speaker_volume_bps"]

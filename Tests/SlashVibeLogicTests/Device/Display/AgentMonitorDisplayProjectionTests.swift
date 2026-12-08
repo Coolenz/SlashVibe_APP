@@ -97,7 +97,7 @@ struct AgentMonitorDisplayProjectionTests {
     }
 
     @Test
-    func codexTaskIconsFollowTheObservedSessionSurface() {
+    func codexProviderCodesFollowTheObservedSessionSurface() {
         var cli = presence(sessionKey: "cli", title: "Codex CLI", lastActivityAt: now)
         cli.surface = .cli
         let unknown = presence(sessionKey: "unknown", title: "Codex", lastActivityAt: now)

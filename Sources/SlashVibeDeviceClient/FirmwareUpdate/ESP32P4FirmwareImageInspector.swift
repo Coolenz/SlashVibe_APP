@@ -134,7 +134,7 @@ public struct ESP32P4FirmwareImageInspector: ScreenFirmwareImageInspector, Senda
         let digestHex = SHA256.hash(data: image)
             .map { String(format: "%02x", $0) }
             .joined()
-        let layout = try Self.readLayout(imageURL: url, manifestURL: manifestURL, imageSHA256: digestHex)
+        let layoutSHA256 = try Self.readLayoutSHA256(imageURL: url, manifestURL: manifestURL, imageSHA256: digestHex)
         let build = [buildDate, buildTime].filter { !$0.isEmpty }.joined(separator: " ")
 
         return ScreenFirmwareImageArtifact(
@@ -149,13 +149,13 @@ public struct ESP32P4FirmwareImageInspector: ScreenFirmwareImageInspector, Senda
                 elfSHA256: image.count >= 208
                     ? image[176..<208].map { String(format: "%02x", $0) }.joined()
                     : nil,
-                layoutSHA256: layout
+                layoutSHA256: layoutSHA256
             ),
             contents: image
         )
     }
 
-    private static func readLayout(imageURL: URL, manifestURL: URL?, imageSHA256: String) throws -> String? {
+    private static func readLayoutSHA256(imageURL: URL, manifestURL: URL?, imageSHA256: String) throws -> String? {
         let url = manifestURL ?? imageURL.appendingPathExtension("manifest.json")
         let maximumSize = 64 * 1024
         do {

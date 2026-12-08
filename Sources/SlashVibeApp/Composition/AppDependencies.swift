@@ -111,7 +111,7 @@ struct AppDependencies {
                 let route = speakerRoute.withLock { $0 }
                 guard route.gainOwner != .unknown,
                       route.gainOwner != .screen || route.usbRegistryID != nil else { return nil }
-                return SlashVibeUACDeviceCatalog.slashVibeSpeakerDevice(preferredUSBRegistryID: route.usbRegistryID)
+                return SlashVibeUACDeviceCatalog.slashVibeSpeakerDevice(matchingUSBRegistryID: route.usbRegistryID)
             }, hostGainForOutput: { outputUSBRegistryID in
                 let route = speakerRoute.withLock { $0 }
                 guard route.usbRegistryID == nil || route.usbRegistryID == outputUSBRegistryID else { return nil }

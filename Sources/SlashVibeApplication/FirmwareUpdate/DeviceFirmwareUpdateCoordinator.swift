@@ -107,7 +107,7 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
         if target == .p4 {
             let image = try screenInspector.inspectImage(at: imageURL, manifestURL: manifestURL)
             try image.metadata.requireInstallableLayout()
-            return Self.metadata(image.metadata)
+            return Self.deviceFirmwareImageMetadata(from: image.metadata)
         }
         return try micInspector.inspect(target: target, imageURL: imageURL, manifestURL: manifestURL).metadata
     }
@@ -148,7 +148,7 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
             if target == .p4 {
                 let image = try screenInspector.inspectImage(at: imageURL, manifestURL: manifestURL)
                 var value = current
-                value.image = Self.metadata(image.metadata)
+                value.image = Self.deviceFirmwareImageMetadata(from: image.metadata)
                 commit(value)
                 let operationID = current.operationID
                 let stream = await screen.makeSnapshotStream()
@@ -389,7 +389,7 @@ public actor DeviceFirmwareUpdateCoordinator: DeviceFirmwareWorkflowPort {
         }
     }
 
-    private static func metadata(_ image: ScreenFirmwareImageMetadata) -> DeviceFirmwareImageMetadata {
+    private static func deviceFirmwareImageMetadata(from image: ScreenFirmwareImageMetadata) -> DeviceFirmwareImageMetadata {
         .init(target: .p4, productID: image.projectName, version: image.version,
               byteCount: image.byteCount, sha256: image.sha256)
     }

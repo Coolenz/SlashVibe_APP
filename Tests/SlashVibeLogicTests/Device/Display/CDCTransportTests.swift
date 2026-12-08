@@ -168,7 +168,7 @@ struct CDCTransportTests {
     }
 
     @Test
-    func legacyFactoryBindingAllowsOnlyReadOnlyInspection() async throws {
+    func legacyRecoveryRejectsFirmwareUpdateAndRestart() async throws {
         let connection = CDCConnectionDouble()
         connection.setIdentity { $0.mode = "recovery" }
         let transport = makeTransport([connection])

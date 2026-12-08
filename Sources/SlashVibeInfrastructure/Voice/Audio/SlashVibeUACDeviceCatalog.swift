@@ -70,11 +70,11 @@ public enum SlashVibeUACDeviceCatalog {
 
     /// The SlashVibe device with an output stream for plugin speaker PCM.
     public static func slashVibeSpeakerDevice(
-        preferredUSBRegistryID: UInt64? = nil
+        matchingUSBRegistryID: UInt64? = nil
     ) -> SlashVibeUACAudioDeviceDescriptor? {
         let devices = availableOutputDevices().filter(\.isSlashVibeUAC)
-        guard let preferredUSBRegistryID else { return devices.first }
-        let matching = devices.filter { $0.physicalUSBRegistryID == preferredUSBRegistryID }
+        guard let matchingUSBRegistryID else { return devices.first }
+        let matching = devices.filter { $0.physicalUSBRegistryID == matchingUSBRegistryID }
         if matching.count == 1 { return matching[0] }
 
         // With exactly one Screen USB device and one unresolved Screen output, the pairing is unambiguous even if the Audio UID omits its serial.
@@ -84,8 +84,8 @@ public enum SlashVibeUACDeviceCatalog {
             $0.vendorID == slashVibeVendorID && $0.productID == slashVibeScreenProductID
         }
         guard attachedScreens.count == 1, let screen = attachedScreens.first,
-              screen.registryEntryID == preferredUSBRegistryID else { return nil }
-        return withUSBIdentity(output, identity: screen, registryID: preferredUSBRegistryID)
+              screen.registryEntryID == matchingUSBRegistryID else { return nil }
+        return withUSBIdentity(output, identity: screen, registryID: matchingUSBRegistryID)
     }
 
     /// A CoreAudio UID identifies the current OS instance, not the physical USB
