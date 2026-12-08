@@ -21,4 +21,20 @@ struct UpdateActivityRegistryTests {
         #expect(await registry.activeKinds() == [.deviceFirmware])
     }
 
+    @Test(.bug(id: "overlapping-device-updates-share-one-lock"))
+    func anotherFirmwareOperationCannotTakeAnActiveInstallLock() async throws {
+        let registry = UpdateActivityRegistry(isVoiceBusy: { false })
+        try await registry.begin(.deviceFirmware)
+
+        await #expect(throws: UpdateActivityConflictError.busy(with: .deviceFirmware)) {
+            try await registry.begin(.deviceFirmware)
+        }
+        #expect(await registry.activeKinds() == [.deviceFirmware])
+
+        await registry.end(.deviceFirmware)
+        try await registry.begin(.deviceFirmware)
+        #expect(await registry.activeKinds() == [.deviceFirmware])
+        await registry.end(.deviceFirmware)
+        #expect(await registry.activeKinds().isEmpty)
+    }
 }

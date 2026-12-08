@@ -13,17 +13,26 @@ actor FlowEngineDouble: DeviceFirmwareWorkflowPort, ControllerUSBSource, DeviceF
     private var running: [String: Int] = ["p4": 1, "tx": 1, "rx": 1]
     private var current = DeviceFirmwareUpdateSnapshot(target: .p4)
     private var controllerReady = true
+    private var nextPreflightError: DeviceFirmwareUpdateError?
     private var inspectErrors: [DeviceFirmwareTarget: any Error] = [:]
+    private var completionDisplayError: DeviceFirmwareDisplayError?
+    private(set) var completionDisplayAttempts = 0
 
     func setControllerReady(_ ready: Bool) { controllerReady = ready }
+    func failNextPreflight(with error: DeviceFirmwareUpdateError) { nextPreflightError = error }
     func failInspect(_ target: DeviceFirmwareTarget, with error: any Error) { inspectErrors[target] = error }
+    func failCompletionDisplay(with error: DeviceFirmwareDisplayError) { completionDisplayError = error }
 
     func snapshot() -> DeviceFirmwareUpdateSnapshot { current }
     func status(target: DeviceFirmwareTarget) -> DeviceFirmwareUpdateSnapshot { current }
     func makeSnapshotStream() -> AsyncStream<DeviceFirmwareUpdateSnapshot> { AsyncStream { $0.finish() } }
     func preflight(target: DeviceFirmwareTarget, files: StagedDeviceFirmwareFiles) throws -> DeviceFirmwareImageMetadata {
-        .init(target: target, productID: target.rawValue, version: "2.0.0",
-              revision: 0x02000000, byteCount: 1, sha256: "test")
+        if let error = nextPreflightError {
+            nextPreflightError = nil
+            throw error
+        }
+        return .init(target: target, productID: target.rawValue, version: "2.0.0",
+                     revision: 0x02000000, byteCount: 1, sha256: "test")
     }
     func inspect(target: DeviceFirmwareTarget, workflowID: UUID?) throws -> DeviceFirmwareUpdateSnapshot {
         if let error = inspectErrors[target] { throw error }
@@ -49,7 +58,11 @@ actor FlowEngineDouble: DeviceFirmwareWorkflowPort, ControllerUSBSource, DeviceF
     }
     func reconcile(target: DeviceFirmwareTarget) throws -> DeviceFirmwareUpdateSnapshot { current }
     func checkControllerUSB() -> ControllerUSBObservation { .init(connected: controllerReady, protocolReady: controllerReady) }
-    func presentFirmwareWorkflow(_ state: DeviceFirmwareDisplayState) {}
+    func presentFirmwareWorkflow(_ state: DeviceFirmwareDisplayState) throws {
+        guard state.phase == .succeeded else { return }
+        completionDisplayAttempts += 1
+        if let completionDisplayError { throw completionDisplayError }
+    }
 }
 
 private struct FlowScreenDouble: ScreenFirmwareTransferPort, ScreenFirmwareDeviceInspector, ScreenFirmwareActivationJournalStore {
@@ -201,7 +214,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         stagerOverride: (any RemoteDeviceFirmwareStagingPort)? = nil
     ) -> (flow: DeviceFirmwareRemoteUpdateFlow, engine: FlowEngineDouble, stager: StubStager,
           registry: UpdateActivityRegistry, source: StubFlowManifestSource,
-          probe: ProbeDouble, recorded: RecordedDouble) {
+          probe: ProbeDouble, recorded: RecordedDouble, workflow: DeviceFirmwareWorkflowCoordinator) {
         let engine = FlowEngineDouble()
         let screen = ScreenFirmwareUpdateCoordinator(
             transfer: FlowScreenDouble(), deviceInspector: FlowScreenDouble(),
@@ -225,7 +238,7 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
             registry: registry,
             appVersion: { "0.3.6" },
             channel: .prod)
-        return (flow, engine, stager, registry, source, probe, recordedStore)
+        return (flow, engine, stager, registry, source, probe, recordedStore, workflow)
     }
 
     // MARK: Background verdict (manifest × local records, without touching the device)
@@ -348,6 +361,68 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         #expect(await made.engine.installedFiles.map(\.lastPathComponent) == ["p4.bin"])
         // Mutual exclusion released
         #expect(await made.registry.activeKinds().isEmpty)
+    }
+
+    @Test(.bug(id: "firmware-completion-screen-failure-masks-install",
+               "A failed completion display must leave a verified install recorded as successful."))
+    func completionDisplayFailurePreservesTheInstalledVersion() async throws {
+        let version = try #require(P4FirmwareVersion(string: "0.3.60"))
+        let made = make(manifestResult: .success(manifestWithP4("0.3.60")))
+        await made.stager.setFiles([.p4: .init(
+            imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"), manifestURL: nil, totalBytes: 10)])
+        await made.engine.failCompletionDisplay(with: .transport("Completion notification timed out"))
+        await made.flow.refreshLive()
+
+        try await finishInstall(made.flow)
+
+        let completed = await made.workflow.snapshot()
+        #expect(completed.phase == .succeeded)
+        #expect(completed.failure == nil)
+        #expect(await made.engine.installed == [.p4])
+        #expect(await made.engine.completionDisplayAttempts == 1)
+        #expect(await made.recorded.recordedPlans.map { $0.p4?.version } == [version])
+        #expect(await made.flow.snapshot().status == .upToDate)
+        #expect(await made.registry.activeKinds().isEmpty)
+    }
+
+    @Test(.bug(id: "remote-firmware-fast-failure-holds-update-lock",
+               "A workflow that fails before writing must release update activity and permit a fresh attempt."))
+    func failedPreflightReleasesUpdateActivityAndAllowsAnotherInstall() async throws {
+        let made = make(manifestResult: .success(manifestWithP4("0.3.60")))
+        await made.stager.setFiles([.p4: .init(
+            imageURL: URL(fileURLWithPath: "/tmp/remote/p4.bin"), manifestURL: nil, totalBytes: 10)])
+        await made.engine.failNextPreflight(with: .invalidRequest("Image unavailable"))
+        await made.flow.refreshLive()
+
+        try await finishInstall(made.flow)
+
+        let failed = await made.workflow.snapshot()
+        #expect(failed.phase == .failed)
+        #expect(await made.engine.installed.isEmpty)
+        #expect(await made.recorded.recordedPlans.isEmpty)
+        #expect(await made.registry.activeKinds().isEmpty)
+
+        try await finishInstall(made.flow)
+
+        let retried = await made.workflow.snapshot()
+        #expect(retried.phase == .succeeded)
+        #expect(retried.operationID != failed.operationID)
+        #expect(await made.engine.installed == [.p4])
+        #expect(await made.recorded.recordedPlans.count == 1)
+        #expect(await made.flow.snapshot().status == .upToDate)
+        #expect(await made.registry.activeKinds().isEmpty)
+    }
+
+    private func finishInstall(_ flow: DeviceFirmwareRemoteUpdateFlow) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { try await flow.stageAndStart() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(5))
+                throw FirmwareInstallDeadlineExceeded()
+            }
+            defer { group.cancelAll() }
+            _ = try await group.next()
+        }
     }
 
     /// Skipped endpoints do not write back records: the owed items are kept, wrap-up re-decision continues with update, and the reminder persists.
@@ -549,6 +624,8 @@ struct DeviceFirmwareRemoteUpdateFlowTests {
         #expect(await made.engine.installed == [.p4])
     }
 }
+
+private struct FirmwareInstallDeadlineExceeded: Error {}
 
 /// Manually gated stager: stage() suspends until release(), used to create an in-progress staging.
 /// Thread-safe state recorder on the snapshot stream subscription side (publish assertions need to collect across Tasks).

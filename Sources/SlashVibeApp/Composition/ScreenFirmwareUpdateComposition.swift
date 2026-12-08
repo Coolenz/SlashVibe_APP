@@ -71,7 +71,8 @@ enum ScreenFirmwareUpdateComposition {
             micInspector: TXRXFirmwareImageInspector(), provider: MicFirmwareMaintenanceSessionStarter(provider: provider),
             journal: micJournal)
         let workflowCoordinator = DeviceFirmwareWorkflowCoordinator(device: deviceCoordinator, screen: coordinator,
-            controller: maintenance, display: maintenance)
+            controller: maintenance, display: maintenance,
+            log: { SlashVibeLog.log($0, category: .update, level: $1) })
         let controlHandler = ScreenFirmwareUpdateControlHandler(
             coordinator: coordinator,
             hallCoordinator: hallCoordinator,

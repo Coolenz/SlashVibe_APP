@@ -41,7 +41,7 @@ FirmwarePageContent → perform(.install)
 
 Before each package starts downloading, the downloader re-fetches the manifest and verifies the same URL and SHA-256 are still listed (re-fetch failure also blocks the download). `UpdatePackageDownloader` stores completed files by content digest (`Updates/<sha256>`, reused directly) and resumable partials (`<sha256>.part`), verifying streaming SHA-256 before moving files into place. Manifest withdrawal or checksum mismatch requires re-checking; network or server errors can retry the download ([downloader](../../../Sources/SlashVibeInfrastructure/Update/UpdatePackageDownloader.swift)).
 
-The flow holds the `.deviceFirmware` lock until the workflow finishes. After the batch reaches `succeeded`, only targets in `completedTargets` are written back to local records, and the flow re-evaluates against the latest manifest so skipped targets remain pending.
+The flow holds the `.deviceFirmware` lock until that installation returns its outcome. Workflow snapshots report progress to the UI. After the batch reaches `succeeded`, only targets in `completedTargets` are written back to local records, and the flow re-evaluates against the latest manifest so skipped targets remain pending.
 
 ## Firmware Page States and Buttons
 

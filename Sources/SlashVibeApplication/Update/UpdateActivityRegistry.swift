@@ -6,27 +6,25 @@ import SlashVibeDomain
 /// begin/end must be paired; an in-process source of truth that disappears with the process and is not persisted to disk.
 public actor UpdateActivityRegistry {
     private let isVoiceBusy: @Sendable () async -> Bool
-    private var holders: Set<UpdateActivityKind> = []
+    private var holder: UpdateActivityKind?
 
     public init(isVoiceBusy: @escaping @Sendable () async -> Bool) {
         self.isVoiceBusy = isVoiceBusy
     }
 
     public func begin(_ kind: UpdateActivityKind) async throws {
-        if let other = holders.first(where: { $0 != kind }) {
-            throw UpdateActivityConflictError.busy(with: other)
-        }
-        if await isVoiceBusy() {
-            throw UpdateActivityConflictError.voiceBusy
-        }
-        holders.insert(kind)
+        let voiceBusy = await isVoiceBusy()
+        if let holder { throw UpdateActivityConflictError.busy(with: holder) }
+        if voiceBusy { throw UpdateActivityConflictError.voiceBusy }
+        holder = kind
     }
 
     public func end(_ kind: UpdateActivityKind) {
-        holders.remove(kind)
+        if holder == kind { holder = nil }
     }
 
     public func activeKinds() -> Set<UpdateActivityKind> {
-        holders
+        guard let holder else { return [] }
+        return [holder]
     }
 }
