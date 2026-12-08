@@ -23,9 +23,15 @@ with the restart, samples are the only evidence), then kill the process group
 after --kill-grace unless the log resumes.
 
 Hosted phases also pass --host-marker: while the marker is pending the loop
-polls at 0.25s to timestamp the spawned test-host app (DerivedData-path
-anchored so an /Applications copy never matches), then drops back to the 5s
-monitor cadence.
+polls at 0.25s to timestamp the spawned test-host app, then drops back to the 5s
+monitor cadence. Xcode launches the host out of band (ppid=1), outside
+xcodebuild's process tree, so the host is told from another run's by the path of
+this run's build products: --derived-data-path names it, or the monitor reads it
+from the folder Xcode keeps the --project-path project's shared build in.
+
+Compilers, test runners and test processes are matched inside xcodebuild's own
+process tree (--root-pid and its descendants). Another test run on the same
+machine, its compiler as well as its test process, counts for nothing here.
 
 Exit reasons land in monitor-exit.txt (xcodebuild-exited / parent-exited /
 terminated-stalled-run / stopped-by-script) and every poll rewrites
@@ -35,11 +41,13 @@ what makes the next death visible.
 
 import argparse
 import os
+import plistlib
 import signal
 import subprocess
 import sys
 import time
 import traceback
+from xml.parsers.expat import ExpatError
 
 POLL_SECONDS = 5.0
 HOST_WATCH_POLL_SECONDS = 0.25
@@ -53,18 +61,67 @@ def write_file(path, text):
 
 def snapshot_processes():
     result = subprocess.run(
-        ["ps", "-axo", "pid=,ppid=,stat=,command="],
+        ["ps", "-axo", "pid=,ppid=,stat=,etime=,command="],
         capture_output=True, text=True, check=False)
     entries = {}
     for line in result.stdout.splitlines():
-        parts = line.strip().split(None, 3)
-        if len(parts) != 4:
+        parts = line.strip().split(None, 4)
+        if len(parts) != 5:
             continue
         try:
-            entries[int(parts[0])] = (int(parts[1]), parts[2], parts[3])
+            entries[int(parts[0])] = (int(parts[1]), parts[2], parts[3], parts[4])
         except ValueError:
             continue
     return entries
+
+
+def descendants_of(root_pid, ppid_of):
+    # What this run's xcodebuild started, directly or through the build service and the test runner. A compile or a test process
+    # anywhere else on the machine belongs to another run.
+    children_of = {}
+    for pid, ppid in ppid_of.items():
+        children_of.setdefault(ppid, []).append(pid)
+    found = set()
+    frontier = [root_pid]
+    while frontier:
+        for child in children_of.get(frontier.pop(), []):
+            if child not in found:
+                found.add(child)
+                frontier.append(child)
+    return found
+
+
+def elapsed_seconds(etime):
+    # A process's age as ps prints it ([[dd-]hh:]mm:ss); None where ps prints none, as for kernel tasks.
+    try:
+        days = 0
+        if "-" in etime:
+            days, etime = etime.split("-", 1)
+        seconds = 0
+        for part in etime.split(":"):
+            seconds = seconds * 60 + int(part)
+        return int(days) * 86400 + seconds
+    except ValueError:
+        return None
+
+
+def shared_derived_data_folder(project_path, root=None):
+    # The folder Xcode keeps a project's shared build in. Xcode names it after the project path, which it records in the folder's
+    # info.plist on the first build; xcodebuild writes the same file. None when the folder does not exist yet or Xcode keeps builds elsewhere.
+    root = root or os.path.expanduser("~/Library/Developer/Xcode/DerivedData")
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return None
+    for name in names:
+        try:
+            with open(os.path.join(root, name, "info.plist"), "rb") as file:
+                info = plistlib.load(file)
+        except (OSError, ValueError, ExpatError):
+            continue
+        if info.get("WorkspacePath") == project_path:
+            return os.path.join(root, name)
+    return None
 
 
 def is_test_process(command, stat):
@@ -101,6 +158,14 @@ def is_compiling(command):
     # Covers frontend sub-modes such as -c and -emit-module: emitting a module / implicit module builds
     # likewise produce no log output for a long time; this is normal build quiet, not a hung test case.
     return "swift-frontend -frontend" in command
+
+
+def is_host_of(command, build_location):
+    # The hosted test host: the app built for the tests. It runs from this run's build products, so their path tells it from the host of
+    # another run and from an /Applications copy the user launched. Without a known location the path shape is all there is.
+    if build_location:
+        return APP_SUFFIX in command and build_location in command
+    return APP_SUFFIX in command and ("/DerivedData/" in command or "xcode-derived-data" in command)
 
 
 def suspect_test_line(lines):
@@ -166,12 +231,14 @@ def read_tail(log_path, count=25):
 
 
 def main(root_pid, log_path, out_dir, stall_seconds, startup_stall_seconds, kill_grace,
-         poll_seconds):
+         poll_seconds, project_path=None, derived_data_path=None):
     last_size = -1
     last_progress = time.time()
     stall_reported_at = None
     armed = False
     host_marker_seen = HOST_MARKER is None
+    build_location = derived_data_path or None
+    location_unknown_reported = False
 
     while True:
         write_file(os.path.join(out_dir, "monitor-heartbeat.txt"), f"{time.time():.6f}\n")
@@ -185,32 +252,42 @@ def main(root_pid, log_path, out_dir, stall_seconds, startup_stall_seconds, kill
             return "parent-exited"
 
         entries = snapshot_processes()
-        ppid_of = {pid: ppid for pid, (ppid, _stat, _command) in entries.items()}
+        ppid_of = {pid: ppid for pid, (ppid, _stat, _etime, _command) in entries.items()}
         excluded = own_ancestry(ppid_of)
+        spawned = descendants_of(root_pid, ppid_of)
+        if build_location is None and project_path:
+            # xcodebuild writes the folder on its first build, so it can appear after this monitor started.
+            build_location = shared_derived_data_folder(project_path)
         test_cmd = None
         test_pids = []
         compiling = False
-        for pid, (_ppid, stat, command) in entries.items():
+        for pid, (_ppid, stat, _etime, command) in entries.items():
             if pid in excluded:
                 continue
-            if is_compiling(command):
+            if pid in spawned and is_compiling(command):
                 compiling = True
-            if is_test_process(command, stat):
+            if (pid in spawned and is_test_process(command, stat)) or (
+                    "X" not in stat and "Z" not in stat and is_host_of(command, build_location)):
                 test_pids.append(pid)
                 if test_cmd is None:
                     test_cmd = command
 
         if not host_marker_seen:
-            # The hosted host matches the test-process shape too (the .app executable is the test host), so here
+            # Of several hosts the newest is the one xcodebuild has just launched; kill-pending and zombie hosts are leftovers of a
+            # terminated run. The hosted host matches the test-process shape too (the .app executable is the test host), so
             # test_pids must not be used to exclude it: excluding it would keep the marker from ever landing.
-            for pid, (_ppid, _stat, command) in entries.items():
-                if pid in excluded:
-                    continue
-                if (APP_SUFFIX in command
-                        and ("/DerivedData/" in command or "xcode-derived-data" in command)):
-                    write_file(HOST_MARKER, f"{time.time():.6f}\t{pid}\n")
-                    host_marker_seen = True
-                    break
+            hosts = []
+            for pid, (_ppid, stat, etime, command) in entries.items():
+                if pid not in excluded and "X" not in stat and "Z" not in stat and is_host_of(command, build_location):
+                    age = elapsed_seconds(etime)
+                    hosts.append((age if age is not None else float("inf"), pid))
+            if hosts:
+                if build_location is None and not location_unknown_reported:
+                    location_unknown_reported = True
+                    print("phase monitor: the folder of this run's build products is not known, so a hosted test host is matched "
+                          "by path shape only, as another run's host on this machine would be", file=sys.stderr, flush=True)
+                write_file(HOST_MARKER, f"{time.time():.6f}\t{min(hosts)[1]}\n")
+                host_marker_seen = True
 
         try:
             size = os.path.getsize(log_path)
@@ -274,6 +351,10 @@ def _parse_args():
     parser.add_argument("--kill-grace", type=int, default=15)
     parser.add_argument("--host-marker", default=None,
                         help="hosted-phase marker file for the test host app being ready")
+    parser.add_argument("--project-path", default=None,
+                        help="the project xcodebuild builds; the monitor finds the folder of its shared build from it")
+    parser.add_argument("--derived-data-path", default=None,
+                        help="where this run keeps its build products (--isolated); names the test host's path directly")
     parser.add_argument("--poll-seconds", type=float, default=POLL_SECONDS,
                         help="monitor polling interval (use a small value in tests to speed things up; production default 5s)")
     parser.add_argument("--app-suffix", default="/SlashVibe.app/Contents/MacOS/SlashVibeApp")
@@ -288,7 +369,8 @@ if __name__ == "__main__":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
         exit_reason = main(args.root_pid, args.log, args.out_dir,
                            args.stall_seconds, args.startup_stall_seconds,
-                           args.kill_grace, args.poll_seconds)
+                           args.kill_grace, args.poll_seconds,
+                           args.project_path, args.derived_data_path)
     except SystemExit as code:
         write_file(os.path.join(args.out_dir, "monitor-exit.txt"),
                    f"exit: stopped-by-script({code.code}) at {time.time():.6f}\n")

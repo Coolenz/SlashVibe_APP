@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Per-domain test-declaration count.
 
-Prints the number of `@Test` declarations per domain next to a reference
-ceiling. It is a report, not a gate (docs/architecture/testing.md "Running"):
-no layer has a quota, `run_tests.sh` runs it with --report, and a domain near
-its ceiling is a signal to merge same-layer duplicates before adding cases.
-Without --report the script exits non-zero for a domain over its ceiling;
-nothing runs it that way today.
+Prints the number of `@Test` declarations per domain, split by layer, next to a
+reference ceiling on the total. A file under an `Integration/` folder is the
+integration layer and every other file is the unit layer
+(docs/architecture/testing.md "Where tests and fixtures live"). It is a report,
+not a gate (docs/architecture/testing.md "Running"): no layer has a quota,
+`run_tests.sh` runs it with --report, and a domain near its ceiling is a signal
+to merge same-layer duplicates before adding cases. Without --report the script
+exits non-zero for a domain over its ceiling; nothing runs it that way today.
 
 Counting is textual: every `@Test` on a non-comment line counts once, whether
 it is a plain test, a parameterized table, or carries traits.
@@ -87,6 +89,7 @@ DOMAINS: list[tuple[str, int, tuple[str, ...]]] = [
 ]
 
 SUPPORT = "/Support/"
+INTEGRATION_DIR = "/Integration/"
 
 
 def count_tests(path: Path) -> int:
@@ -108,6 +111,7 @@ def main(argv: list[str]) -> int:
 
     counts = {name: 0 for name, _, _ in DOMAINS}
     counts.setdefault("Unassigned", 0)
+    integration = dict(counts)
 
     for path in sorted(TESTS.rglob("*.swift")):
         if SUPPORT in str(path):
@@ -115,27 +119,30 @@ def main(argv: list[str]) -> int:
         text = path.read_text(encoding="utf-8", errors="replace")
         if TEST_DECL.search(text) is None:
             continue
-        rel = str(path.relative_to(ROOT))
+        rel = path.relative_to(ROOT).as_posix()
         n = count_tests(path)
         for name, _, prefixes in DOMAINS:
             if rel.startswith(prefixes):
                 counts[name] += n
+                if INTEGRATION_DIR in rel:
+                    integration[name] += n
                 break
         else:
             counts["Unassigned"] += n
             print(f"unassigned test file (no domain ceiling): {rel}", file=sys.stderr)
 
     failures = []
-    print(f"{'domain':<16}{'tests':>7}{'ceiling':>8}{'margin':>8}")
+    print(f"{'domain':<16}{'unit':>7}{'integration':>13}{'tests':>7}{'ceiling':>8}{'margin':>8}")
     for name, ceiling, _ in DOMAINS:
         used = counts[name]
         margin = ceiling - used
-        print(f"{name:<16}{used:>7}{ceiling:>8}{margin:>8}")
+        print(f"{name:<16}{used - integration[name]:>7}{integration[name]:>13}{used:>7}{ceiling:>8}{margin:>8}")
         if margin < 0:
             failures.append(f"{name}: {used} @Test declarations, ceiling {ceiling} ({-margin} over)")
 
     if counts["Unassigned"]:
-        print(f"{'unassigned':<16}{counts['Unassigned']:>7}{'-':>8}{'-':>8}")
+        used = counts["Unassigned"]
+        print(f"{'unassigned':<16}{used - integration['Unassigned']:>7}{integration['Unassigned']:>13}{used:>7}{'-':>8}{'-':>8}")
 
     if failures:
         if report_only:

@@ -7,7 +7,7 @@ import Testing
 /// Guards the fan-out contract of StreamFanout (rules in docs/architecture/layer-guidance.md, section 6, "Stream shape"):
 /// independent new streams do not steal from each other, snapshot replay comes before live delivery, cancelling only
 /// terminates its own subscription, and finish on a lock-holding path does not self-deadlock.
-@Suite struct StreamFanoutTests {
+@Suite struct StreamFanoutContractTests {
 
     /// Subscription collector (lock-protected array + polling wait).
     final class Collector<Element>: @unchecked Sendable {

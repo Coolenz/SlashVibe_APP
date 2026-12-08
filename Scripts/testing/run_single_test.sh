@@ -163,6 +163,12 @@ set_test_signing_overrides "$PROJECT_PATH/project.pbxproj"
 typeset -a PHASE_LABELS
 typeset -A PHASE_BUNDLES PHASE_LOGS PHASE_EXITS PHASE_HOST_READY PHASE_ELAPSED
 TEST_RUN_LABEL="single-${ACTION}"
+# The firmware rendering library is not part of the test host bundle: when it has been built, the hosted test loads it from
+# outside the bundle, the same hand-over as run_tests.sh.
+FIRMWARE_SCREEN_LIBRARY="$ROOT_DIR/.build/firmware-screen/libSlashVibeFirmwareScreen.dylib"
+if [[ -f "$FIRMWARE_SCREEN_LIBRARY" ]]; then
+    export TEST_RUNNER_SLASHVIBE_FIRMWARE_SCREEN_LIBRARY="$FIRMWARE_SCREEN_LIBRARY"
+fi
 source "$ROOT_DIR/Scripts/lib/test-run-common.zsh"
 
 print -r -- "test signing: $TEST_SIGNING_DESCRIPTION"

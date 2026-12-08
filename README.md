@@ -56,6 +56,8 @@ Its screen needs the firmware rendering library from [SlashVibe_Screen](https://
 | `Sources/` | App source code (Swift) |
 | `Tests/` | Unit and integration tests, including shared protocol test vectors under `Tests/Fixtures/DeviceProtocols/` |
 | `lab/agent-monitoring/fixtures/` | Recorded agent sessions (Claude Code, Codex, OpenCode) replayed by the agent monitoring tests |
+The app loads the library from the bundle, or from the path named by the `SLASHVIBE_FIRMWARE_SCREEN_LIBRARY` environment variable. The test runners use that variable to hand the app-hosted tests a library built by `./Scripts/firmware-screen/build_firmware_screen.sh`.
+
 | `sdk/` | Plugin SDK: Swift and Node libraries, message schemas and plugin templates |
 | `Examples/speech-plugins/` | Example speech recognition plugins |
 | `Config/` | Build settings, entitlements and backend environments |

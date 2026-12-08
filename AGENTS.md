@@ -38,10 +38,10 @@ When a change involves a trade-off, these decide it.
 
 ## Testing
 
-- Test behavior, not details: [Layered testing](docs/architecture/testing.md). A test asserts what the observer of its layer can see, once, at the lowest layer that can see it.
+- Test behavior, not details: [Layered testing](docs/architecture/testing.md). A test asserts what the observer of its layer can see, once, in the layer that owns the kind of mistake it catches.
 - Shape code so a test can reach the behavior: [Testability](docs/architecture/testability.md). A seam exists only for a behavior that cannot be verified without it.
 - A behavior change comes with a test whose name says what the observer of its layer would see if the behavior broke; a name that cannot be written that way means no test. A guard for a real-world bug carries `.bug(id:)`.
-- A new test goes to the hostless `Tests/SlashVibeLogicTests/` by default. The hosted `Tests/SlashVibeTests/` is for what needs `SlashVibeApp`, `Bundle.main`, or an AppKit or packaged-helper contract.
+- A new test goes to the hostless `Tests/SlashVibeLogicTests/` by default. The hosted `Tests/SlashVibeTests/` is for what needs `SlashVibeApp`, `Bundle.main`, or an AppKit or packaged-helper contract. An integration test file sits in `Integration/` under its feature folder; a unit test file sits flat.
 
 ## Documentation
 

@@ -61,10 +61,10 @@ stop_phase_monitor() {
 
 # ── Phase health monitoring ──
 # phase_monitor.py is one process with two jobs: hang detection (startup phase + per-case two-state; for semantics and
-# thresholds see its file header) and the hosted host-ready marker. Test processes are matched globally by command shape
-# (.xctest / xctest runner / hosted host app under DerivedData) — Xcode launches the
-# hosted host out of band (ppid=1), so a "descendant of xcodebuild" lineage check is always
-# blind in the hosted phase and cannot be used for this purpose. Inherited behavior: stall-report.txt + stderr banner + macOS notification
+# thresholds see its file header) and the hosted host-ready marker. Compilers, test runners and test processes are matched inside
+# xcodebuild's own process tree, so another test run on the machine counts for nothing. Xcode launches the hosted host out of band
+# (ppid=1), outside that tree: the host is told from another run's by the path of this run's build products, which the monitor takes
+# from DERIVED_DATA_PATH or from the folder Xcode keeps PROJECT_PATH's shared build in. Inherited behavior: stall-report.txt + stderr banner + macOS notification
 # + stack sampling + termination after grace; heartbeat and exit reason are written to monitor-heartbeat/monitor-exit.txt.
 # Thresholds: SLASHVIBE_TEST_STALL_SECONDS (default 60, 0=off),
 #       SLASHVIBE_TEST_STARTUP_STALL_SECONDS (default 300; must fit quiet log-free stretches such as package resolution),
@@ -97,7 +97,10 @@ start_phase_monitor() {
         --stall-seconds "$stall_seconds"
         --startup-stall-seconds "$startup_seconds"
         --kill-grace "$kill_grace"
+        --project-path "$PROJECT_PATH"
     )
+    # Under --isolated the build products are where the caller put them; with the shared cache the monitor finds the folder itself.
+    [[ -z "$DERIVED_DATA_PATH" ]] || monitor_args+=(--derived-data-path "$DERIVED_DATA_PATH")
     HOST_MARKER=""
     if [[ "$scheme" == "$HOSTED_SCHEME" ]]; then
         HOST_MARKER="$marker"

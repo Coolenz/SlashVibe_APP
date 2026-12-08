@@ -10,7 +10,7 @@ import Testing
 /// - Answer: the `UserMessage` text of `item_completed` is a marker envelope — it **must not** again trigger a turn start as a
 ///   user prompt (the old path treated the envelope as a prompt).
 /// - Ordinary messages (no questions) behave unchanged.
-@Suite struct CodexRolloutAsyncQuestionParserTests {
+@Suite struct CodexRolloutAsyncQuestionParsingTests {
 
     private let session = CodexRolloutSessionMeta(
         threadID: "codex-async-thread", cwd: "/tmp", transcriptPath: "/tmp/t.jsonl")

@@ -15,7 +15,7 @@ Code is test-friendly within a complexity budget: a seam is added only to verify
 
 - **Decisions must be testable; adapters need not be.** An adapter is the code that only talks to an external interface, on the condition that it holds no decisions: those are extracted and tested on their own. Reference: `CaptureDeviceBinding` isolates the audio IO unit rebind decision behind injectable closures so tests cover the decision without touching CoreAudio, while `SystemMicCaptureSource` simply calls `CaptureDeviceBinding.live`.
 - Open a seam only for a concrete behavior to verify.
-- A test sits in the lowest layer the seams that already exist reach; opening a new seam to reach a lower layer is a separate decision, taken under this budget. For a decision that sits next to an effect — a timeout, a retry, a write — extracting the decision into a pure function comes before injecting a double.
+- A test sits in the layer that owns its behavior ([Layered testing, Placing a test](testing.md#placing-a-test)); within that layer it uses the seams that already exist, and opening a new seam is a separate decision, taken under this budget. For a decision that sits next to an effect — a timeout, a retry, a write — extracting the decision into a pure function comes before injecting a double.
 - Prefer the changes that also lower complexity (pure functions, explicit state machines). Be skeptical of the ones that only add indirection (protocols, wrappers, containers).
 - The test for a seam is to remove it: if no behavior loses the only place it can be verified, the seam should not exist.
 

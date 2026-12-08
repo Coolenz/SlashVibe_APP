@@ -7,7 +7,7 @@ import Testing
 
 /// Pins only the contract of CDCConnectionStateFanout itself: subscribing replays the latest state,
 /// a slow subscription keeps only the latest value, and all subscription streams are terminated when the broadcaster is released.
-/// Generic mechanisms such as fan-out / cancellation sweep are covered by StreamFanoutTests.
+/// Generic mechanisms such as fan-out / cancellation sweep are covered by StreamFanoutContractTests.
 @Suite
 struct CDCConnectionStateFanoutTests {
     @Test

@@ -4,8 +4,8 @@
 Usage: test_summary.py <path-to-.xcresult> [<raw-xcodebuild-log>] [--expect <test-identifier>]
 
 Per-test results come from the raw log whenever it holds test lines. Swift
-Testing prints one terminal line per test (✔ passed, ✘ failed, ⚠ skipped), and
-that line is always written. The result bundle is less reliable: on some
+Testing prints one terminal line per test (✔ passed, ✘ failed, ➜ skipped with
+its reason; older versions printed ⚠), and that line is always written. The result bundle is less reliable: on some
 machines xctest fails to handle a failure event ("Failed to handle event" is
 logged right before the ✘ line), the bundle then records the test as passed and
 xcodebuild exits 0. The bundle still supplies the wall clock and the warning
@@ -34,7 +34,7 @@ from pathlib import Path
 PASS_LINE = re.compile(r"^✔ Test (?!run with )(.+?) passed after ([\d.]+) seconds\.$")
 FAIL_LINE = re.compile(r"^✘ Test (?!run with )(.+?) failed after ([\d.]+) seconds with (\d+) issues?\.$")
 ISSUE_LINE = re.compile(r"^✘ Test (?!run with )(.+?) recorded an issue at (\S+?): (.*)$")
-SKIP_LINE = re.compile(r"^⚠\ufe0e? Test (?!run with )(.+?) skipped\b")
+SKIP_LINE = re.compile(r"^(?:⚠\ufe0e?|➜) Test (?!run with )(.+?) skipped(?::\s*(.*))?$")
 SUITE_LINE = re.compile(r"^[◇✔✘] Suite (.+?) (?:started|passed|failed)\b")
 RUN_LINE = re.compile(
     r"^[✔✘] Test run with (\d+) tests? in (\d+) suites? (passed|failed) after ([\d.]+) seconds"
@@ -129,8 +129,8 @@ def log_summary(lines):
     """Per-test results from the raw xcodebuild log.
 
     `tests` holds (duration, identifier) of every test that ended, passed or failed; `failed` the failed ones;
-    `issues` the first recorded issue of each failed test as (location, message); `run` the figures of the
-    closing "Test run with …" line.
+    `skipped` the skipped ones as (identifier, reason); `issues` the first recorded issue of each failed test as
+    (location, message); `run` the figures of the closing "Test run with …" line.
     """
     suite = ""
     tests = []
@@ -162,7 +162,8 @@ def log_summary(lines):
             continue
         match = SKIP_LINE.match(line)
         if match:
-            skipped.append(f"{suite}/{display_name(match.group(1))}")
+            reason = (match.group(2) or "").strip().strip('"')
+            skipped.append((f"{suite}/{display_name(match.group(1))}", reason))
             continue
         match = FAIL_LINE.match(line)
         if match:
@@ -195,14 +196,19 @@ def expect_matches(expect, bundle, log):
     The bundle records the suite as the struct name, which is what -only-testing: takes. The console prints
     the suite's display name, which may differ (`@Suite("BrowserSignInState")` on `BrowserSignInStateTests`),
     so the log identifiers are compared by the test function alone — a wrong identifier still executes nothing
-    and matches no test function.
+    and matches no test function. An identifier that stops at a suite matches the tests that ran in it, as
+    -only-testing: takes a suite alone.
     """
     wanted = expect.split("/", 1)[1] if "/" in expect else expect
+    if bundle and any(wanted in ident.split("/") for _, _, ident in bundle["tests"]):
+        return True
     if bundle and any(identifier_matches(ident, wanted) for _, _, ident in bundle["tests"]):
         return True
     wanted_test = wanted.rsplit("/", 1)[-1]
+    # A skipped test matches too: its identifier was selected, and the summary names the reason it did not run.
     return bool(log) and any(
-        identifier_matches(ident.rsplit("/", 1)[-1], wanted_test) for _, ident in log["tests"]
+        identifier_matches(ident.rsplit("/", 1)[-1], wanted_test)
+        for _, ident in log["tests"] + [(0, ident) for ident, _ in log["skipped"]]
     )
 
 
@@ -221,9 +227,11 @@ def render(bundle, log, stream):
     action_failed = bool(bundle and bundle["action_failed"])
     if results is None:
         # The log holds no test lines (build failed before testing, or the run was quiet): the bundle is all there is.
-        tests = [(dur, ident) for dur, _, ident in bundle["tests"]]
+        # The bundle names no reason; its status for a test that did not run is the only record.
+        skipped = [(ident, "") for _, status, ident in bundle["tests"] if "skip" in status.lower()]
+        tests = [(dur, ident) for dur, _, ident in bundle["tests"] if (ident, "") not in skipped]
         failed = [(dur, ident) for dur, status, ident in bundle["tests"] if status in ("Failure", "Failed")]
-        skipped, issues = [], {}
+        issues = {}
         print("(no test lines in the raw log; counts come from the result bundle)", file=stream)
     else:
         tests, failed, skipped, issues = results["tests"], results["failed"], results["skipped"], results["issues"]
@@ -244,6 +252,10 @@ def render(bundle, log, stream):
                 location, message = issues[ident]
                 line += f" — {location}: {message}"
             print(line, file=stream)
+    if skipped:
+        print("SKIPPED:", file=stream)
+        for ident, reason in skipped:
+            print(f"  ~ {ident}" + (f" — {reason}" if reason else ""), file=stream)
     if tests:
         print("slowest 5:", file=stream)
         for dur, ident in sorted(tests, reverse=True)[:5]:

@@ -27,9 +27,14 @@ usage() {
     print -r -- "                        the software|device scope selection and always"
     print -r -- "                        runs serially. See --list for addressable areas."
     print -r -- "  --list              Print the test areas --filter can match, and exit."
-    print -r -- "  --shards N          Logic phase as N concurrent shards: build-for-testing"
-    print -r -- "                        once, then N test-without-building child runs"
-    print -r -- "                        (default 6; 1 = serial). Env: SLASHVIBE_TEST_SHARDS."
+    print -r -- "  --layer NAME        Run one test layer: unit (files flat in their feature"
+    print -r -- "                        folder) or integration (files under Integration/)."
+    print -r -- "                        Combines with the scope and with --filter. Default: both."
+    print -r -- "  --shards N          The unit layer's logic phase as N concurrent shards:"
+    print -r -- "                        build-for-testing once, the hostless integration"
+    print -r -- "                        layer as one serial phase, then N"
+    print -r -- "                        test-without-building child runs (default 6; 1 = serial)."
+    print -r -- "                        Env: SLASHVIBE_TEST_SHARDS."
     print -r -- "                        xcodebuild's own parallel testing stays OFF"
     print -r -- "                        (-parallel-testing-enabled NO): it either hangs at"
     print -r -- "                        runner startup or re-executes tests (duplicate"
@@ -59,6 +64,12 @@ usage() {
     print -r -- "Signing: a project that names no development team is signed ad-hoc for the test"
     print -r -- "run, so the app-hosted tests build; a project that names a team keeps its own settings."
     print -r -- "The choice is printed at startup."
+    print -r -- ""
+    print -r -- "Firmware screen: the scenarios that drive the simulated device's screen need"
+    print -r -- "libSlashVibeFirmwareScreen.dylib, which the test host does not carry. When"
+    print -r -- ".build/firmware-screen/ has it, it is handed to the hosted tests; without it those"
+    print -r -- "scenarios are skipped with a reason, and --layer integration stops before running."
+    print -r -- "Build it: ./Scripts/firmware-screen/build_firmware_screen.sh"
 }
 
 SCOPE="software"
@@ -70,6 +81,7 @@ ISOLATED_CACHE=0
 SHARDS="${SLASHVIBE_TEST_SHARDS:-6}"
 SHARD_SPEC=""
 FILTER=""
+LAYER="all"
 LIST_AREAS=0
 
 while (($#)); do
@@ -116,6 +128,17 @@ while (($#)); do
             ;;
         --list)
             LIST_AREAS=1
+            ;;
+        --layer)
+            case "$2" in
+                unit|integration|all) ;;
+                *)
+                    print -u2 -r -- "error: --layer needs unit, integration or all, got: $2"
+                    exit 2
+                    ;;
+            esac
+            LAYER="$2"
+            shift
             ;;
         --isolated)
             ISOLATED_CACHE=1
@@ -201,6 +224,10 @@ if [[ -z "${SLASHVIBE_TEST_CHILD:-}" ]]; then
     # Test declarations per domain: a count for information, there is no quota (docs/architecture/testing.md "Running")
     "$ROOT_DIR/Scripts/checks/check_test_budget.sh" --report
 
+    # Test placement: a flat (unit-layer) test file that uses what only the integration layer may use — report only
+    # until the feature folders held to the rule are clean (docs/architecture/testing.md "Where tests and fixtures live")
+    "$ROOT_DIR/Scripts/checks/check_test_placement.sh" --report
+
     # Documentation rules: docs/ against docs/governance.md (budget, skeleton, links) — report only until the report is clean
     "$ROOT_DIR/Scripts/checks/check_docs.sh" --report
 fi
@@ -219,16 +246,17 @@ PHASE_MONITOR_PID=""
 HOST_MARKER=""
 XCODE_EXIT=0
 
-TEST_RUN_LABEL="${SCOPE}-${XCODE_CONFIGURATION}-${ACTION}${FILTER:+-filtered}"
+TEST_RUN_LABEL="${SCOPE}-${XCODE_CONFIGURATION}-${ACTION}${FILTER:+-filtered}${LAYER:+-$LAYER}"
 source "$ROOT_DIR/Scripts/lib/test-run-common.zsh"
 
 # ── Unified suite selection exit point ──
-# The scope / --filter / shard-slice -only/-skip arguments, phase switches, device suite counts, and
-# the implicit @Suite check are produced by suite_selection.py: a single regex, a single charset guard (display names outside
-# [A-Za-z0-9_] are silently unaddressable by -only/-skip-testing), and a single sort (the determinism of shard
-# slicing depends on suite-name order). The parent process scans once and writes suite-scan.tsv; itself and all
+# The scope / --layer / --filter / shard-slice -only/-skip arguments, phase switches, device suite counts, and
+# the implicit @Suite check are produced by suite_selection.py: a single regex, keyed by type name (xcodebuild matches
+# -only/-skip-testing against type names), one guard against a suite name inside another one, and a single sort (the determinism of
+# shard slicing depends on it: a shard's share is taken over files, the largest first). The parent process scans once and writes
+# suite-scan.tsv; itself and all
 # shard child processes replay it via --scan-file (child processes rescan nothing). --filter replaces scope selection
-# and forces serial execution; a single-shard child process takes --shard-index and only takes its own slice (the last slice uses a reverse
+# and forces serial execution; --layer keeps one layer (integration forces serial execution too); a single-shard child process takes --shard-index and only takes its own slice (the last slice uses a reverse
 # skip fallback, so implicit/nested suites are never lost); the parent has already run build-for-testing, so child processes skip the build
 # and execute directly.
 typeset -a LOGIC_SCOPE_ARGS HOSTED_SCOPE_ARGS
@@ -240,7 +268,7 @@ else
     export SLASHVIBE_TEST_SCAN_FILE="$SCAN_FILE"
 fi
 typeset -a PLAN_ARGS
-PLAN_ARGS=(--scope "$SCOPE" --scan-file "$SCAN_FILE")
+PLAN_ARGS=(--scope "$SCOPE" --layer "$LAYER" --scan-file "$SCAN_FILE")
 [[ -n "$FILTER" ]] && PLAN_ARGS+=(--filter "$FILTER")
 if [[ -n "$SHARD_SPEC" ]]; then
     SHARD_INDEX="${SHARD_SPEC%%/*}"
@@ -266,8 +294,8 @@ while IFS=$'\t' read -r key value; do
     esac
 done <<< "$plan_out"
 
-if [[ "$SCOPE" != "all" && $(( LOGIC_DEVICE_COUNT + HOSTED_DEVICE_COUNT )) -eq 0 ]]; then
-    print -u2 -r -- "error: no device suites found (scope=$SCOPE needs them)"
+if [[ "$SCOPE" == "device" && $(( LOGIC_DEVICE_COUNT + HOSTED_DEVICE_COUNT )) -eq 0 ]]; then
+    print -u2 -r -- "error: no device suites found (scope=$SCOPE layer=$LAYER needs them)"
     exit 1
 fi
 # A test file containing @Test must declare an explicit @Suite: scope filtering and sharding enumerate suite names from text,
@@ -284,18 +312,70 @@ if [[ -n "$SHARD_SPEC" ]]; then
     ACTION="test-without-building"
 fi
 
-print -r -- "test run: scope=$SCOPE${FILTER:+ filter=$FILTER} config=$XCODE_CONFIGURATION action=$ACTION cache=$([[ -n "$DERIVED_DATA_PATH" ]] && print -r -- isolated || print -r -- shared)  live log: $BUILD_LOG"
+# The firmware rendering library is not part of the test host bundle. When it has been built (Scripts/firmware-screen/
+# build_firmware_screen.sh), the hosted tests load it from outside the bundle and the scenarios that drive the simulated
+# device's screen run; without it those scenarios are skipped with a reason. The integration layer is the layer that needs
+# them: asked for as a whole, it stops here instead of reporting a pass without them.
+FIRMWARE_SCREEN_LIBRARY="$ROOT_DIR/.build/firmware-screen/libSlashVibeFirmwareScreen.dylib"
+FIRMWARE_SCREEN_LIBRARY_STATE="absent"
+if [[ -f "$FIRMWARE_SCREEN_LIBRARY" ]]; then
+    export TEST_RUNNER_SLASHVIBE_FIRMWARE_SCREEN_LIBRARY="$FIRMWARE_SCREEN_LIBRARY"
+    FIRMWARE_SCREEN_LIBRARY_STATE="built"
+fi
+if [[ "$LAYER" == "integration" && -z "$FILTER" && "$FIRMWARE_SCREEN_LIBRARY_STATE" != "built" ]]; then
+    print -u2 -r -- "error: the integration layer drives the simulated device's screen with libSlashVibeFirmwareScreen.dylib, which is not built."
+    print -u2 -r -- "run: ./Scripts/firmware-screen/build_firmware_screen.sh"
+    exit 1
+fi
+# Said before anything slow starts, so a missing library is known while there is still time to build it.
+if [[ -z "${SLASHVIBE_TEST_CHILD:-}" ]]; then
+    if [[ "$FIRMWARE_SCREEN_LIBRARY_STATE" == "built" ]]; then
+        print -r -- "firmware screen: ready — $FIRMWARE_SCREEN_LIBRARY is handed to the hosted tests, so the simulated device's screen runs."
+    else
+        print -r -- "firmware screen: not ready — libSlashVibeFirmwareScreen.dylib is not built; the scenarios that drive the simulated device's screen are skipped."
+        print -r -- "                  prepare it: ./Scripts/firmware-screen/build_firmware_screen.sh   (the first run needs network)"
+    fi
+fi
+
+print -r -- "test run: scope=$SCOPE layer=$LAYER${FILTER:+ filter=$FILTER} config=$XCODE_CONFIGURATION action=$ACTION cache=$([[ -n "$DERIVED_DATA_PATH" ]] && print -r -- isolated || print -r -- shared)  live log: $BUILD_LOG"
 
 typeset -a PHASE_LABELS
 typeset -A PHASE_BUNDLES PHASE_LOGS PHASE_EXITS PHASE_HOST_READY PHASE_ELAPSED
 XCODE_EXIT=0
 
 if [[ -n "$SHARD_SPEC" ]]; then
-    run_phase "logic-shard-${SHARD_INDEX}" "$LOGIC_SCHEME" "${LOGIC_SCOPE_ARGS[@]}"
-elif [[ "$SHARDS" -gt 1 && "$ACTION" == "test" && "$SCOPE" != "device" ]]; then
-    # Shard orchestration: build logic once -> N child processes run concurrently (each child carries the full
-    # watchdog / hang monitor / false-red recheck pipeline) -> the hosted phase still runs serially (concurrent app hosts
-    # risk single-instance conflicts). xcodebuild's own parallelism is unusable; see the usage --shards note.
+    # A shard whose share is empty has its logic phase switched off: with no -only/-skip arguments xcodebuild would run every suite.
+    if (( HAS_LOGIC_RUN )); then
+        run_phase "logic-shard-${SHARD_INDEX}" "$LOGIC_SCHEME" "${LOGIC_SCOPE_ARGS[@]}"
+    else
+        print -r -- "[shard ${SHARD_INDEX}] no suites in this slice"
+    fi
+elif [[ "$SHARDS" -gt 1 && "$ACTION" == "test" && "$SCOPE" != "device" && "$LAYER" != "integration" ]]; then
+    # Shard orchestration: build logic once -> the hostless integration layer as one serial phase -> N child processes run
+    # the unit layer concurrently (each child carries the full watchdog / hang monitor / false-red recheck pipeline) -> the
+    # hosted phase still runs serially (concurrent app hosts risk single-instance conflicts). xcodebuild's own parallelism
+    # is unusable; see the usage --shards note.
+    # The integration layer enters no shard: its suites bind sockets and own temporary directories. Its hostless half is the
+    # serial phase before the shards, its hosted half the hosted phase, which is serial anyway.
+    typeset -a integration_args
+    if [[ "$LAYER" == "all" ]]; then
+        integration_status=0
+        integration_plan=$(python3 "$ROOT_DIR/Scripts/testing/suite_selection.py" plan "$ROOT_DIR" \
+            --scope "$SCOPE" --layer integration --scan-file "$SCAN_FILE" 2>&1) || integration_status=$?
+        if (( integration_status )); then
+            if [[ "$integration_plan" == *"no integration-layer suites"* ]]; then
+                # The scope holds no integration suite, so there is no phase to run: the planner's one answer that is not a fault.
+                integration_plan=""
+            else
+                print -u2 -r -- "error: the plan of the hostless integration layer failed:"
+                print -u2 -r -- "$integration_plan"
+                exit 2
+            fi
+        fi
+        while IFS=$'\t' read -r key value; do
+            [[ "$key" == "ARG_LOGIC" ]] && integration_args+=("$value")
+        done <<< "$integration_plan"
+    fi
     record_metric "logic:shards" "started" "$(date +%s)"
     xcodebuild \
         -project "$PROJECT_PATH" \
@@ -312,8 +392,12 @@ elif [[ "$SHARDS" -gt 1 && "$ACTION" == "test" && "$SCOPE" != "device" ]]; then
             tail -n 40 "$RESULT_DIR/logic-build.log" >&2
             exit 65
         }
+    if (( ${#integration_args[@]} )); then
+        run_phase "logic-integration" "$LOGIC_SCHEME" "${integration_args[@]}"
+    fi
     typeset -a shard_pids shard_child_args
-    shard_child_args=("$SCOPE" "$BUILD_CONFIG")
+    # The shards take the unit layer only: the integration layer had its phase above, or was left out by --layer unit.
+    shard_child_args=("$SCOPE" "$BUILD_CONFIG" --layer unit)
     if (( ISOLATED_CACHE )); then shard_child_args+=(--isolated); fi
     if (( KEEP_ARTIFACTS )); then shard_child_args+=(--keep-artifacts); fi
     if (( VERBOSE )); then shard_child_args+=(--verbose); fi
@@ -333,6 +417,12 @@ elif [[ "$SHARDS" -gt 1 && "$ACTION" == "test" && "$SCOPE" != "device" ]]; then
         fi
         shard_headline=$(grep -m1 "leaf tests" "$RESULT_DIR/shard-$k.log" || true)
         print -r -- "[shard $k] $shard_status  ${shard_headline:-<no test-run summary>}"
+        if [[ "$shard_status" == "FAIL" ]]; then
+            # The child's own verdict: which tests failed, and the first issue of each. The tail below usually keeps only
+            # xcodebuild's list of failing test names, which carries no reason.
+            print -r -- "--- shard-$k failures ---"
+            awk '/^FAILED:/{p=1; print; next} p && /^  X /{print; next} p{exit}' "$RESULT_DIR/shard-$k.log"
+        fi
         if [[ "$shard_status" == "FAIL" || "$VERBOSE" == "1" ]]; then
             print -r -- "--- last 60 shard-$k lines ---"
             tail -n 60 "$RESULT_DIR/shard-$k.log"
@@ -342,7 +432,10 @@ elif [[ "$SHARDS" -gt 1 && "$ACTION" == "test" && "$SCOPE" != "device" ]]; then
     if (( shard_fail )); then
         XCODE_EXIT=65
     fi
-    run_phase "hosted" "$HOSTED_SCHEME" "${HOSTED_SCOPE_ARGS[@]}"
+    # A layer can leave the hosted target with nothing to run; without arguments the phase would run every hosted suite.
+    if (( HAS_HOSTED_RUN )); then
+        run_phase "hosted" "$HOSTED_SCHEME" "${HOSTED_SCOPE_ARGS[@]}"
+    fi
 else
     if (( HAS_LOGIC_RUN )); then
         run_phase "logic" "$LOGIC_SCHEME" "${LOGIC_SCOPE_ARGS[@]}"
@@ -356,7 +449,7 @@ END_TS=$(date +%s)
 ELAPSED=$(( END_TS - START_TS ))
 for label in "${PHASE_LABELS[@]}"; do
     print
-    print -r -- "[$label] scheme: $([[ "$label" == "logic" ]] && print -r -- "$LOGIC_SCHEME" || print -r -- "$HOSTED_SCHEME")"
+    print -r -- "[$label] scheme: $([[ "$label" == logic* ]] && print -r -- "$LOGIC_SCHEME" || print -r -- "$HOSTED_SCHEME")"
     if [[ "$ACTION" != "build-for-testing" && -d "${PHASE_BUNDLES[$label]}" ]]; then
         python3 "$ROOT_DIR/Scripts/testing/test_summary.py" "${PHASE_BUNDLES[$label]}" "${PHASE_LOGS[$label]}" || true
     fi

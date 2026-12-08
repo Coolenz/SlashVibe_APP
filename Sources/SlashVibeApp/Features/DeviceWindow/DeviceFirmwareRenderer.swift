@@ -11,11 +11,34 @@ import SlashVibeDeviceProtocols
 /// (`DeviceWindowPresence.ownsRenderer`), and the Settings page preview does not touch it; the library is initialized only once.
 /// Only `build_app.sh --firmware-screen` packs this library into the bundle; Xcode Run, DMG, and CI builds do not have it, and `shared` is nil then:
 /// the Settings page does not show the ordering preview, the simulated device window shows "Preview unavailable", and the other settings work as usual.
+/// The environment variable `SLASHVIBE_FIRMWARE_SCREEN_LIBRARY` names a library outside the bundle, by absolute path: the test host has no bundle to
+/// carry one, so the test runners hand it the library built by `Scripts/firmware-screen/build_firmware_screen.sh`.
 @MainActor
 final class DeviceFirmwareRenderer {
     static let shared: DeviceFirmwareRenderer? = DeviceFirmwareRenderer()
     static let width = 800
     static let height = 480
+    nonisolated static let libraryEnvironmentKey = "SLASHVIBE_FIRMWARE_SCREEN_LIBRARY"
+
+    /// The library this process loads: the path the environment names, else the app bundle's Frameworks directory.
+    /// Read before the first load, so the variable must be set when the process starts.
+    nonisolated static var libraryURL: URL? {
+        if let path = ProcessInfo.processInfo.environment[libraryEnvironmentKey], !path.isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+        return bundledLibraryURL
+    }
+
+    /// Whether there is a library to load: the environment names one, or the app bundle carries one. The bundle's place exists in
+    /// every build; only `build_app.sh --firmware-screen` puts the library there.
+    nonisolated static var libraryIsReachable: Bool {
+        ProcessInfo.processInfo.environment[libraryEnvironmentKey]?.isEmpty == false
+            || bundledLibraryURL.map { FileManager.default.fileExists(atPath: $0.path) } == true
+    }
+
+    nonisolated private static var bundledLibraryURL: URL? {
+        Bundle.main.privateFrameworksURL?.appendingPathComponent("libSlashVibeFirmwareScreen.dylib")
+    }
 
     let startedAt = ProcessInfo.processInfo.systemUptime
     private let frame: @convention(c) (UInt32) -> UnsafeRawPointer?
@@ -38,7 +61,7 @@ final class DeviceFirmwareRenderer {
     private var boardClient: Client?
 
     private init?() {
-        guard let url = Bundle.main.privateFrameworksURL?.appendingPathComponent("libSlashVibeFirmwareScreen.dylib") else {
+        guard let url = Self.libraryURL else {
             Self.logUnavailable("reason=no-frameworks-dir")
             return nil
         }

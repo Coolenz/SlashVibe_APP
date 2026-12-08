@@ -124,6 +124,46 @@ class TestSummaryRawLogTest(unittest.TestCase):
         self.assertIn("leaf tests: 2  passed: 1  failed: 1", out)
         self.assertIn("X Suite/a()", out)
 
+    # A test the run skipped is neither passed nor failed: it did not run, and its reason is the record of why.
+    def test_a_skipped_test_is_reported_with_its_reason_and_not_counted_as_passed(self):
+        reason = "needs the firmware rendering library: run ./Scripts/firmware-screen/build_firmware_screen.sh"
+        log = MODULE.log_summary([
+            '◇ Suite DisplayCompositionTests started.\n',
+            f'➜ Test theAgentReadsTheOptionTheUserChoseWithTheDeviceKeys() skipped: "{reason}"\n',
+            '✔ Suite DisplayCompositionTests passed after 0.001 seconds.\n',
+            '✔ Test run with 1 test in 1 suite passed after 0.003 seconds.\n',
+        ])
+        identifier = "DisplayCompositionTests/theAgentReadsTheOptionTheUserChoseWithTheDeviceKeys()"
+        self.assertEqual([], log["tests"])
+        self.assertEqual([(identifier, reason)], log["skipped"])
+        code, out = summarize(bundle(tests=[(0.0, "Skipped", identifier)], tests_count=1), log)
+        self.assertEqual(0, code)
+        self.assertIn("leaf tests: 0  passed: 0  failed: 0  skipped: 1", out)
+        self.assertIn(f"SKIPPED:", out)
+        self.assertIn(f"~ {identifier} — {reason}", out)
+
+    def test_the_skip_symbol_of_older_versions_is_read_too(self):
+        log = MODULE.log_summary([
+            '◇ Suite "BrowserSignInState" started.\n',
+            '⚠\ufe0e Test needsASignedInSession() skipped\n',
+        ])
+        self.assertEqual([("BrowserSignInState/needsASignedInSession()", "")], log["skipped"])
+
+    def test_a_skipped_bundle_leaf_is_not_passed_when_the_log_has_no_test_lines(self):
+        the_bundle = bundle(tests=[(0.1, "Success", "Suite/b()"), (0.0, "Skipped", "Suite/c()")], tests_count=2)
+        code, out = summarize(the_bundle, MODULE.log_summary([]))
+        self.assertEqual(0, code)
+        self.assertIn("leaf tests: 1  passed: 1  failed: 0  skipped: 1", out)
+        self.assertIn("~ Suite/c()", out)
+
+    def test_expect_matches_a_skipped_test(self):
+        log = MODULE.log_summary([
+            '◇ Suite DisplayCompositionTests started.\n',
+            '➜ Test theAgentReadsTheOptionTheUserChoseWithTheDeviceKeys() skipped: "needs a library"\n',
+        ])
+        self.assertTrue(MODULE.expect_matches(
+            "SlashVibeTests/DisplayCompositionTests/theAgentReadsTheOptionTheUserChoseWithTheDeviceKeys", None, log))
+
     def test_nothing_to_read_is_an_error(self):
         code, out = summarize(None, None)
         self.assertEqual(2, code)
@@ -143,6 +183,15 @@ class TestSummaryRawLogTest(unittest.TestCase):
         ])
         self.assertTrue(MODULE.expect_matches(
             "SlashVibeTests/BrowserSignInStateTests/successSignsInAndBringsTheMenuForward", None, log))
+
+    # -only-testing: takes a suite alone; its tests then run, and the identifier matches them.
+    def test_expect_matches_the_tests_of_the_suite_it_stops_at(self):
+        the_bundle = bundle(tests=[(0.1, "Success", "AgentMonitoringRuntimeTests/afterSuspendAndResume()")])
+        self.assertTrue(MODULE.expect_matches("SlashVibeTests/AgentMonitoringRuntimeTests", the_bundle, None))
+
+    def test_expect_rejects_a_suite_whose_tests_did_not_run(self):
+        the_bundle = bundle(tests=[(0.1, "Success", "HookLaneTests/aQuestionIsAnswered()")])
+        self.assertFalse(MODULE.expect_matches("SlashVibeTests/AgentMonitoringRuntimeTests", the_bundle, None))
 
     def test_expect_rejects_another_test_and_the_container_only(self):
         the_bundle = bundle(tests=[(0.0, "Success", "SlashVibeTests.xctest")])
