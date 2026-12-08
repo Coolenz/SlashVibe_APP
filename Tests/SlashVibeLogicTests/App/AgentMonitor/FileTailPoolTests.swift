@@ -87,7 +87,7 @@ import Testing
         try FileManager.default.removeItem(at: url)
         pool.tick()
 
-        #expect(await probe.waitForFinish(timeout: 2))
+        await eventuallyHolds("the vanishing file ends its subscription") { await probe.isFinished }
         #expect(pool.trackedPaths.isEmpty)   // tracking released together
     }
 
@@ -235,7 +235,7 @@ import Testing
     actor TailProbe {
         private let stream: AsyncStream<FileLineIncrement>
         private var collected: [FileLineIncrement] = []
-        private var isFinished = false
+        private(set) var isFinished = false
         private var pump: Task<Void, Never>?
 
         init(stream: AsyncStream<FileLineIncrement>) {
@@ -263,6 +263,7 @@ import Testing
         /// Take the collected increments (races with the timeout fallback: when max is not reached, waits until timeout or stream termination).
         func collect(max: Int, timeout: TimeInterval) async -> [FileLineIncrement] {
             let deadline = Date().addingTimeInterval(timeout)
+            // wait-exempt: a reader: what arrived, or fewer when the stream ends or time passes; the caller asserts.
             while Date() < deadline {
                 if collected.count >= max || isFinished { break }
                 try? await Task.sleep(for: .milliseconds(10))
@@ -270,15 +271,6 @@ import Testing
             let taken = collected
             collected = []
             return taken
-        }
-
-        func waitForFinish(timeout: TimeInterval) async -> Bool {
-            let deadline = Date().addingTimeInterval(timeout)
-            while Date() < deadline {
-                if isFinished { return true }
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            return isFinished
         }
     }
 }

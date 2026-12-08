@@ -31,13 +31,23 @@ import Testing
         }
         await client.followApprovals(conversationID: "conv-1")
         _ = try await client.pendingQuestions(conversationID: "conv-1")
-        try await waitForEvents(events) { $0.contains { if case .synchronized(_, let requests, _) = $0 { return requests.count == 2 }; return false } }
+        try #require(await eventuallyHolds("the snapshot carries both requests") {
+            await events.all.contains {
+                if case .synchronized(_, let requests, _) = $0 { return requests.count == 2 }
+                return false
+            }
+        })
         await client.unfollow(conversationID: "conv-1")
         #expect(!router.receivedFrames.contains { ($0["params"] as? [String: Any])?["following"] as? Bool == false })
         let requests = await events.latestRequests()
         let pending = try #require(requests.first { $0.route.method == method })
         try await client.submitApproval(route: pending.route, decision: .approve)
-        try await waitForEvents(events) { $0.contains { if case .synchronized(_, let requests, _) = $0 { return requests.count == 1 }; return false } }
+        try #require(await eventuallyHolds("one request is left after the approval") {
+            await events.all.contains {
+                if case .synchronized(_, let requests, _) = $0 { return requests.count == 1 }
+                return false
+            }
+        })
         let frame = try #require(router.receivedFrames.first {
             ($0["method"] as? String)?.contains("approval-decision") == true
         })
@@ -106,12 +116,12 @@ import Testing
         _ = try await client.pendingQuestions(conversationID: "conv-1")
         await client.unfollow(conversationID: "conv-1")
 
-        try await waitForRouter(router) { frames in
-            frames.contains {
+        try #require(await eventuallyHolds("the router receives the unfollow") {
+            router.receivedFrames.contains {
                 $0["method"] as? String == "thread-stream-following-changed"
                     && ($0["params"] as? [String: Any])?["following"] as? Bool == false
             }
-        }
+        })
     }
 
     @Test func submitWithoutFollowThrowsConnectionLost() async throws {
@@ -137,32 +147,6 @@ import Testing
         await #expect(throws: CodexIPCReplyError.socketUnavailable) {
             _ = try await client.pendingQuestions(conversationID: "conv-1")
         }
-    }
-
-    // MARK: - Helpers
-
-    private func waitForRouter(
-        _ router: FakeIPCRouter,
-        timeout: TimeInterval = 3,
-        _ predicate: @Sendable ([[String: Any]]) -> Bool
-    ) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate(router.receivedFrames) { return }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        throw TimeoutError()
-    }
-
-    private struct TimeoutError: Error {}
-
-    private func waitForEvents(_ events: NativeEventCollector, _ predicate: ([CodexIPCApprovalEvent]) -> Bool) async throws {
-        let until = Date().addingTimeInterval(3)
-        while Date() < until {
-            if predicate(await events.all) { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        throw TimeoutError()
     }
 }
 

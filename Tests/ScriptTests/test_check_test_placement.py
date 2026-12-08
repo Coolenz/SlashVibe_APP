@@ -40,7 +40,7 @@ class ReasonsTests(unittest.TestCase):
         self.assertEqual(self.reasons("workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)"), [])
         self.assertEqual(self.reasons("// let fd = socket(AF_UNIX, SOCK_STREAM, 0)"), [])
 
-    def test_sleeping_inside_a_polling_loop_waits_on_a_condition(self):
+    def test_a_sleep_inside_a_polling_loop_is_not_a_fixed_sleep_before_an_assertion(self):
         self.assertEqual(self.reasons(
             "while Date() < deadline {\n"
             "    if await predicate() { return true }\n"
@@ -60,6 +60,91 @@ class ReasonsTests(unittest.TestCase):
         self.assertEqual(self.reasons(
             "try? await Task.sleep(for: .milliseconds(250)); #expect(counter.value == 2)"
         ), ["a fixed sleep before an assertion"])
+
+
+class PollingLoopTests(unittest.TestCase):
+    # A wait on a condition goes through eventuallyHolds. A loop that sleeps in a test file is reported at the line of its
+    # header, wherever its header and its sleep are written, unless it says what it is right above it.
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.file = pathlib.Path(self._tmp.name) / "SomeTests.swift"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def loops(self, body: str):
+        self.file.write_text("@Suite struct SomeTests {\n" + body + "\n}\n", encoding="utf-8")
+        return MODULE.polling_loops_in(self.file)
+
+    def test_a_loop_that_sleeps_until_a_condition_holds_is_the_file_s_own(self):
+        # The line is the header's own, counted from the file's first line.
+        own = [(2, "a polling loop of its own")]
+        self.assertEqual([(3, "a polling loop of its own")], self.loops(
+            "    func wait() async {\n"
+            "        while Date() < deadline {\n"
+            "            if await predicate() { return true }\n"
+            "            try? await Task.sleep(for: .milliseconds(10))\n"
+            "        }\n"
+            "    }"
+        ))
+        self.assertEqual(own, self.loops(
+            "        for _ in 0..<40 {\n"
+            "            if canConnect(to: path) { break }\n"
+            "            try await Task.sleep(for: .milliseconds(25))\n"
+            "        }"
+        ))
+        self.assertEqual(own, self.loops(
+            "        repeat {\n"
+            "            try await Task.sleep(for: .milliseconds(25))\n"
+            "        } while !done"
+        ))
+        self.assertEqual(own, self.loops(
+            "        while await coordinator.latestSnapshot() != nil,\n"
+            "              Date() < deadline {\n"
+            "            try await Task.sleep(for: .milliseconds(10))\n"
+            "        }"
+        ))
+        self.assertEqual(own, self.loops(
+            "        while Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }"
+        ))
+
+    def test_a_loop_that_is_not_a_wait_on_a_condition_says_what_it_is_above_it(self):
+        settle = (
+            "        while batches.count != last {\n"
+            "            last = batches.count\n"
+            "            try? await Task.sleep(for: .milliseconds(quietMilliseconds))\n"
+            "        }"
+        )
+        self.assertEqual([], self.loops(
+            "        // wait-exempt: a quiet period: no batch has arrived for `quietMilliseconds`.\n" + settle))
+        self.assertEqual([(3, "a wait-exempt marker without a reason")], self.loops(
+            "        // wait-exempt:\n" + settle))
+        self.assertEqual([(3, "a polling loop of its own")], self.loops(
+            "        // The consumer takes a batch on its own schedule.\n" + settle))
+
+    def test_a_sleep_outside_the_loop_is_not_in_it(self):
+        self.assertEqual([], self.loops(
+            "        while !buffer.isEmpty {\n"
+            "            tick()\n"
+            "        }\n"
+            "        if started {\n"
+            "            try await Task.sleep(for: .seconds(1))\n"
+            "        }"
+        ))
+
+    def test_a_loop_over_elements_paces_them_and_is_not_a_wait(self):
+        self.assertEqual([], self.loops(
+            "        for await event in stream {\n"
+            "            handle(event)\n"
+            "            try await Task.sleep(for: .milliseconds(5))\n"
+            "        }"
+        ))
+        self.assertEqual([], self.loops(
+            "        for line in lines {\n"
+            "            try await Task.sleep(for: .milliseconds(5))\n"
+            "        }"
+        ))
 
 class SupportFolderTests(unittest.TestCase):
     # The hostless target compiles the shared Support folder without linking the app module.
@@ -123,6 +208,80 @@ class EnforcementTests(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertEqual("", err)
         self.assertIn("Tests/SlashVibeLogicTests/App/AgentMonitor ", out)
+
+
+class WaitEnforcementTests(unittest.TestCase):
+    # Agent Monitor's folders and the shared Support folder are held to the wait rule (WAIT_ENFORCED in the script): a polling
+    # loop there fails the run and names the line. Another folder is listed only. A loop that says what it is, and the shared
+    # wait itself, are no finding.
+
+    POLLING_TEST = (
+        "@Suite struct PollingTests {\n"
+        "    @Test func waits() async {\n"
+        "        while Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }\n"
+        "    }\n"
+        "}\n"
+    )
+    SETTLE = (
+        "func settle() async {\n"
+        "    // wait-exempt: a quiet period: no batch has arrived for `quietMilliseconds`.\n"
+        "    while batches.count != last {\n"
+        "        try? await Task.sleep(for: .milliseconds(150))\n"
+        "    }\n"
+        "}\n"
+    )
+    SHARED_WAIT = (
+        "func eventuallyHolds(_ condition: @escaping @Sendable () async -> Bool) async -> Bool {\n"
+        "    while !(await condition()) { try? await Task.sleep(for: .milliseconds(10)) }\n"
+        "    return true\n"
+        "}\n"
+    )
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self._tmp.name)
+        feature = self.root / "Tests" / "SlashVibeLogicTests" / "App"
+        for name in ("AgentMonitor", "AgentMonitorExtras", "Voice"):
+            (feature / name).mkdir(parents=True)
+            (feature / name / "PollingTests.swift").write_text(self.POLLING_TEST, encoding="utf-8")
+        (feature / "AgentMonitor" / "Integration").mkdir()
+        (feature / "AgentMonitor" / "Integration" / "Scenario.swift").write_text(self.POLLING_TEST, encoding="utf-8")
+        support = self.root / "Tests" / "SlashVibeTests" / "Support"
+        (support / "AgentMonitoring").mkdir(parents=True)
+        (support / "EventuallyHolds.swift").write_text(self.SHARED_WAIT, encoding="utf-8")
+        (support / "AgentMonitoring" / "Recorder.swift").write_text(self.SETTLE, encoding="utf-8")
+        self.saved = (MODULE.ROOT, MODULE.TESTS)
+        MODULE.ROOT, MODULE.TESTS = self.root, self.root / "Tests"
+
+    def tearDown(self):
+        MODULE.ROOT, MODULE.TESTS = self.saved
+        self._tmp.cleanup()
+
+    def run_check(self, *arguments):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = MODULE.main(list(arguments))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_polling_loop_in_a_held_folder_fails_the_run_and_names_the_line(self):
+        code, out, err = self.run_check()
+        self.assertEqual(1, code)
+        self.assertEqual(2, err.count("test wait violation"))
+        self.assertEqual(0, err.count("test placement violation"))
+        self.assertIn(
+            "test wait violation: Tests/SlashVibeLogicTests/App/AgentMonitor/PollingTests.swift carries a polling loop of "
+            "its own at line 3", err)
+        self.assertIn("test wait violation: Tests/SlashVibeLogicTests/App/AgentMonitor/Integration/Scenario.swift", err)
+        for other in ("App/AgentMonitorExtras", "App/Voice"):
+            self.assertIn(f"Tests/SlashVibeLogicTests/{other}", out)
+        self.assertNotIn("SlashVibeTests/Support", out)
+
+    def test_with_report_a_held_folder_is_listed_and_the_run_passes(self):
+        code, out, err = self.run_check("--report")
+        self.assertEqual(0, code)
+        self.assertEqual("", err)
+        self.assertIn("Tests/SlashVibeLogicTests/App/AgentMonitor ", out)
+        self.assertIn("Tests/SlashVibeLogicTests/App/AgentMonitor/Integration", out)
 
 
 if __name__ == "__main__":

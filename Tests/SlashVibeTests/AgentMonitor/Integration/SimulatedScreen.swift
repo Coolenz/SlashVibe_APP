@@ -1,6 +1,7 @@
 import Foundation
 import SlashVibeApplication
 import SlashVibeDeviceProtocols
+import Testing
 @testable import SlashVibeApp
 
 /// Stands in for the simulated device window (`DeviceWindowScreen` and its keys) in a test that drives the real screen firmware.
@@ -35,6 +36,7 @@ final class SimulatedScreen {
     func show() {
         device.takeRenderer()
         task = Task { @MainActor [weak self] in
+            // wait-exempt: the screen's render loop, thirty frames a second: it paces work and waits for nothing.
             while !Task.isCancelled {
                 self?.beat()
                 do { try await Task.sleep(for: Self.interval) } catch { return }

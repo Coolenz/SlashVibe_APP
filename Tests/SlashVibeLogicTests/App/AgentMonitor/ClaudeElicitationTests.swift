@@ -165,10 +165,9 @@ import Testing
                         deliveryMode: .fireAndForget, observedAt: date
                     ), on: HookTransportConnectionID())
                     let expected = event == "Elicitation" ? 1 : 0
-                    let deadline = Date().addingTimeInterval(3)
-                    while await coordinator.latestSnapshot()?.presences[sessionID]?.inputInbox.pendingUserActions.count != expected,
-                          Date() < deadline {
-                        try await Task.sleep(for: .milliseconds(10))
+                    await eventuallyHolds {
+                        await coordinator.latestSnapshot()?.presences[sessionID]?.inputInbox
+                            .pendingUserActions.count == expected
                     }
                     let pending = await coordinator.latestSnapshot()?.presences[sessionID]?.inputInbox.pendingUserActions
                     #expect(pending?.count == expected)

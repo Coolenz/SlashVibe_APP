@@ -55,6 +55,7 @@ import Testing
         /// After a quiet period, take all entries that have arrived (the increment).
         func takeNew(quietMilliseconds: Int = 150) async -> [SessionManifestEntry] {
             var last = -1
+            // wait-exempt: a reader over a quiet period: the entries once none has arrived for `quietMilliseconds`.
             while countSync != last {
                 last = countSync
                 try? await Task.sleep(for: .milliseconds(quietMilliseconds))

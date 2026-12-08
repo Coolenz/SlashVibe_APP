@@ -65,6 +65,7 @@ import SlashVibeApplication
             let deadline = Date().addingTimeInterval(emptyTimeout)
             var lastCount = collector.values.count
             var lastChange = Date()
+            // wait-exempt: a quiet period: it ends once nothing arrived for 30 ms, or when the empty round times out.
             while Date() < deadline {
                 let count = collector.values.count
                 if count != lastCount {
@@ -190,50 +191,29 @@ import SlashVibeApplication
         )
         await scanner.activate()
         continuation.yield([SessionLivenessEvidence(sessionID: session, liveness: .absent(.authoritative))])
-        await Self.waitForUpdateCount(collector, expected: 1)
+        await eventuallyHolds { collector.values.count >= 1 }
         #expect(collector.values.count == 1)
 
         await scanner.deactivate()
         continuation.yield([SessionLivenessEvidence(sessionID: session, liveness: .absent(.authoritative))])
-        // The consumer takes a batch on its own schedule, and a discarded batch leaves no trace: wait until it has handled
-        // this one before judging the suspended window.
-        await Self.waitForConsumerToDrain(continuation)
+        // The consumer takes a batch on its own schedule, and a discarded batch leaves no trace: wait until it has handled this one
+        // before judging the suspended window. An empty batch yielded then goes straight to the consumer, which waits for the next, so
+        // the stream reports the buffer as free; an empty batch produces no update.
+        await eventuallyHolds("the suspended scanner's consumer has taken every batch") {
+            if case .enqueued(let free) = continuation.yield([]), free == Self.bufferCapacity { return true }
+            return false
+        }
         #expect(collector.values.count == 1, "batches within the suspend window should be discarded as a whole")
 
         await scanner.activate()
         continuation.yield([SessionLivenessEvidence(sessionID: session, liveness: .absent(.authoritative))])
-        await Self.waitForUpdateCount(collector, expected: 2)
+        await eventuallyHolds { collector.values.count >= 2 }
         #expect(collector.values.count == 2, "evidence batches should continue to be received after re-activation")
         continuation.finish()
     }
 
-    private static func waitForUpdateCount(
-        _ collector: Collector,
-        expected: Int,
-        timeout: TimeInterval = 2
-    ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if collector.values.count >= expected { return }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
     /// The room of the evidence stream's buffer in the deactivation test, whose drain is read from a yield.
     private static let bufferCapacity = 16
-
-    /// Waits until the consumer has handled every batch yielded before now and waits for the next: an empty batch yielded then
-    /// goes straight to it, so the stream reports the buffer as free. An empty batch produces no update.
-    private static func waitForConsumerToDrain(
-        _ continuation: AsyncStream<[SessionLivenessEvidence]>.Continuation,
-        timeout: TimeInterval = 2
-    ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if case .enqueued(let free) = continuation.yield([]), free == bufferCapacity { return }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
 
     // MARK: - per-session bounded and zombie-turn death verdict takes effect through the shared decision
 

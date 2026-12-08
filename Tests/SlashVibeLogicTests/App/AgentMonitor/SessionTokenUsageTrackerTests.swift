@@ -190,34 +190,6 @@ import Testing
         )
     }
 
-    /// An end-join subscription starts from the file length at stat time — appended lines must wait for the subscription to be established first,
-    /// otherwise the new lines would be skipped as existing content. The tracking table inside the polling pool serves as a barrier.
-    private func waitUntilTracked(
-        _ pool: FileTailPool,
-        path: URL,
-        timeout: TimeInterval = 2
-    ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if pool.trackedPaths.contains(path) { return }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
-    /// Subscription release lands on the pool side asynchronously via task cancel → onTermination → removeSubscriber:
-    /// poll and wait for the removal before asserting "no more reads".
-    private func waitUntilUntracked(
-        _ pool: FileTailPool,
-        path: URL,
-        timeout: TimeInterval = 2
-    ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if !pool.trackedPaths.contains(path) { return }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     /// Subscription establishment and manifest consumption are both async: poll while ticking until the add count is reached or time out.
     private func driveUntilAdds(
         pool: FileTailPool,
@@ -226,6 +198,7 @@ import Testing
         timeout: TimeInterval = 3
     ) async -> [StoreSpy.Add] {
         let deadline = Date().addingTimeInterval(timeout)
+        // wait-exempt: a reader: it drives the pool and returns the store's adds, fewer than `count` if time passes.
         while Date() < deadline {
             pool.tick()
             let adds = await store.adds
@@ -237,6 +210,7 @@ import Testing
 
     /// Drive several beats and confirm no add is produced anymore (for negative assertions).
     private func driveQuiescent(pool: FileTailPool, store: StoreSpy, ticks: Int = 10) async -> [StoreSpy.Add] {
+        // wait-exempt: a quiet period over `ticks` beats of the pool; the caller asserts that nothing more was added.
         for _ in 0..<ticks {
             pool.tick()
             try? await Task.sleep(for: .milliseconds(20))
@@ -285,7 +259,10 @@ import Testing
 
         await world.tracker.activate()
         world.codexManifest.deliver(codexEntry(sessionID: "codex-1", recordPath: rollout))
-        await waitUntilTracked(world.codexPool, path: rollout)
+        let subscribedPool = world.codexPool
+        await eventuallyHolds("the pool tracks \(rollout.lastPathComponent)") {
+            subscribedPool.trackedPaths.contains(rollout)
+        }
 
         // The first cumulative event after the subscription = baseline, counts a 0 delta (no store write).
         try appendLine(rollout, line: codexTokenCountLine(total: 1_600))
@@ -317,7 +294,10 @@ import Testing
         await world.tracker.activate()
         var entry = claudeEntry(sessionID: "claude-2", recordPath: transcript)
         world.claudeManifest.deliver(entry)
-        await waitUntilTracked(world.claudePool, path: transcript)
+        let subscribedPool = world.claudePool
+        await eventuallyHolds("the pool tracks \(transcript.lastPathComponent)") {
+            subscribedPool.trackedPaths.contains(transcript)
+        }
         try appendLine(transcript, line: claudeAssistantLine(input: 100, output: 10))
         _ = await driveUntilAdds(pool: world.claudePool, store: world.store, count: 1)
 
@@ -344,13 +324,18 @@ import Testing
 
         await world.tracker.activate()
         world.claudeManifest.deliver(claudeEntry(sessionID: "claude-3", recordPath: oldPath))
-        await waitUntilTracked(world.claudePool, path: oldPath)
+        let subscribedPool = world.claudePool
+        await eventuallyHolds("the pool tracks \(oldPath.lastPathComponent)") {
+            subscribedPool.trackedPaths.contains(oldPath)
+        }
         try appendLine(oldPath, line: claudePromptLine("t1"))
         _ = await driveUntilAdds(pool: world.claudePool, store: world.store, count: 1)
 
         // Re-subscribe on a changed path: the new file's existing content is not replayed (no double counting), only new appends count.
         world.claudeManifest.deliver(claudeEntry(sessionID: "claude-3", recordPath: newPath))
-        await waitUntilTracked(world.claudePool, path: newPath)
+        await eventuallyHolds("the pool tracks \(newPath.lastPathComponent)") {
+            subscribedPool.trackedPaths.contains(newPath)
+        }
         try appendLine(newPath, line: claudeAssistantLine(input: 30, output: 5))
         let adds = await driveUntilAdds(pool: world.claudePool, store: world.store, count: 2)
         #expect(adds.count == 2)
@@ -374,13 +359,18 @@ import Testing
 
         await world.tracker.activate()
         world.claudeManifest.deliver(claudeEntry(sessionID: "claude-6", recordPath: transcript))
-        await waitUntilTracked(world.claudePool, path: transcript)
+        let subscribedPool = world.claudePool
+        await eventuallyHolds("the pool tracks \(transcript.lastPathComponent)") {
+            subscribedPool.trackedPaths.contains(transcript)
+        }
         try appendLine(transcript, line: claudeAssistantLine(input: 100, output: 10))
         _ = await driveUntilAdds(pool: world.claudePool, store: world.store, count: 1)
 
         // Consent turned off: tailing is released (stops reading when the pool subscription count drops to zero), later lines do not count.
         await world.tracker.applyConsent(["codex"])
-        await waitUntilUntracked(world.claudePool, path: transcript)
+        await eventuallyHolds("the pool has released \(transcript.lastPathComponent)") {
+            !subscribedPool.trackedPaths.contains(transcript)
+        }
         try appendLine(transcript, line: claudeAssistantLine(input: 999, output: 1))
         let adds = await driveQuiescent(pool: world.claudePool, store: world.store)
         #expect(adds.count == 1)
@@ -416,7 +406,10 @@ import Testing
 
         await world.tracker.applyConsent(["claude"])
         world.claudeManifest.deliver(claudeEntry(sessionID: "claude-8", recordPath: transcript))
-        await waitUntilTracked(world.claudePool, path: transcript)
+        let subscribedPool = world.claudePool
+        await eventuallyHolds("the pool tracks \(transcript.lastPathComponent)") {
+            subscribedPool.trackedPaths.contains(transcript)
+        }
         try appendLine(transcript, line: claudeAssistantLine(input: 30, output: 5))
         let adds = await driveUntilAdds(pool: world.claudePool, store: world.store, count: 1)
         #expect(adds == [StoreSpy.Add(

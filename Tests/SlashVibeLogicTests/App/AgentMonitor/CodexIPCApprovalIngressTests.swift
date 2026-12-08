@@ -8,11 +8,11 @@ import Testing
 
     @Test func subscribesWithoutQuestionsAndExternalResolutionClosesOnlyThatRequest() async throws {
         let (coordinator, ingress, port) = await harness()
-        try await wait { await port.followed == [sessionID.productSessionID] }
+        try #require(await eventuallyHolds { await port.followed == [sessionID.productSessionID] })
         await port.emit(.synchronized(conversationID: sessionID.productSessionID, requests: [pending(.int(7)), pending(.string("7"))], elicitations: []))
-        try await wait { await inputs(coordinator).filter(\.isPending).count == 2 }
+        try #require(await eventuallyHolds { await inputs(coordinator).filter(\.isPending).count == 2 })
         await port.emit(.synchronized(conversationID: sessionID.productSessionID, requests: [pending(.string("7"))], elicitations: []))
-        try await wait { await inputs(coordinator).filter(\.isPending).count == 1 }
+        try #require(await eventuallyHolds { await inputs(coordinator).filter(\.isPending).count == 1 })
         #expect(await port.submissions == 0)
         let resolved = try #require(await inputs(coordinator).first { !$0.isPending })
         if case .resolvedAtSource = resolved.resolution {} else { Issue.record("expected source resolution") }
@@ -40,15 +40,15 @@ import Testing
                 payload: .turn(turnKey: "turn", parentTurnKey: nil, observation: .started(TurnStartObservation()))),
         ])
 
-        try await wait { await port.followed == [sessionID.productSessionID] }
+        try #require(await eventuallyHolds { await port.followed == [sessionID.productSessionID] })
         await ingress.shutdown()
     }
 
     @Test func nativeApprovalWaitsForSourceEvenAfterSubmissionOrToolEnd() async throws {
         let (coordinator, ingress, port) = await harness()
-        try await wait { await port.followed.count == 1 }
+        try #require(await eventuallyHolds { await port.followed.count == 1 })
         await port.emit(.synchronized(conversationID: sessionID.productSessionID, requests: [pending(.int(7))], elicitations: []))
-        try await wait { await inputs(coordinator).count == 1 }
+        try #require(await eventuallyHolds { await inputs(coordinator).count == 1 })
         let input = try #require(await inputs(coordinator).first)
         guard case .approval(let request) = input.request else { Issue.record("approval missing"); return }
         let submission = try ApprovalSubmission(request: request, decision: .approve)
@@ -64,15 +64,15 @@ import Testing
         ])
         #expect(await inputs(coordinator).first?.isPending == true)
         await port.emit(.synchronized(conversationID: sessionID.productSessionID, requests: [], elicitations: []))
-        try await wait { await inputs(coordinator).first?.isPending == false }
+        try #require(await eventuallyHolds { await inputs(coordinator).first?.isPending == false })
         await ingress.shutdown()
     }
 
     @Test func uncertainSubmissionAndReconnectNeverEnableAutomaticResubmit() async throws {
         let (coordinator, ingress, port) = await harness()
-        try await wait { await port.followed.count == 1 }
+        try #require(await eventuallyHolds { await port.followed.count == 1 })
         await port.emit(.synchronized(conversationID: sessionID.productSessionID, requests: [pending(.int(1))], elicitations: []))
-        try await wait { await inputs(coordinator).count == 1 }
+        try #require(await eventuallyHolds { await inputs(coordinator).count == 1 })
         let input = try #require(await inputs(coordinator).first)
         guard case .approval(let request) = input.request else { Issue.record("approval missing"); return }
         let submission = try ApprovalSubmission(request: request, decision: .deny)
@@ -80,10 +80,10 @@ import Testing
         await #expect(throws: UserInputWritebackError.routeUnavailable) { try await coordinator.submit(submission) }
         await port.emit(.invalidated(conversationID: sessionID.productSessionID))
         await port.emit(.synchronized(conversationID: sessionID.productSessionID, requests: [pending(.int(1), epoch: "new")], elicitations: []))
-        try await wait {
+        try #require(await eventuallyHolds("the re-synced approval is source-only") {
             guard case .approval(let value)? = await inputs(coordinator).first?.request else { return false }
             return value.responseCapability == .sourceOnly
-        }
+        })
         #expect(await inputs(coordinator).first?.isPending == true)
         await #expect(throws: UserInputWritebackError.routeUnavailable) { try await coordinator.submit(submission) }
         #expect(await port.submissions == 1)
@@ -122,16 +122,6 @@ import Testing
             }
         } ?? []
     }
-
-    private func wait(_ condition: () async -> Bool) async throws {
-        let until = Date().addingTimeInterval(3)
-        while Date() < until {
-            if await condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        throw Timeout()
-    }
-    private struct Timeout: Error {}
 }
 
 actor NativeApprovalPortSpy: CodexIPCApprovalPort {

@@ -56,10 +56,9 @@ import Testing
 
         try writeState(unread: ["thread-b"])
         await source.reconcile()
-        #expect(
-            await recorder.waitFor { $0.map(\.sessionID.productSessionID) == ["thread-a"] },
-            "thread-a disappearing from the unread list = view event"
-        )
+        await eventuallyHolds("thread-a leaving the unread list is one view event") {
+            await recorder.events.map(\.sessionID.productSessionID) == ["thread-a"]
+        }
         #expect(
             await recorder.events.allSatisfy { $0.sessionID.product == .codex },
             "identity aligns with the Codex session (thread id is the rollout uuid)"
@@ -79,10 +78,9 @@ import Testing
         try await Task.sleep(for: .milliseconds(200))
 
         try writeState(unread: [])
-        #expect(
-            await recorder.waitFor { $0.map(\.sessionID.productSessionID) == ["thread-fs"] },
-            "FSEvents write event drives the disappearing edge"
-        )
+        await eventuallyHolds("the file's write event drives the disappearing edge") {
+            await recorder.events.map(\.sessionID.productSessionID) == ["thread-fs"]
+        }
     }
 
     @Test func malformedContentKeepsBaseline() async throws {
@@ -104,10 +102,9 @@ import Testing
 
         try writeState(unread: ["thread-b"])
         await source.reconcile()
-        #expect(
-            await recorder.waitFor { $0.map(\.sessionID.productSessionID) == ["thread-a"] },
-            "baseline survives the garbage round, diff continues to hold"
-        )
+        await eventuallyHolds("the baseline survives the garbage round and the diff still holds") {
+            await recorder.events.map(\.sessionID.productSessionID) == ["thread-a"]
+        }
     }
 
     @Test func missingFileClearsBaselineAndRebuildsOnReturn() async throws {
@@ -131,12 +128,9 @@ import Testing
 
         try writeState(unread: [])
         await source.reconcile()
-        #expect(
-            await recorder.waitFor {
-                $0.map(\.sessionID.productSessionID) == ["thread-a", "thread-b"]
-            },
-            "diffs after the rebuild are produced as usual (delivered in order)"
-        )
+        await eventuallyHolds("the diffs after the rebuild arrive in order") {
+            await recorder.events.map(\.sessionID.productSessionID) == ["thread-a", "thread-b"]
+        }
     }
 
     @Test func deactivateKeepsBaselineAndLateDiffStillEmits() async throws {
@@ -158,10 +152,9 @@ import Testing
 
         await source.activate()
         await source.reconcile()
-        #expect(
-            await recorder.waitFor { $0.map(\.sessionID.productSessionID) == ["thread-late"] },
-            "views from the disabled period are replayed after resume"
-        )
+        await eventuallyHolds("the views of the disabled period are replayed after resume") {
+            await recorder.events.map(\.sessionID.productSessionID) == ["thread-late"]
+        }
     }
 
     @Test func shutdownFinishesViewedStream() async throws {
@@ -173,7 +166,7 @@ import Testing
         await source.activate()
         await source.shutdown()
 
-        #expect(await recorder.waitForFinished(), "view stream should end after shutdown()")
+        await eventuallyHolds("the view stream ends on shutdown") { await recorder.isFinished }
         let count = await recorder.events.count
         try await Task.sleep(for: .milliseconds(100))
         #expect(
@@ -199,26 +192,5 @@ private actor ViewedRecorder {
             }
             await self.markFinished()
         }
-    }
-
-    func waitFor(
-        timeout: TimeInterval = 5,
-        _ condition: @Sendable ([SessionViewedEvent]) -> Bool
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition(events) { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition(events)
-    }
-
-    func waitForFinished(timeout: TimeInterval = 3) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if isFinished { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return isFinished
     }
 }

@@ -57,6 +57,7 @@ import Testing
         /// Wait for the first batch of entries to arrive or the stream to terminate (a timeout yields — empty-db / drift paths are asserted by the caller).
         func waitForArrival(timeout: TimeInterval) async {
             let deadline = Date().addingTimeInterval(timeout)
+            // wait-exempt: a bounded wait that must not fail: nothing arriving is an outcome the caller asserts.
             while Date() < deadline {
                 if finished || countSync > 0 { return }
                 try? await Task.sleep(for: .milliseconds(20))
@@ -66,6 +67,7 @@ import Testing
         /// Take all arrived entries (the increment) after a continuous quiet period.
         func takeNew(quietMilliseconds: Int = 150) async -> [SessionManifestEntry] {
             var last = -1
+            // wait-exempt: a reader over a quiet period: the entries once none has arrived for `quietMilliseconds`.
             while countSync != last {
                 last = countSync
                 try? await Task.sleep(for: .milliseconds(quietMilliseconds))

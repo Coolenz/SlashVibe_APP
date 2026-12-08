@@ -17,18 +17,6 @@ import Testing
         SessionID(product: .claudeCode, productSessionID: sessionKey)
     }
 
-    private func waitUntil(
-        timeout: TimeInterval = 3,
-        _ predicate: @Sendable () async -> Bool
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await predicate() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return await predicate()
-    }
-
     /// Real read-layer world: registry discovery → reverse transcript scan for custom-title → the claim carries the
     /// title → the coordinator presentation snapshot must contain the title.
     @Test
@@ -86,7 +74,7 @@ import Testing
         // unknown sessions and is idempotent for present ones, and the delivery moment of the read layer's claim is unobservable — each round
         // polling re-emits one alive beat (production = the scanner beat), and the next beat after the claim lands
         // promotes it, independent of delivery order.
-        let delivered = await waitUntil {
+        let delivered = await eventuallyHolds("the claim reaches the snapshot with its title") {
             await coordinator.ingest([SessionLivenessEvent(
                 sessionID: Self.sessionID,
                 liveness: .alive(AgentProcessIdentity(pid: 7001, launchTime: nil, kind: .guiApp), reliability: .authoritative),
@@ -129,7 +117,7 @@ import Testing
 
         // Both the direct event and the claim are delivered through the stream, and their moments are unobservable; alive is idempotent and leaves no trace
         // for sessions without a candidate — re-emit by polling until the candidate is promoted and the title filled in, independent of delivery order.
-        let titled = await waitUntil {
+        let titled = await eventuallyHolds("the late-arriving title reaches the snapshot") {
             await coordinator.ingest([SessionLivenessEvent(
                 sessionID: Self.sessionID,
                 liveness: .alive(AgentProcessIdentity(pid: 7001, launchTime: nil, kind: .guiApp), reliability: .authoritative),

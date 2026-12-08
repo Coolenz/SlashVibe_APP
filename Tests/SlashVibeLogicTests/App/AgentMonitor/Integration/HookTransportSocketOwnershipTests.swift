@@ -86,13 +86,9 @@ import SlashVibeInfrastructure
 
         let transport = HookTransport(sockets: [.codex: URL(fileURLWithPath: path)])
         await transport.activate()
-        // Wait for bind to complete: poll until the path is connectable (the predicate only holds after the target transition completes)
-        var connected = false
-        for _ in 0..<40 {
-            if canConnect(to: path) { connected = true; break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        #expect(connected)
+        defer { Task { await transport.shutdown() } }
+        // A connection is the only proof of the bind: the stale file connects to nothing until it is taken over.
+        try await UnixSocketProbe.waitUntilTakingConnections(atPath: path, "the transport takes connections on the stale path")
 
         await transport.shutdown()
         #expect(!FileManager.default.fileExists(atPath: path))
@@ -106,7 +102,7 @@ import SlashVibeInfrastructure
         await transport.activate()
         defer { Task { await transport.shutdown() } }
 
-        try await waitUntilSocketIsConnectable(path)
+        try await UnixSocketProbe.waitUntilTakingConnections(atPath: path, "the transport takes connections")
         try sendEnvelope(to: path, promptID: "first")
         let first = try #require(await nextFrame(from: frames))
         #expect(first.1.context.cwd == "/tmp/first")
@@ -115,7 +111,8 @@ import SlashVibeInfrastructure
         #expect(!FileManager.default.fileExists(atPath: path))
 
         await transport.activate()
-        try await waitUntilSocketIsConnectable(path)
+        try await UnixSocketProbe.waitUntilTakingConnections(
+            atPath: path, "the transport takes connections again after a re-activate")
         try sendEnvelope(to: path, promptID: "second")
         let second = try #require(await nextFrame(from: frames))
         #expect(second.1.context.cwd == "/tmp/second")
@@ -126,7 +123,7 @@ import SlashVibeInfrastructure
         let path = dir.appendingPathComponent("idle.sock").path
         let transport = HookTransport(sockets: [.codex: URL(fileURLWithPath: path)])
         await transport.activate()
-        try await waitUntilSocketIsConnectable(path)
+        try await UnixSocketProbe.waitUntilTakingConnections(atPath: path, "the transport takes connections")
         let peerFD = try openConnection(to: path)
         defer { close(peerFD) }
 
@@ -144,7 +141,7 @@ import SlashVibeInfrastructure
         await transport.activate()
         defer { Task { await transport.shutdown() } }
 
-        try await waitUntilSocketIsConnectable(path)
+        try await UnixSocketProbe.waitUntilTakingConnections(atPath: path, "the transport takes connections")
         let peerFD = try openConnection(to: path)
         defer { close(peerFD) }
         try sendEnvelope(on: peerFD, promptID: "write")
@@ -155,14 +152,6 @@ import SlashVibeInfrastructure
         let reader = Task { readExactly(expected.count, from: peerFD) }
         #expect(await transport.sendResponse(payload, on: frame.0))
         #expect(await reader.value == expected)
-    }
-
-    private func waitUntilSocketIsConnectable(_ path: String) async throws {
-        for _ in 0..<40 {
-            if canConnect(to: path) { return }
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        throw TestTimeout()
     }
 
     private func sendEnvelope(to path: String, promptID: String) throws {
@@ -219,6 +208,4 @@ import SlashVibeInfrastructure
             return result
         }
     }
-
-    private struct TestTimeout: Error {}
 }

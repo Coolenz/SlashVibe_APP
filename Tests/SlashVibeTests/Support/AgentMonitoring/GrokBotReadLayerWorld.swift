@@ -139,6 +139,7 @@ final class GrokBotReadLayerWorld: @unchecked Sendable {
 
         func takeAll(quietMilliseconds: Int = 150) async -> [[AgentObservation]] {
             var last = -1
+            // wait-exempt: a reader over a quiet period: the batches once none has arrived for `quietMilliseconds`.
             while buffered.count != last {
                 last = buffered.count
                 try? await Task.sleep(for: .milliseconds(quietMilliseconds))

@@ -773,7 +773,10 @@ extension DevicePluginProcessCoordinatorTests {
         #expect(await environment.processHost.launchCount() == 3)
 
         await environment.coordinator.restart("a.alpha")
-        try await waitUntil { await environment.processHost.launchCount() == 4 }
+        // Wait for the state stream, not for the launch: the stream's reader takes a frame in its own turn, so right after the
+        // launch it may still hold the "launch failed" frame.
+        try await waitUntil { await environment.states.latestPhase("a.alpha") == .waitingForConnection }
+        #expect(await environment.processHost.launchCount() == 4)
         #expect(await environment.states.latest("a.alpha")?.failure == nil)
     }
 

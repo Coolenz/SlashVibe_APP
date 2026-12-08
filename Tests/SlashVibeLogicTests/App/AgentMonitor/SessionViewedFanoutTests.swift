@@ -22,10 +22,9 @@ import Testing
         await sourceA.yield(viewed(codexA, at: 1))
         await sourceB.yield(viewed(claudeA, at: 2))
 
-        #expect(
-            await recorder.waitFor { $0.count == 2 },
-            "events from both sources pass through the outlet without distinguishing the source"
-        )
+        await eventuallyHolds("the outlet passes the events of both sources") {
+            await recorder.snapshot().count == 2
+        }
     }
 
     @Test func multipleSubscribersEachReceiveEveryEvent() async throws {
@@ -39,8 +38,8 @@ import Testing
         await second.start(outlet: outlet)
         await source.yield(viewed(codexA, at: 1))
 
-        #expect(await first.waitFor { $0.count == 1 })
-        #expect(await second.waitFor { $0.count == 1 }, "fan-out: each subscriber independently receives the full set")
+        await eventuallyHolds { await first.snapshot().count == 1 }
+        await eventuallyHolds { await second.snapshot().count == 1 }
     }
 
     @Test func shutdownFinishesStreams() async throws {
@@ -83,7 +82,7 @@ private final class ViewedSourceStub: SessionViewedSource, @unchecked Sendable {
     }
 }
 
-/// Collector of the outlet stream subscription (Task inherits actor isolation, waitFor polls with a timeout).
+/// Collector of the outlet stream subscription (the Task inherits the actor's isolation).
 /// start suspends until the subscription is actually registered (makeViewedStream returns) before releasing — events published before the subscription
 /// is ready are dropped unbuffered by the outlet, so the test must set up the subscription first and then inject.
 private actor ViewedRecorder {
@@ -103,17 +102,5 @@ private actor ViewedRecorder {
 
     func snapshot() -> [SessionViewedEvent] {
         values
-    }
-
-    func waitFor(
-        _ condition: @Sendable ([SessionViewedEvent]) -> Bool,
-        timeout: TimeInterval = 2
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition(values) { return true }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return condition(values)
     }
 }

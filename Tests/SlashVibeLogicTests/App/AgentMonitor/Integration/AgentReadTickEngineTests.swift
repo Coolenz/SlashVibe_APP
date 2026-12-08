@@ -16,7 +16,7 @@ import Testing
         }
 
         engine.activate()
-        #expect(await counter.waitFor(atLeast: 2, timeout: 5))
+        await eventuallyHolds("the short cadence fires twice") { await counter.value >= 2 }
 
         await engine.deactivate()
         let frozen = await counter.value
@@ -24,7 +24,9 @@ import Testing
         #expect(await counter.value == frozen)   // wakeups stopped
 
         engine.activate()
-        #expect(await counter.waitFor(atLeast: frozen + 1, timeout: 5))
+        await eventuallyHolds("the kept registration fires again after a re-activate") {
+            await counter.value >= frozen + 1
+        }
 
         await engine.shutdown()
         // After a terminal state wakeups stay stopped (the revival path activate was changed to preconditionFailure; an in-process
@@ -39,15 +41,6 @@ import Testing
         private(set) var value = 0
         func increment() {
             value += 1
-        }
-
-        func waitFor(atLeast target: Int, timeout: TimeInterval) async -> Bool {
-            let deadline = Date().addingTimeInterval(timeout)
-            while Date() < deadline {
-                if value >= target { return true }
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            return value >= target
         }
     }
 }

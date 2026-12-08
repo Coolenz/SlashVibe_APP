@@ -56,7 +56,7 @@ import Testing
         let recorder = await record(source)
 
         await source.probeOnce()
-        #expect(await recorder.waitFor { $0.count == 1 })
+        await eventuallyHolds { await recorder.all().count == 1 }
 
         let batches = await recorder.all()
         #expect(batches.count == 1)
@@ -95,7 +95,7 @@ import Testing
         let recorder = await record(source)
 
         await source.probeOnce()
-        #expect(await recorder.waitFor { $0.count == 1 })
+        await eventuallyHolds { await recorder.all().count == 1 }
 
         #expect(await recorder.all() == [[]])
         #expect(probe.probedSessionIDs.isEmpty)
@@ -167,19 +167,10 @@ private actor EvidenceBatchRecorder {
         batches
     }
 
-    /// Waits until the predicate holds, or the timeout passes.
-    func waitFor(_ predicate: @escaping ([[SessionLivenessEvidence]]) -> Bool, timeout: TimeInterval = 3) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate(batches) { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return predicate(batches)
-    }
-
     /// Waits until no batch has arrived for `quietMilliseconds`.
     func settle(quietMilliseconds: Int = 200) async {
         var last = -1
+        // wait-exempt: a quiet period: no batch has arrived for `quietMilliseconds`.
         while batches.count != last {
             last = batches.count
             try? await Task.sleep(for: .milliseconds(quietMilliseconds))

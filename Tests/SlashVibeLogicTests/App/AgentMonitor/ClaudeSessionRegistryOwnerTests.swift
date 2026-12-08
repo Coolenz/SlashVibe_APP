@@ -68,7 +68,7 @@ import Testing
         await recorder.start(source: source)
         await source.activate()
 
-        #expect(await recorder.waitFor({ !$0.isEmpty }, timeout: 3))
+        await eventuallyHolds { await recorder.snapshot().isEmpty == false }
         let entry = await recorder.snapshot().first
         #expect(entry?.sessionID == SessionID(product: .claudeCode, productSessionID: "held-1"))
         #expect(entry?.recordPath == transcript)
@@ -95,7 +95,8 @@ import Testing
         #expect(before == .notRead)
 
         await source.activate()
-        let snapshot = await Self.waitUntilRawAvailable(source)
+        await eventuallyHolds("the registry's raw snapshot is read") { await source.rawSnapshot().isRead }
+        let snapshot = await source.rawSnapshot()
         // All three raw entries are present (hold filtering is left to the consumer) — compare with the manifest stream (which delivers only held-1).
         let ids = Set((snapshot.value ?? []).map(\.productSessionID))
         #expect(ids == ["held-1", "headless", "dead-pid"])
@@ -107,7 +108,8 @@ import Testing
             livePIDs: { [6001] })
         defer { Task { await missing.shutdown() } }
         await missing.activate()
-        #expect(await Self.waitUntilFirstRead(missing) == .missing)
+        await eventuallyHolds("the registry has been read once") { await missing.rawSnapshot() != .notRead }
+        #expect(await missing.rawSnapshot() == .missing)
     }
 
     @Test
@@ -121,45 +123,13 @@ import Testing
         defer { Task { await source.shutdown() } }
 
         await source.activate()
-        let deadline = Date().addingTimeInterval(3)
-        var read = await source.rawSnapshot()
-        while read == .notRead, Date() < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-            read = await source.rawSnapshot()
-        }
+        await eventuallyHolds("the registry has been read once") { await source.rawSnapshot() != .notRead }
+        let read = await source.rawSnapshot()
         guard case .unreadable(let reason) = read else {
             Issue.record("a registry whose entry files none parses reaches the snapshot port as unreadable, got \(read)")
             return
         }
         #expect(reason.contains("1 entry files"))
-    }
-
-    /// Wait for the first read of the registry, whatever it ended in.
-    private static func waitUntilFirstRead(
-        _ source: ClaudeSessionRegistryOwner,
-        timeout: TimeInterval = 3
-    ) async -> AgentRead<[ClaudeSessionRegistryEntry]> {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let snapshot = await source.rawSnapshot()
-            if snapshot != .notRead { return snapshot }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return await source.rawSnapshot()
-    }
-
-    /// Wait for cold-start reconciliation to complete (the snapshot port is read).
-    private static func waitUntilRawAvailable(
-        _ source: ClaudeSessionRegistryOwner,
-        timeout: TimeInterval = 3
-    ) async -> AgentRead<[ClaudeSessionRegistryEntry]> {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let snapshot = await source.rawSnapshot()
-            if snapshot.isRead { return snapshot }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return await source.rawSnapshot()
     }
 
     @Test
@@ -186,7 +156,7 @@ import Testing
         await source.activate()
         await source.reconcile()
 
-        #expect(await recorder.waitFor({ $0.isEmpty }, timeout: 1),
+        #expect(await recorder.snapshot().isEmpty,
                "dead pid / headless / pid-reuse entries should not enter the manifest")
     }
 
@@ -204,7 +174,7 @@ import Testing
         await recorder.start(source: source)
         await source.activate()
 
-        #expect(await recorder.waitFor({ !$0.isEmpty }, timeout: 3))
+        await eventuallyHolds { await recorder.snapshot().isEmpty == false }
         let entry = await recorder.snapshot().first
         #expect(entry?.recordPath == nil)
     }
@@ -227,25 +197,12 @@ import Testing
         )
     }
 
-    private func waitFor(
-        _ predicate: @escaping () async -> Bool,
-        timeout: TimeInterval
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await predicate() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return await predicate()
-    }
-
     @Test
     func eventPathSuspicionNeedsConsecutiveChangedTicksAndQuietTicksDoNotSuspect() async throws {
         let source = makeSource(livePIDs: { [] })
         defer { Task { await source.shutdown() } }
         await source.activate()
-        #expect(await waitFor({ await source.readDiagnostics.readCount >= 1 }, timeout: 3),
-               "establish the cold-start baseline first")
+        await eventuallyHolds("the registry has been read once") { await source.readDiagnostics.readCount >= 1 }
 
         // Consecutive beats of registry silence (no change) do not constitute a verdict.
         await source.reconcile()
@@ -271,7 +228,7 @@ import Testing
         let source = makeSource(livePIDs: { [] }, watcherLatency: 0.5)
         defer { Task { await source.shutdown() } }
         await source.activate()
-        #expect(await waitFor({ await source.readDiagnostics.readCount >= 1 }, timeout: 3))
+        await eventuallyHolds("the registry has been read once") { await source.readDiagnostics.readCount >= 1 }
 
         // Right after writing, reconcile manually for two ticks (synchronous, millisecond-level), creating the suspected state ahead of the first real event (≥0.5s
         // latency); each of the two ticks needs one write.
@@ -279,19 +236,15 @@ import Testing
         await source.reconcile()
         try writeEntry(pid: 6106, sessionID: "recover-2")
         await source.reconcile()
-        #expect(await waitFor(
-            { await source.readDiagnostics.isEventPathSuspected },
-            timeout: 0.4),
-               "manual reconciliation should create the suspected state before event delivery")
+        // Under the 0.5 s the first real event takes to arrive: a longer wait would outlast the state it asserts.
+        await eventuallyHolds("manual reconciliation suspects the event path", timeout: .milliseconds(400)) {
+            await source.readDiagnostics.isEventPathSuspected
+        }
 
-        #expect(await waitFor(
-            {
-                let diagnostics = await source.readDiagnostics
-                return !diagnostics.isEventPathSuspected
-                    && diagnostics.lastEventReceivedAt != nil
-            },
-            timeout: 5),
-               "the suspected state should clear (recover) after a real event arrives")
+        await eventuallyHolds("the suspected state clears after a real event arrives") {
+            let diagnostics = await source.readDiagnostics
+            return !diagnostics.isEventPathSuspected && diagnostics.lastEventReceivedAt != nil
+        }
     }
 
     // MARK: - Recorder
@@ -316,18 +269,6 @@ import Testing
 
         func snapshot() -> [SessionManifestEntry] {
             values
-        }
-
-        func waitFor(
-            _ predicate: @escaping ([SessionManifestEntry]) -> Bool,
-            timeout: TimeInterval
-        ) async -> Bool {
-            let deadline = Date().addingTimeInterval(timeout)
-            while Date() < deadline {
-                if predicate(values) { return true }
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            return predicate(values)
         }
     }
 }

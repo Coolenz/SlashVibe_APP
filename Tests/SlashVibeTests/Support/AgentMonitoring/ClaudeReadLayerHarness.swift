@@ -20,7 +20,7 @@ import SlashVibeDomain
 ///   the transcript path).
 
 /// Batch collector: the async pipeline (source → ingress → tail pool → batches) arrives within milliseconds,
-/// `settle` converges by a quiet period, `waitFor` waits until a predicate is satisfied.
+/// `settle` converges by a quiet period.
 actor ClaudeIngressBatchRecorder {
     private(set) var batches: [[AgentObservation]] = []
 
@@ -38,21 +38,10 @@ actor ClaudeIngressBatchRecorder {
         batches
     }
 
-    func waitFor(
-        _ predicate: @escaping ([[AgentObservation]]) -> Bool,
-        timeout: TimeInterval = 3
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate(batches) { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return predicate(batches)
-    }
-
     /// Considered drained once `quietMilliseconds` pass with no new batch (only covers scheduling jitter, no large waits).
     func settle(quietMilliseconds: Int = 150) async {
         var last = -1
+        // wait-exempt: a quiet period: no batch has arrived for `quietMilliseconds`.
         while batches.count != last {
             last = batches.count
             try? await Task.sleep(for: .milliseconds(quietMilliseconds))

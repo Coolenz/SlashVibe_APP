@@ -67,7 +67,8 @@ import Testing
         #expect(before == .notRead)
 
         await source.activate()
-        let snapshot = await Self.waitUntilAvailable(source)
+        await eventuallyHolds("the store's snapshot port is read") { await source.guiSnapshot().isRead }
+        let snapshot = await source.guiSnapshot()
         #expect(snapshot.isRead)
         let keys = Set((snapshot.value ?? []).map(\.cliSessionID))
         #expect(keys == ["snap-1", "snap-archived"])
@@ -78,7 +79,8 @@ import Testing
             projectsRootURL: projectsRoot)
         defer { Task { await missing.shutdown() } }
         await missing.activate()
-        #expect(await Self.waitUntilFirstRead(missing) == .missing)
+        await eventuallyHolds("the store has been read once") { await missing.guiSnapshot() != .notRead }
+        #expect(await missing.guiSnapshot() == .missing)
     }
 
     @Test
@@ -95,7 +97,7 @@ import Testing
                 "Snapshot is empty before cold-start reconciliation, honestly nil")
 
         await source.activate()
-        _ = await Self.waitUntilAvailable(source)
+        await eventuallyHolds("the store's snapshot port is read") { await source.guiSnapshot().isRead }
         #expect(await source.guiFireSessionID(forCliSessionID: "fire-1") == "fire-1")
         #expect(await source.guiFireSessionID(forCliSessionID: "fire-archived") == nil)
         #expect(await source.guiFireSessionID(forCliSessionID: "missing") == nil)
@@ -132,10 +134,10 @@ import Testing
         await thirdParty.activate()
         await neverUsed.activate()
         await locked.activate()
-        _ = await Self.waitUntilAvailable(official)
-        _ = await Self.waitUntilAvailable(thirdParty)
-        _ = await Self.waitUntilFirstRead(neverUsed)
-        _ = await Self.waitUntilFirstRead(locked)
+        await eventuallyHolds("the store's snapshot port is read") { await official.guiSnapshot().isRead }
+        await eventuallyHolds("the store's snapshot port is read") { await thirdParty.guiSnapshot().isRead }
+        await eventuallyHolds("the store has been read once") { await neverUsed.guiSnapshot() != .notRead }
+        await eventuallyHolds("the store has been read once") { await locked.guiSnapshot() != .notRead }
 
         let union = await ClaudeGUISessionStoreOwner.union(of: [official, thirdParty])
         #expect(union.isRead)
@@ -168,35 +170,6 @@ import Testing
             .write(to: orgDir.appendingPathComponent("local_\(cliSessionID).json"))
     }
 
-    /// Wait for cold-start reconciliation to finish (the snapshot port is available).
-    /// Wait for a read of the store (the snapshot port is `read`).
-    private static func waitUntilAvailable(
-        _ source: ClaudeGUISessionStoreOwner,
-        timeout: TimeInterval = 3
-    ) async -> AgentRead<[ClaudeCodeGUISessionEntry]> {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let snapshot = await source.guiSnapshot()
-            if snapshot.isRead { return snapshot }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return await source.guiSnapshot()
-    }
-
-    /// Wait for the first read of the store, whatever it ended in.
-    private static func waitUntilFirstRead(
-        _ source: ClaudeGUISessionStoreOwner,
-        timeout: TimeInterval = 3
-    ) async -> AgentRead<[ClaudeCodeGUISessionEntry]> {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let snapshot = await source.guiSnapshot()
-            if snapshot != .notRead { return snapshot }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return await source.guiSnapshot()
-    }
-
     @Test
     func coldStartDeliversEntriesIncludingArchivedAndDerivesRecordPath() async throws {
         // Archiving is the only removal signal: entries including archived ones must be delivered (consumer filters).
@@ -216,9 +189,10 @@ import Testing
         await entries.start(source: source)
         await source.activate()
 
-        let got = await entries.waitFor(
-            { $0.count >= 3 && $0.allSatisfy { entry in entry.lastActivityAt == nil } },
-            timeout: 3)
+        let got = await eventuallyHolds("the cold start delivers three entries without an activity time") {
+            let delivered = await entries.snapshot()
+            return delivered.count >= 3 && delivered.allSatisfy { $0.lastActivityAt == nil }
+        }
         let snapshot = await entries.snapshot()
         #expect(got, "Cold start should deliver 3 entries, actual \(snapshot)")
 
@@ -247,21 +221,21 @@ import Testing
         await entries.start(source: source)
 
         await source.activate()
-        #expect(await entries.waitFor({ !$0.isEmpty }, timeout: 3))
-        #expect(await viewed.waitFor({ $0.isEmpty }, timeout: 1), "No events should be emitted during the baseline phase")
+        await eventuallyHolds { await entries.snapshot().isEmpty == false }
+        #expect(await viewed.snapshot().isEmpty, "No events should be emitted during the baseline phase")
 
         let t1 = t0.addingTimeInterval(120)
         try writeGuiEntry(cliSessionID: "focused-1", lastFocusedAt: t1)
         await source.reconcile()
 
-        #expect(await viewed.waitFor({ $0.count == 1 }, timeout: 3))
+        await eventuallyHolds { await viewed.snapshot().count == 1 }
         let event = await viewed.snapshot().first
         #expect(event?.sessionID == SessionID(product: .claudeCode, productSessionID: "focused-1"))
         #expect(event?.viewedAt == t1)
 
         // Re-projection with an unchanged value: not re-sent.
         await source.reconcile()
-        #expect(await viewed.waitFor({ $0.count == 1 }, timeout: 1))
+        #expect(await viewed.snapshot().count == 1)
     }
 
     @Test
@@ -275,12 +249,13 @@ import Testing
         await entries.start(source: source)
 
         await source.activate()
-        #expect(await entries.waitFor({ !$0.isEmpty }, timeout: 3))
+        await eventuallyHolds { await entries.snapshot().isEmpty == false }
         await entries.reset()
 
         await source.reconcile()
-        #expect(await entries.waitFor({ !$0.isEmpty }, timeout: 3),
-               "TTL reconciliation should re-project unchanged entries")
+        await eventuallyHolds("TTL reconciliation re-projects unchanged entries") {
+            await entries.snapshot().isEmpty == false
+        }
     }
 
     @Test
@@ -295,9 +270,9 @@ import Testing
         await source.activate()
 
         try writeGuiEntry(cliSessionID: "fsevent-1")
-        #expect(await entries.waitFor(
-            { $0.contains { $0.sessionID.productSessionID == "fsevent-1" } },
-            timeout: 5))
+        await eventuallyHolds("the new entry reaches the manifest stream") {
+            await entries.snapshot().contains { $0.sessionID.productSessionID == "fsevent-1" }
+        }
     }
 
     @Test
@@ -311,7 +286,7 @@ import Testing
         await source.activate()
         await source.reconcile()
 
-        #expect(await entries.waitFor({ $0.isEmpty }, timeout: 1))
+        #expect(await entries.snapshot().isEmpty)
     }
 
     // MARK: - Recorders (one consumer per stream)
@@ -341,19 +316,6 @@ import Testing
         func reset() {
             values = []
         }
-
-        /// Wait until the predicate holds or time out.
-        func waitFor(
-            _ predicate: @escaping ([SessionManifestEntry]) -> Bool,
-            timeout: TimeInterval
-        ) async -> Bool {
-            let deadline = Date().addingTimeInterval(timeout)
-            while Date() < deadline {
-                if predicate(values) { return true }
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            return predicate(values)
-        }
     }
 
     actor ViewedRecorder {
@@ -377,18 +339,6 @@ import Testing
         func snapshot() -> [SessionViewedEvent] {
             values
         }
-
-        func waitFor(
-            _ predicate: @escaping ([SessionViewedEvent]) -> Bool,
-            timeout: TimeInterval
-        ) async -> Bool {
-            let deadline = Date().addingTimeInterval(timeout)
-            while Date() < deadline {
-                if predicate(values) { return true }
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            return predicate(values)
-        }
     }
 
     @Test
@@ -406,7 +356,8 @@ import Testing
         defer { Task { await source.shutdown() } }
 
         await source.activate()
-        let snapshot = await Self.waitUntilAvailable(source)
+        await eventuallyHolds("the store's snapshot port is read") { await source.guiSnapshot().isRead }
+        let snapshot = await source.guiSnapshot()
         let entries = snapshot.value ?? []
         #expect(entries.count == AgentMonitorConstants.manifestLimit)
         let keys = Set(entries.map(\.cliSessionID))

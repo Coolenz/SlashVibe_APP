@@ -68,11 +68,10 @@ import SlashVibeDomain
         await ownerB.reconcile()
         let idA = SessionID(product: .claudeCode, productSessionID: Self.sessionA)
         let idB = SessionID(product: .claudeCode, productSessionID: Self.sessionB)
-        let bothDiscovered = await recorder.waitFor { batches in
-            let flat = batches.flatMap { $0 }
+        await eventuallyHolds("the sessions of both roots reach the ingress") {
+            let flat = await recorder.all().flatMap { $0 }
             return flat.contains { $0.sessionID == idA } && flat.contains { $0.sessionID == idB }
         }
-        #expect(bothDiscovered)
     }
 
     private static func writeGuiEntry(store: URL, cliSessionID: String) throws {

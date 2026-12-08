@@ -123,12 +123,8 @@ import Testing
             recencyAt: Self.now.addingTimeInterval(-30))
         await world.reconcileThreads()
 
-        let deadline = Date().addingTimeInterval(3)
-        var tracked = false
-        while Date() < deadline {
-            tracked = await world.ingress.isTracked(threadID: idB)
-            if tracked { break }
-            try? await Task.sleep(for: .milliseconds(20))
+        let tracked = await eventuallyHolds("the list's delivery after the reactivation is tracked") {
+            await world.ingress.isTracked(threadID: idB)
         }
         #expect(tracked, "List delivery after reactivation was not tracked — the list consumption stream was not revived")
     }

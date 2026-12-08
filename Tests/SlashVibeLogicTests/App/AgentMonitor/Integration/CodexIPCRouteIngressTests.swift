@@ -124,7 +124,7 @@ import Testing
             checkedAt: baseTime.addingTimeInterval(30)
         )])
 
-        try await waitUntil { await port.pendingCalls == ["conv-1"] }
+        try #require(await eventuallyHolds { await port.pendingCalls == ["conv-1"] })
         #expect(await harness.runtime.hasIpcRoutes(conversationID: "conv-1") == false)
 
         await port.setError(nil)
@@ -171,7 +171,7 @@ import Testing
         )])
 
         // Wait for ingress to finish one parse (unfollow arriving = the resolve flow has completed).
-        try await waitUntil { await port.unfollowed == ["conv-1"] }
+        try #require(await eventuallyHolds { await port.unfollowed == ["conv-1"] })
 
         let snapshot = try #require(await latestSnapshot(of: coordinator))
         #expect(pendingQuestion(in: snapshot)?.responseCapability == .sourceOnly)
@@ -225,7 +225,7 @@ import Testing
 
         // Re-parsing is allowed after a reset: the next snapshot round tries again (attempted has been cleared).
         // Re-parsing finds no pending → release the follow.
-        _ = try await waitUntil { await port.pendingCalls.count >= 2 }
+        try #require(await eventuallyHolds { await port.pendingCalls.count >= 2 })
         #expect(await port.unfollowed == ["conv-1"])
     }
 
@@ -271,7 +271,7 @@ import Testing
         await port.simulateReset()
         // The reset's consumer takes the event in a turn of its own. Wait for its record while the lane is still suspended: examined only
         // after the reactivation, the reset revokes the route the resume scan has just registered.
-        try await waitUntil { await laneEvents.contains(.connectionResetIgnored) }
+        try #require(await eventuallyHolds { await laneEvents.contains(.connectionResetIgnored) })
         await harness.ingress.activate()
         _ = try await pollSnapshot(of: coordinator) { snapshot in
             self.pendingQuestion(in: snapshot)?.responseCapability == .writeBack
@@ -281,7 +281,9 @@ import Testing
 
         // The reset consumer survived the suspended reset: a reset after resume is handled, and it revokes the route the resume scan registered.
         await port.simulateReset()
-        try await waitUntil { await laneEvents.contains(.connectionReset(removedRouteCount: 1)) }
+        try #require(await eventuallyHolds {
+            await laneEvents.contains(.connectionReset(removedRouteCount: 1))
+        })
     }
 
     // MARK: - Lifecycle
@@ -308,7 +310,7 @@ import Testing
         }
         await harness.ingress.shutdown()
         // After shutdown() ends the event stream, the consumer Task must wind down naturally (otherwise it stays suspended holding ingress).
-        try await waitUntil(timeout: 2) { box.ended }
+        try #require(await eventuallyHolds { box.ended })
         consumer.cancel()
     }
 
@@ -471,33 +473,15 @@ import Testing
         return await iterator.next()
     }
 
-    /// Poll the coordinator's latest snapshot until the predicate hits (each subscription replays latestSnapshot).
+    /// The coordinator's latest snapshot, once it satisfies `predicate`; throws when none does within the wait.
+    /// Each subscription replays the latest snapshot, so what is returned is read once more after the wait.
     private func pollSnapshot(
         of coordinator: AgentMonitorCoordinator,
-        timeout: TimeInterval = 3,
-        until predicate: @Sendable (AgentMonitorSnapshot) -> Bool
+        until predicate: @escaping @Sendable (AgentMonitorSnapshot) -> Bool
     ) async throws -> AgentMonitorSnapshot {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if let snapshot = await latestSnapshot(of: coordinator), predicate(snapshot) {
-                return snapshot
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        throw PollTimeoutError()
-    }
-
-    private struct PollTimeoutError: Error {}
-
-    private func waitUntil(
-        timeout: TimeInterval = 3,
-        _ condition: @Sendable () async -> Bool
-    ) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await condition() { return }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        throw PollTimeoutError()
+        try #require(await eventuallyHolds {
+            await self.latestSnapshot(of: coordinator).map(predicate) ?? false
+        })
+        return try #require(await latestSnapshot(of: coordinator))
     }
 }

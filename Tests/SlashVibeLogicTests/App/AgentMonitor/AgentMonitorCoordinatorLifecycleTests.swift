@@ -19,7 +19,7 @@ import Testing
         await coordinator.attach(source)
 
         source.emit(startupClaim())
-        try await waitUntil { await coordinator.latestSnapshot() != nil }
+        try #require(await eventuallyHolds { await coordinator.latestSnapshot() != nil })
         await coordinator.ingest([directTurnStart()])
 
         let presence = try #require(await coordinator.latestSnapshot()?.presences[sessionID])
@@ -72,16 +72,4 @@ import Testing
             )
         )
     }
-
-    private func waitUntil(
-        _ predicate: @escaping @Sendable () async -> Bool
-    ) async throws {
-        for _ in 0..<100 {
-            if await predicate() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        throw LifecycleTimeoutError()
-    }
 }
-
-private struct LifecycleTimeoutError: Error {}

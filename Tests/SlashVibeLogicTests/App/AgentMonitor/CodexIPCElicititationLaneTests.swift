@@ -207,13 +207,13 @@ import Testing
 
     @Test func elicitationBuildsApprovalAndUserActionCards() async throws {
         let (coordinator, ingress, port) = await harness()
-        try await wait { await port.followed.count == 1 }
+        try #require(await eventuallyHolds { await port.followed.count == 1 })
         await port.emit(.synchronized(
             conversationID: conversation,
             requests: [],
             elicitations: [toolCallEntry(id: 6), formEntry(id: 53)]
         ))
-        try await wait { await inputs(coordinator).count == 2 }
+        try #require(await eventuallyHolds { await inputs(coordinator).count == 2 })
 
         let snapshot = try #require(await coordinator.latestSnapshot())
         let presence = try #require(snapshot.presences[sessionID])
@@ -230,13 +230,13 @@ import Testing
 
     @Test func approveSubmitsOnceAndSessionPersistenceDistinctly() async throws {
         let (coordinator, ingress, port) = await harness()
-        try await wait { await port.followed.count == 1 }
+        try #require(await eventuallyHolds { await port.followed.count == 1 })
         await port.emit(.synchronized(
             conversationID: conversation,
             requests: [],
             elicitations: [toolCallEntry(id: 6), toolCallEntry(id: 8)]
         ))
-        try await wait { await inputs(coordinator).count == 2 }
+        try #require(await eventuallyHolds { await inputs(coordinator).count == 2 })
         let snapshot = try #require(await coordinator.latestSnapshot())
         let presence = try #require(snapshot.presences[sessionID])
         let approvals = presence.inputInbox.pendingApprovals
@@ -257,18 +257,18 @@ import Testing
 
     @Test func dismissalSubmitsDefaultActionAndResolvesCard() async throws {
         let (coordinator, ingress, port) = await harness()
-        try await wait { await port.followed.count == 1 }
+        try #require(await eventuallyHolds { await port.followed.count == 1 })
         await port.emit(.synchronized(
             conversationID: conversation, requests: [], elicitations: [formEntry(id: 53)]
         ))
-        try await wait { await inputs(coordinator).count == 1 }
+        try #require(await eventuallyHolds { await inputs(coordinator).count == 1 })
         let snapshot = try #require(await coordinator.latestSnapshot())
         let userAction = try #require(snapshot.presences[sessionID]?.inputInbox.pendingUserActions.first)
 
         try await coordinator.submitUserActionDismissal(userAction)
         #expect(await port.dismissalSubmissions == 1)
         #expect(await port.lastDismissalAction == .decline)
-        try await wait { await inputs(coordinator).first?.isPending == false }
+        try #require(await eventuallyHolds { await inputs(coordinator).first?.isPending == false })
         guard case .userActionDismissed(.decline, _)? = await inputs(coordinator).first?.resolution else {
             Issue.record("expected optimistic userActionDismissed resolution")
             return
@@ -278,17 +278,17 @@ import Testing
 
     @Test func snapshotRemovalClosesElicitationsAtSource() async throws {
         let (coordinator, ingress, port) = await harness()
-        try await wait { await port.followed.count == 1 }
+        try #require(await eventuallyHolds { await port.followed.count == 1 })
         await port.emit(.synchronized(
             conversationID: conversation,
             requests: [],
             elicitations: [toolCallEntry(id: 6), formEntry(id: 53)]
         ))
-        try await wait { await inputs(coordinator).count == 2 }
+        try #require(await eventuallyHolds { await inputs(coordinator).count == 2 })
         await port.emit(.synchronized(conversationID: conversation, requests: [], elicitations: []))
-        try await wait {
+        try #require(await eventuallyHolds("inputs(coordinator).count { $0.isPending } == 0") {
             await inputs(coordinator).count { $0.isPending } == 0
-        }
+        })
         for input in await inputs(coordinator) {
             guard case .resolvedAtSource = input.resolution else {
                 Issue.record("expected resolvedAtSource, got \(String(describing: input.resolution))")
@@ -307,16 +307,6 @@ import Testing
             }
         } ?? []
     }
-
-    private func wait(_ condition: () async -> Bool) async throws {
-        let until = Date().addingTimeInterval(3)
-        while Date() < until {
-            if await condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        throw Timeout()
-    }
-    private struct Timeout: Error {}
 }
 
 actor ElicitationPortSpy: CodexIPCApprovalPort {

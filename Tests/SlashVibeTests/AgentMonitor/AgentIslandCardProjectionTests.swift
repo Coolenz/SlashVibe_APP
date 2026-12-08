@@ -429,24 +429,14 @@ import Testing
         }
     }
 
+    /// The session's card, once the model shows it; throws when it never does.
     private func waitForCard(
         _ model: AgentIslandModel, sessionID: SessionID
     ) async throws -> IslandCard {
-        let cards = try await waitForCards(model, sessionID: sessionID, count: 1)
-        return cards[0]
-    }
-
-    private func waitForCards(
-        _ model: AgentIslandModel, sessionID: SessionID, count: Int
-    ) async throws -> [IslandCard] {
-        for _ in 0..<100 {
-            let cards = model.uiState.cards.filter { $0.sessionID == sessionID }
-            if cards.count >= count {
-                return Array(cards.prefix(count))
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        throw ProjectionTimeout()
+        try #require(await eventuallyHolds("the model shows the session's card") {
+            await MainActor.run { model.uiState.cards.contains { $0.sessionID == sessionID } }
+        })
+        return try #require(model.uiState.cards.first { $0.sessionID == sessionID })
     }
 
     /// Waits until a session's card carries accountQuota (the quota stream is an independent subscription, and arriving later than the
@@ -454,15 +444,11 @@ import Testing
     private func waitForQuotaAttached(
         _ model: AgentIslandModel, sessionID: SessionID
     ) async throws -> IslandCard {
-        for _ in 0..<100 {
-            if let card = model.uiState.cards
-                .first(where: { $0.sessionID == sessionID && $0.accountQuota != nil }) {
-                return card
+        try #require(await eventuallyHolds("the card carries its account quota") {
+            await MainActor.run {
+                model.uiState.cards.contains { $0.sessionID == sessionID && $0.accountQuota != nil }
             }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        throw ProjectionTimeout()
+        })
+        return try #require(model.uiState.cards.first { $0.sessionID == sessionID && $0.accountQuota != nil })
     }
-
-    private struct ProjectionTimeout: Error {}
 }

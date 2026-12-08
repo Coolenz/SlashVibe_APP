@@ -110,6 +110,7 @@ import Testing
             let start = Date()
             var lastCount = updates.count
             var lastChange = Date()
+            // wait-exempt: a reader: the updates once delivery goes quiet, or none; the caller asserts.
             while Date().timeIntervalSince(start) < Double(emptyCapMs) / 1000 + 1.0 {
                 let current = updates.count
                 if current != lastCount {

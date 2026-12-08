@@ -74,6 +74,7 @@ enum HookRelayDriver {
             let status = try await Task.detached(priority: .utility) { [pid] in
                 var status: Int32 = 0
                 let deadline = ContinuousClock.now.advanced(by: timeout)
+                // wait-exempt: reaps the relay with waitpid and kills it at the deadline; the caller judges the exit.
                 while true {
                     let reaped = waitpid(pid, &status, WNOHANG)
                     guard reaped >= 0 else { throw Failure.waitFailed(code: errno) }

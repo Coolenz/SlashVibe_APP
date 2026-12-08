@@ -49,17 +49,17 @@ import Testing
         let connection = HookTransportConnectionID()
         harness.probe.emit(codexPermissionFrame(), on: connection)
 
-        try await waitUntil { await harness.probe.closed == [connection] }
+        try #require(await eventuallyHolds { await harness.probe.closed == [connection] })
         let snapshot = await harness.coordinator.latestSnapshot()
         #expect(snapshot?.presences[sessionID]?.approvalsAutoDecided == true)
 
         // Yield = close the connection without writing a response; the card on the island is sourceOnly (no submit entry).
-        try await waitUntil { await harness.probe.closed == [connection] }
+        try #require(await eventuallyHolds { await harness.probe.closed == [connection] })
         #expect(await harness.probe.responses.isEmpty)
 
         #expect(pendingApproval(in: snapshot) == nil)
 
-        try await waitUntil { harness.yieldEvents.all.count == 1 }
+        try #require(await eventuallyHolds { harness.yieldEvents.all.count == 1 })
         let event = try #require(harness.yieldEvents.all.first)
         #expect(event.sessionID == sessionID)
         #expect(event.requestKeys == ["unbound:codex-perm-1"])
@@ -180,7 +180,7 @@ import Testing
 
         let duplicate = HookTransportConnectionID()
         harness.probe.emit(codexPermissionFrame(), on: duplicate)
-        try await waitUntil { await harness.probe.closed == [duplicate] }
+        try #require(await eventuallyHolds { await harness.probe.closed == [duplicate] })
         #expect(await harness.probe.closed == [duplicate])
 
         // The route still belongs to the first connection: submitting reaches the transport once.
@@ -208,7 +208,7 @@ import Testing
 
         let connection = HookTransportConnectionID()
         harness.probe.emit(codexPermissionFrame(), on: connection)
-        try await waitUntil { await harness.probe.closed == [connection] }
+        try #require(await eventuallyHolds { await harness.probe.closed == [connection] })
 
         await harness.coordinator.ingest([
             AgentObservation(
@@ -266,10 +266,10 @@ import Testing
         )
         let connection = HookTransportConnectionID()
         harness.probe.emit(codexPermissionFrame(), on: connection)
-        try await waitUntil { await harness.probe.closed == [connection] }
+        try #require(await eventuallyHolds { await harness.probe.closed == [connection] })
         #expect(pendingApproval(in: await harness.coordinator.latestSnapshot()) == nil)
         #expect(await harness.probe.responses.isEmpty)
-        try await waitUntil { harness.yieldEvents.all.count == 1 }
+        try #require(await eventuallyHolds { harness.yieldEvents.all.count == 1 })
         #expect(harness.yieldEvents.all.first?.surface == row.surface)
     }
 
@@ -285,7 +285,7 @@ import Testing
             payload: .session(.approvalPolicy(.autoWithExceptions, raw: nil, reviewer: .autoReview)),
             orderingStream: .approvalPolicy
         )])
-        try await waitUntil { await harness.probe.closed == [first] }
+        try #require(await eventuallyHolds { await harness.probe.closed == [first] })
         _ = try await pollSnapshot(of: harness.coordinator) { pendingApproval(in: $0) == nil }
         #expect(await harness.probe.responses.isEmpty)
         await harness.coordinator.ingest([AgentObservation(
@@ -311,7 +311,7 @@ import Testing
         let connection = HookTransportConnectionID()
         #expect(await runtime.registerBatch([id], on: connection))
         let send = Task { try await runtime.submit(submission) }
-        try await waitUntil { await probe.responses.count == 1 }
+        try #require(await eventuallyHolds { await probe.responses.count == 1 })
         #expect(await runtime.yieldHookApprovals(sessionID: sessionID).isEmpty)
         await #expect(throws: UserInputWritebackError.routeUnavailable) { try await runtime.submit(submission) }
         #expect(await probe.closed.isEmpty)
@@ -576,32 +576,15 @@ import Testing
         return await iterator.next()
     }
 
+    /// The coordinator's latest snapshot, once it satisfies `predicate`; throws when none does within the wait.
+    /// Each subscription replays the latest snapshot, so what is returned is read once more after the wait.
     private func pollSnapshot(
         of coordinator: AgentMonitorCoordinator,
-        timeout: TimeInterval = 3,
-        until predicate: @Sendable (AgentMonitorSnapshot) -> Bool
+        until predicate: @escaping @Sendable (AgentMonitorSnapshot) -> Bool
     ) async throws -> AgentMonitorSnapshot {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if let snapshot = await latestSnapshot(of: coordinator), predicate(snapshot) {
-                return snapshot
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        throw PollTimeoutError()
-    }
-
-    private struct PollTimeoutError: Error {}
-
-    private func waitUntil(
-        timeout: TimeInterval = 3,
-        _ condition: @Sendable () async -> Bool
-    ) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await condition() { return }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        throw PollTimeoutError()
+        try #require(await eventuallyHolds {
+            await self.latestSnapshot(of: coordinator).map(predicate) ?? false
+        })
+        return try #require(await latestSnapshot(of: coordinator))
     }
 }
