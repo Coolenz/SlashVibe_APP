@@ -67,7 +67,7 @@ public struct ScreenFirmwareLayoutManifest: Codable, Sendable, Equatable {
     public let layoutSHA256: String
 
     public init(release: P4FirmwareReleaseTarget) throws(ScreenFirmwareLayoutError) {
-        guard let layout = release.layoutSHA256, layout == ScreenFirmwareLayout.sha256,
+        guard let layout = release.layoutSHA256?.lowercased(), layout == ScreenFirmwareLayout.sha256,
               release.assets == nil else {
             throw .incompatibleRemoteManifest
         }

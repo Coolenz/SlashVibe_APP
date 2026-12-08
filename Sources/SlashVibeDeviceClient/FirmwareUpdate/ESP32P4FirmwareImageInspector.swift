@@ -170,11 +170,12 @@ public struct ESP32P4FirmwareImageInspector: ScreenFirmwareImageInspector, Senda
                 throw ScreenFirmwareLayoutError.invalidManifest
             }
             let manifest = try JSONDecoder().decode(ScreenFirmwareLayoutManifest.self, from: data)
-            guard manifest.imageSHA256 == imageSHA256,
-                  ScreenDebugLineParser.validDigest(manifest.layoutSHA256) == manifest.layoutSHA256 else {
+            let layoutSHA256 = manifest.layoutSHA256.lowercased()
+            guard manifest.imageSHA256.lowercased() == imageSHA256.lowercased(),
+                  ScreenDebugLineParser.validDigest(layoutSHA256) != nil else {
                 throw ScreenFirmwareLayoutError.invalidManifest
             }
-            return manifest.layoutSHA256
+            return layoutSHA256
         } catch let error as CocoaError where [.fileNoSuchFile, .fileReadNoSuchFile].contains(error.code) {
             if manifestURL == nil { return nil }
             throw ScreenFirmwareLayoutError.missingManifest

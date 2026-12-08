@@ -193,9 +193,10 @@ struct FirmwarePageContent: View {
                         .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
             } else if let issue = uiState.remote.screenReleaseIssue, !isBusy {
-                Text(issue).font(Typography.caption())
+                Text(CreatorCopy.firmwareScreenReleaseIssue).font(Typography.caption())
                     .foregroundStyle(Theme.Colors.error)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                TechnicalDetailDisclosure(detail: issue)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 123, alignment: .top)
     }

@@ -207,6 +207,27 @@ struct ESP32P4FirmwareImageInspectorTests {
             .joined())
         #expect(try makeInspector().inspectImage(at: url).contents == replacement)
     }
+
+    /// The release manifest may carry digests in uppercase; the inspector compares them case-insensitively and normalizes layoutSHA256 to lowercase.
+    @Test
+    func acceptsUppercaseManifestDigests() throws {
+        let image = makeESP32P4Image()
+        let url = try writeTemporaryImage(image)
+        defer { removeTemporaryItem(url) }
+        let digest = SHA256.hash(data: image)
+            .map { String(format: "%02X", $0) }
+            .joined()
+        let manifestURL = url.deletingLastPathComponent()
+            .appendingPathComponent("\(url.lastPathComponent).manifest.json")
+        let manifest: [String: String] = [
+            "sha256": digest,
+            "layout_sha256": ScreenFirmwareLayout.sha256.uppercased(),
+        ]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+
+        let artifact = try makeInspector().inspectImage(at: url, manifestURL: manifestURL)
+        #expect(artifact.metadata.layoutSHA256 == ScreenFirmwareLayout.sha256)
+    }
 }
 
 private func makeInspector() -> ESP32P4FirmwareImageInspector {

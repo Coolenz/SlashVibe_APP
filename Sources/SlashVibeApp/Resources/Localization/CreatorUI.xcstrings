@@ -2823,6 +2823,23 @@
         }
       }
     },
+    "creator.firmwareScreenReleaseIssue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This release has no Screen firmware for this device. Check again after the next release."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本次发布没有适用于这台设备的屏幕固件。请等下一次发布后重新检查。"
+          }
+        }
+      }
+    },
     "creator.firmwareStaging" : {
       "extractionState" : "stale",
       "localizations" : {

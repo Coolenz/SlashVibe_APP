@@ -21,6 +21,7 @@ enum CreatorCopy {
 
     static var firmwareScreenCurrent: String { L10n.string("creator.firmwareScreenCurrent", table: "CreatorUI") }
     static var firmwareScreenTarget: String { L10n.string("creator.firmwareScreenTarget", table: "CreatorUI") }
+    static var firmwareScreenReleaseIssue: String { L10n.string("creator.firmwareScreenReleaseIssue", table: "CreatorUI") }
     static var firmwareDeviceIdentifier: String { L10n.string("creator.firmwareDeviceIdentifier", table: "CreatorUI") }
     static var firmwareRestartNotice: String { L10n.string("creator.firmwareRestartNotice", table: "CreatorUI") }
     static var expanded: String { L10n.string("creator.expanded", table: "CreatorUI") }
