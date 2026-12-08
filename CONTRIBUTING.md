@@ -67,7 +67,8 @@ git commit --signoff -m "Your commit message"
 
 - Start the subject with a Conventional Commits type and an optional scope: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` — for example `fix(agent-monitor): restore terminal jump`.
 - One commit does one thing, and its subject says what that is.
-- Say what problem the change solves and what a user will see differently, then what you did about it. The diff already shows how; keep the body for what the diff cannot show: the cause and the reason for this approach.
+- **The subject fits the one-line log, because that is where it is read.** `git log --oneline`, a review and a bisect show it alone: 72 characters including the type and scope, saying what changed.
+- **The body says why the change exists and what happens because of it; the diff already shows how.**
 - Sign off every commit, as described above.
 
 ### Getting Code Reviewed/Merged

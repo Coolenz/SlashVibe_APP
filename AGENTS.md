@@ -73,7 +73,7 @@ When a change involves a trade-off, these decide it.
 
 Follow [CONTRIBUTING.md](CONTRIBUTING.md): Conventional Commits, a sign-off on every commit, one change per pull request, opened as a draft while the approach is under discussion.
 
-The description carries the user-visible changes, the verification steps, whether it was tested on a real SlashVibe device and on which firmware, screenshots for UI changes, and the environment risks listed under "Your machine is not the user's".
+The pull request description, not the commit messages, carries the user-visible changes, the verification steps, whether it was tested on a real SlashVibe device and on which firmware, screenshots for UI changes, and the environment risks listed under "Your machine is not the user's".
 
 ## Security and boundaries
 
