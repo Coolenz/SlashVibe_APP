@@ -1,4 +1,6 @@
+import contextlib
 import importlib.util
+import io
 import pathlib
 import sys
 import tempfile
@@ -72,6 +74,55 @@ class SupportFolderTests(unittest.TestCase):
                 "import Foundation\n@testable import SlashVibeApp\n", encoding="utf-8")
             self.assertEqual(
                 ["AgentMonitoring/Scenario.swift"], MODULE.support_files_needing_the_app_module(support))
+
+
+class EnforcementTests(unittest.TestCase):
+    # Agent Monitor's folders are held to the rule (ENFORCED in the script): a finding there fails the run. Another folder is
+    # listed only, also one whose name merely starts the same way, and a file under Integration/ is in its layer.
+
+    SOCKET_TEST = (
+        "@Suite struct SocketTests {\n"
+        "    @Test func opens() { let fd = socket(AF_UNIX, SOCK_STREAM, 0) }\n"
+        "}\n"
+    )
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self._tmp.name)
+        feature = self.root / "Tests" / "SlashVibeLogicTests" / "App"
+        for name in ("AgentMonitor", "AgentMonitorExtras", "Voice"):
+            (feature / name).mkdir(parents=True)
+            (feature / name / "SocketTests.swift").write_text(self.SOCKET_TEST, encoding="utf-8")
+        (feature / "AgentMonitor" / "Integration").mkdir()
+        (feature / "AgentMonitor" / "Integration" / "Scenario.swift").write_text(self.SOCKET_TEST, encoding="utf-8")
+        (self.root / "Tests" / "SlashVibeTests" / "Support").mkdir(parents=True)
+        self.saved = (MODULE.ROOT, MODULE.TESTS)
+        MODULE.ROOT, MODULE.TESTS = self.root, self.root / "Tests"
+
+    def tearDown(self):
+        MODULE.ROOT, MODULE.TESTS = self.saved
+        self._tmp.cleanup()
+
+    def run_check(self, *arguments):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = MODULE.main(list(arguments))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_flat_file_in_a_held_folder_fails_the_run_and_names_the_file(self):
+        code, out, err = self.run_check()
+        self.assertEqual(1, code)
+        self.assertEqual(1, err.count("test placement violation"))
+        self.assertIn(
+            "test placement violation: Tests/SlashVibeLogicTests/App/AgentMonitor/SocketTests.swift is a flat", err)
+        for other in ("App/AgentMonitorExtras", "App/Voice"):
+            self.assertIn(f"Tests/SlashVibeLogicTests/{other}", out)
+
+    def test_with_report_a_held_folder_is_listed_and_the_run_passes(self):
+        code, out, err = self.run_check("--report")
+        self.assertEqual(0, code)
+        self.assertEqual("", err)
+        self.assertIn("Tests/SlashVibeLogicTests/App/AgentMonitor ", out)
 
 
 if __name__ == "__main__":

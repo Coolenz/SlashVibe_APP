@@ -21,9 +21,10 @@ either. Neither can a flat file that assembles several production types be seen
 from its text; review catches those (docs/architecture/testing.md "Placing a test").
 
 Feature folders listed in ENFORCED are held to the rule: a finding in one of
-them fails the run. Every other folder is reported, so a folder can be migrated
-before it is held to the rule. With --report nothing of that fails; `run_tests.sh`
-runs this script with --report. --list names each file instead of one line per folder.
+them fails the check, and run_tests.sh runs it before the suites. Every other
+folder is reported, so a folder can be migrated before it is held to the rule.
+With --report nothing of that fails. --list names each file instead of one line
+per folder.
 
 One rule holds whatever --report says: a file under Tests/SlashVibeTests/Support/
 must not import SlashVibeApp. The hostless target compiles that folder too and does
@@ -44,7 +45,10 @@ INTEGRATION_DIR = "/Integration/"
 SUPPORT = "/Support/"
 
 # Feature folders held to the rule (repo-relative, with the trailing slash); add one once its report is clean.
-ENFORCED: tuple[str, ...] = ()
+ENFORCED: tuple[str, ...] = (
+    "Tests/SlashVibeLogicTests/App/AgentMonitor/",
+    "Tests/SlashVibeTests/AgentMonitor/",
+)
 
 # (reason, pattern). A call is matched only when it is the Darwin or Foundation call itself, not a method of the same
 # name on one of our types, and never a word inside a string of faked output.
@@ -145,7 +149,7 @@ def main(argv: list[str]) -> int:
         return 1
 
     violations = [(rel, reasons)
-                  for folder, files in per_folder.items() if folder.startswith(ENFORCED)
+                  for folder, files in per_folder.items() if f"{folder}/".startswith(ENFORCED)
                   for rel, reasons in files.items()]
     if violations and not report_only:
         for rel, reasons in violations:

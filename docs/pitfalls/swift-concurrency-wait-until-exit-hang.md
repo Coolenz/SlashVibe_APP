@@ -21,7 +21,7 @@
 
 ## Rules
 
-- **In tests that wait on a spawned child across `await`, launch with `posix_spawn` and reap with `waitpid` instead of `Process.waitUntilExit()`** (precedent: `Tests/SlashVibeLogicTests/Device/EmbeddedSystemIntegration/DeviceRuntimeIPCContractTests.swift`, `connectionLossFailsInFlightAndSynthesizesDisconnected`), or install `terminationHandler` before `run()` with an explicit timeout (precedent: `Tests/SlashVibeLogicTests/DevicePlugins/PluginSDKConformanceTests.swift`, `runTool`).
+- **In tests that wait on a spawned child across `await`, launch with `posix_spawn` and reap with `waitpid` instead of `Process.waitUntilExit()`** (precedent: `Tests/SlashVibeLogicTests/Device/EmbeddedSystemIntegration/Integration/DeviceRuntimeIPCContractTests.swift`, `connectionLossFailsInFlightAndSynthesizesDisconnected`), or install `terminationHandler` before `run()` with an explicit timeout (precedent: `Tests/SlashVibeLogicTests/DevicePlugins/Integration/PluginSDKConformanceTests.swift`, `runTool`).
 - **When calling `Process.waitUntilExit()` synchronously, keep `run()` and `waitUntilExit()` free of any `await` between them**, and drain stdout/stderr pipes before waiting so a full pipe cannot deadlock the child.
 - **Watch resident supervisors that rely on `Process.terminationHandler`** (`DeviceRuntimeHelperSupervisor`, `DevicePluginProcessHost`): if a helper exits and the supervisor fails to restart it, suspect a dropped Foundation exit notification first.
 
@@ -29,5 +29,5 @@
 
 - Related: [[architecture/testing]]
 - Implemented by: `Scripts/testing/phase_monitor.py`
-- Tests: `Tests/SlashVibeLogicTests/Device/EmbeddedSystemIntegration/DeviceRuntimeIPCContractTests.swift`
-- Tests: `Tests/SlashVibeLogicTests/DevicePlugins/PluginSDKConformanceTests.swift`
+- Tests: `Tests/SlashVibeLogicTests/Device/EmbeddedSystemIntegration/Integration/DeviceRuntimeIPCContractTests.swift`
+- Tests: `Tests/SlashVibeLogicTests/DevicePlugins/Integration/PluginSDKConformanceTests.swift`

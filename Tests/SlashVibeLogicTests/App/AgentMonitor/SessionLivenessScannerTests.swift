@@ -180,7 +180,9 @@ import SlashVibeApplication
         // cancelling the consumer task would burn the evidence stream out, and re-activation would receive 0.
         let session = SessionID(product: .claudeCode, productSessionID: "gate")
         let collector = Collector()
-        let (stream, continuation) = AsyncStream.makeStream(of: [SessionLivenessEvidence].self)
+        // A bounded buffer: a yield reports its free room, which is how the test sees the consumer come back to wait.
+        let (stream, continuation) = AsyncStream.makeStream(
+            of: [SessionLivenessEvidence].self, bufferingPolicy: .bufferingNewest(Self.bufferCapacity))
         let scanner = SessionLivenessScanner(
             evidence: stream,
             emit: { batch in collector.add(batch) },
@@ -193,7 +195,9 @@ import SlashVibeApplication
 
         await scanner.deactivate()
         continuation.yield([SessionLivenessEvidence(sessionID: session, liveness: .absent(.authoritative))])
-        try? await Task.sleep(for: .milliseconds(150))
+        // The consumer takes a batch on its own schedule, and a discarded batch leaves no trace: wait until it has handled
+        // this one before judging the suspended window.
+        await Self.waitForConsumerToDrain(continuation)
         #expect(collector.values.count == 1, "batches within the suspend window should be discarded as a whole")
 
         await scanner.activate()
@@ -211,6 +215,22 @@ import SlashVibeApplication
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if collector.values.count >= expected { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// The room of the evidence stream's buffer in the deactivation test, whose drain is read from a yield.
+    private static let bufferCapacity = 16
+
+    /// Waits until the consumer has handled every batch yielded before now and waits for the next: an empty batch yielded then
+    /// goes straight to it, so the stream reports the buffer as free. An empty batch produces no update.
+    private static func waitForConsumerToDrain(
+        _ continuation: AsyncStream<[SessionLivenessEvidence]>.Continuation,
+        timeout: TimeInterval = 2
+    ) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if case .enqueued(let free) = continuation.yield([]), free == bufferCapacity { return }
             try? await Task.sleep(for: .milliseconds(5))
         }
     }

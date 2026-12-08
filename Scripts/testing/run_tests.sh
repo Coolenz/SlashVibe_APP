@@ -224,9 +224,9 @@ if [[ -z "${SLASHVIBE_TEST_CHILD:-}" ]]; then
     # Test declarations per domain: a count for information, there is no quota (docs/architecture/testing.md "Running")
     "$ROOT_DIR/Scripts/checks/check_test_budget.sh" --report
 
-    # Test placement: a flat (unit-layer) test file that uses what only the integration layer may use — report only
-    # until the feature folders held to the rule are clean (docs/architecture/testing.md "Where tests and fixtures live")
-    "$ROOT_DIR/Scripts/checks/check_test_placement.sh" --report
+    # Test placement: a flat (unit-layer) test file that uses what only the integration layer may use. A finding in a folder
+    # held to the rule fails here; every other folder is listed only (docs/architecture/testing.md "Where tests and fixtures live")
+    "$ROOT_DIR/Scripts/checks/check_test_placement.sh"
 
     # Documentation rules: docs/ against docs/governance.md (budget, skeleton, links) — report only until the report is clean
     "$ROOT_DIR/Scripts/checks/check_docs.sh" --report

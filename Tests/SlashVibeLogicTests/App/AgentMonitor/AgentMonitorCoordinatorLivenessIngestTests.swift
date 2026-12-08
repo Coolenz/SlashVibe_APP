@@ -36,11 +36,13 @@ import Testing
         await coordinator.ingest([alive, alive, alive])
 
         try await waitUntil { counter.value >= 2 }
-        try await Task.sleep(for: .milliseconds(250))
-        #expect(counter.value == 2, "One batch of probe events = one publish (initial state + this beat)")
-
+        // Nothing more may come for the batch. The stream is ended once the count has stood still for a moment, and the count
+        // is final when the consumer has seen the stream end.
+        await waitUntilTheCountStandsStill(counter)
         source.finish()
         await coordinator.shutdown()
+        await consumer.value
+        #expect(counter.value == 2, "One batch of probe events = one publish (initial state + this beat)")
     }
 
     private func startupClaim() -> [AgentObservation] {
@@ -63,6 +65,20 @@ import Testing
             try await Task.sleep(for: .milliseconds(10))
         }
         throw WaitTimeoutError()
+    }
+
+    /// Waits until a quarter of a second passed without a new snapshot.
+    private func waitUntilTheCountStandsStill(_ counter: SnapshotCountBox) async {
+        var last = counter.value
+        var lastChange = Date()
+        while Date().timeIntervalSince(lastChange) < 0.25 {
+            try? await Task.sleep(for: .milliseconds(10))
+            let count = counter.value
+            if count != last {
+                last = count
+                lastChange = Date()
+            }
+        }
     }
 }
 

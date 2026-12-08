@@ -271,9 +271,10 @@ struct Sandbox {
 
 @Suite(.serialized)
 struct PluginSDKConformanceTests {
+    // Tests/SlashVibeLogicTests/DevicePlugins/Integration/<this file>: five levels up is the repository root
     private static let repoRoot = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
 
     // MARK: - Prerequisites
 

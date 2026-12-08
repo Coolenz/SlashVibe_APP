@@ -2,7 +2,7 @@ import Foundation
 
 // This file is the OTA control-plane wire DTO private to slashvibe-device-bridge.
 // It does not depend on SlashVibeDomain.framework and does not compile Domain sources;
-// compatibility with Domain is guaranteed by Tests/Device/FirmwareUpdate/ScreenFirmwareUpdateOTACommandTests.swift.
+// compatibility with Domain is guaranteed by Tests/SlashVibeTests/Device/FirmwareUpdate/Integration/ScreenFirmwareUpdateOTACommandTests.swift.
 
 enum ScreenFirmwareUpdateControlCommand: String, Codable, Sendable, Equatable {
     case hallQuery = "hall-query"

@@ -107,8 +107,7 @@ import Testing
             livePIDs: { [6001] })
         defer { Task { await missing.shutdown() } }
         await missing.activate()
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(await missing.rawSnapshot() == .missing)
+        #expect(await Self.waitUntilFirstRead(missing) == .missing)
     }
 
     @Test
@@ -133,6 +132,20 @@ import Testing
             return
         }
         #expect(reason.contains("1 entry files"))
+    }
+
+    /// Wait for the first read of the registry, whatever it ended in.
+    private static func waitUntilFirstRead(
+        _ source: ClaudeSessionRegistryOwner,
+        timeout: TimeInterval = 3
+    ) async -> AgentRead<[ClaudeSessionRegistryEntry]> {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let snapshot = await source.rawSnapshot()
+            if snapshot != .notRead { return snapshot }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return await source.rawSnapshot()
     }
 
     /// Wait for cold-start reconciliation to complete (the snapshot port is read).

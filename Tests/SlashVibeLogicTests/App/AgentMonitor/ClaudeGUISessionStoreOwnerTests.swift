@@ -78,8 +78,7 @@ import Testing
             projectsRootURL: projectsRoot)
         defer { Task { await missing.shutdown() } }
         await missing.activate()
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(await missing.guiSnapshot() == .missing)
+        #expect(await Self.waitUntilFirstRead(missing) == .missing)
     }
 
     @Test
