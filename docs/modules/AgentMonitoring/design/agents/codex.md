@@ -154,7 +154,7 @@ The desktop channel is the Unix socket `~/.codex/ipc/ipc.sock`, carrying 4-byte 
 - **Methods.** Commands and files: `thread-follower-command-approval-decision` and `thread-follower-file-approval-decision` with `accept` or `decline`. MCP: `thread-follower-submit-mcp-server-elicitation-response`. Write-back is granted when `availableDecisions` contains `accept` and `decline` or `cancel`, and also when it is absent. `acceptWithExecpolicyAmendment` is not mapped.
 - **Idempotency.** At most one submission is in flight per request. An RPC success means dispatched; a failure or an unknown result neither resends nor closes the card.
 
-**Failures.** `socketUnavailable` and `connectionLost` map to `.routeUnavailable`: the capability is downgraded to `.sourceOnly` and the request stays pending. `submitFailed` maps to `.transportFailed`: pending and retryable. A connection reset revokes every IPC route and clears the attempted set, so routes are resolved again on the new connection. After `socketUnavailable` the same route is not attempted again.
+**Failures.** `socketUnavailable` and `connectionLost` map to `.routeUnavailable`: the capability is downgraded to `.sourceOnly` and the request stays pending. `submitFailed` maps to `.transportFailed`: pending and retryable. A connection reset revokes every IPC route and clears the attempted set, so routes are resolved again on the new connection. A reset that arrives while the lane is suspended revokes nothing, because deactivation has already revoked every route; it is logged as `connectionResetIgnored`. After `socketUnavailable` the same route is not attempted again.
 
 ## Runtime
 

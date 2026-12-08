@@ -23,7 +23,7 @@ This directory records failure modes that can still recur under the current arch
 | Pitfall | When to read |
 |---|---|
 | [macOS audio capture and playback: device binding, configuration changes, and upload timing](mac-audio-capture.md) | Empty dictation on 48/44.1 kHz, main-actor upload lag, `AVAudioEngine` self-stop after device rebind, or capture switching to default input on plug/unplug |
-| [Silent failure after suspend/resume gate recovery](suspend-resume-silent-death.md) | Monitoring or device links go silently dead after sign-out/sign-in (`AsyncStream` cancel or terminal `shutdown()` masked by silent guard) |
+| [Silent failure after suspend/resume gate recovery](suspend-resume-silent-death.md) | Monitoring or device links go silently dead after the gate suspends and resumes the runtime (`AsyncStream` cancel or terminal `shutdown()` masked by silent guard) |
 | [An actor discovers one session twice when two streams deliver it during a suspension](actor-double-discovery-across-await.md) | Duplicate claims, anchors or tails for one session; an actor reads state, awaits, then writes; two list sources feed one ingress |
 | [A process matched by command shape belongs to every run on the machine](process-matched-by-shape.md) | A script or a test that finds its process by command shape picks up another session's run: `Tests/ScriptTests` fails only while another test run is on the machine, a hang is not reported, or a phase's host marker names another run's host |
 | [A socket's file exists before the socket listens, and a refused relay exits 0](socket-file-before-listen.md) | A test starts a client once the socket file exists; the first frame after a start or a resume is missing, and the relay exited 0 |

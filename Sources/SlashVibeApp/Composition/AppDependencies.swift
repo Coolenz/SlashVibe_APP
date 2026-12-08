@@ -445,7 +445,7 @@ struct AppDependencies {
         self.appServices.requestRelaunch = { [applicationShell] in
             AppRelauncher.relaunchAndQuit(shell: applicationShell)
         }
-        // Disk is the source of truth, with no history cache written to disk. Exit takes the termination path, distinct from sign-out's recoverable deactivation.
+        // Disk is the source of truth, with no history cache written to disk. Exit takes the termination path, distinct from the gate's recoverable deactivation.
         applicationShell.onQuit = { [
             activationGate, hostDisplayPowerMonitor, hostDisplayStateRelay, recordingStateRelay,
             deviceRuntimeSupervisor, deviceRuntime, devicePlugins
@@ -465,7 +465,7 @@ struct AppDependencies {
         self.recordingOverlayController = RecordingOverlayController(coordinator: speech.coordinator)
         self.windowSwitchOverlayController = WindowSwitchOverlayController(store: speech.windowSwitchOverlayStore)
 
-        // Initial evaluation: signed in and onboarding complete → activate; otherwise stay deactivated and wait for onboarding.
+        // Initial evaluation: onboarding complete → activate; otherwise stay deactivated and wait for onboarding.
         activationGate.reevaluate()
         hostDisplayStateRelay.start()
         recordingStateRelay.start()

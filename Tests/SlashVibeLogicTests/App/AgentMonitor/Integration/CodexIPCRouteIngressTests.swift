@@ -233,6 +233,8 @@ import Testing
         let harness = await makeHarness()
         let coordinator = harness.coordinator
         let port = harness.port
+        let laneEvents = LaneEventLog()
+        await laneEvents.collect(harness.ingress.events)
 
         let pending = CodexIPCPendingQuestionRequest(
             conversationID: "conv-1",
@@ -265,14 +267,21 @@ import Testing
             self.pendingQuestion(in: snapshot)?.responseCapability == .sourceOnly
         }
 
-        // reset must not end the persistent consumer while suspended; resume must actively scan the latest snapshot.
+        // A reset can arrive while the lane is suspended. It must not end the reset consumer, and resume must actively scan the latest snapshot.
         await port.simulateReset()
+        // The reset's consumer takes the event in a turn of its own. Wait for its record while the lane is still suspended: examined only
+        // after the reactivation, the reset revokes the route the resume scan has just registered.
+        try await waitUntil { await laneEvents.contains(.connectionResetIgnored) }
         await harness.ingress.activate()
         _ = try await pollSnapshot(of: coordinator) { snapshot in
             self.pendingQuestion(in: snapshot)?.responseCapability == .writeBack
         }
         #expect(await port.pendingCalls.count >= 2)
         #expect(await harness.runtime.hasIpcRoutes(conversationID: "conv-1"))
+
+        // The reset consumer survived the suspended reset: a reset after resume is handled, and it revokes the route the resume scan registered.
+        await port.simulateReset()
+        try await waitUntil { await laneEvents.contains(.connectionReset(removedRouteCount: 1)) }
     }
 
     // MARK: - Lifecycle
@@ -327,6 +336,27 @@ import Testing
         await ingress.attach(coordinator)
         await ingress.activate()
         return Harness(coordinator: coordinator, runtime: runtime, port: port, ingress: ingress)
+    }
+
+    /// The lane's diagnostic events in the order they were recorded. The stream buffers what was recorded before the reader starts.
+    private actor LaneEventLog {
+        private(set) var events: [CodexIPCLaneEvent] = []
+
+        func collect(_ stream: AsyncStream<CodexIPCLaneEvent>) {
+            Task {
+                for await event in stream {
+                    await self.append(event)
+                }
+            }
+        }
+
+        private func append(_ event: CodexIPCLaneEvent) {
+            events.append(event)
+        }
+
+        func contains(_ event: CodexIPCLaneEvent) -> Bool {
+            events.contains(event)
+        }
     }
 
     /// A rollout batch isomorphic to the output of `CodexRolloutParser`:

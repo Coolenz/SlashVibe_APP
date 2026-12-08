@@ -31,7 +31,8 @@ struct ProviderDataPlane {
     }
 }
 
-/// Start/stop orchestration of the Agent monitoring pipeline (gated activation / symmetric deactivation on sign-out).
+/// Start/stop orchestration of the Agent monitoring pipeline: the launch gate starts it, suspends and resumes it while the onboarding
+/// guide is run again, and ends it at exit.
 ///
 /// Lifecycle invariant: `start()` / `resume` must first prepare the downstream consumer / coordinator, then start the
 /// upstream producer; `suspend()` / `shutdown()` do the reverse, stopping the producer first, then the downstream.

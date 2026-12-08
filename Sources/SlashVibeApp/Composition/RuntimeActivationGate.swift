@@ -208,7 +208,7 @@ final class RuntimeActivationGate {
         }
     }
 
-    /// Gate deactivation: on sign-out / incomplete onboarding stop external side effects, but keep a recoverable runtime.
+    /// Gate deactivation: while the onboarding guide is run or is incomplete, stop external side effects, but keep a recoverable runtime.
     func deactivateAll() async {
         guard !isShuttingDown else { return }
         await performDeactivation(
@@ -271,7 +271,7 @@ final class RuntimeActivationGate {
         rotaryTestSource.deactivate()
 
         // Cancel and wait for start tasks that may still be inside hook health check / ingress attach,
-        // to prevent old tasks from bringing up socket, IPC, or quota side effects after sign-out completes.
+        // to prevent old tasks from bringing up socket, IPC, or quota side effects after the deactivation completes.
         agentMonitoringStartTask?.cancel()
         if let startTask = agentMonitoringStartTask {
             await startTask.value

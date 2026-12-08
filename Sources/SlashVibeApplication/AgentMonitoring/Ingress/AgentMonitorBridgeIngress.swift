@@ -246,11 +246,11 @@ public actor AgentMonitorBridgeIngress {
         inFlightHandlers += 1
         defer { inFlightHandlers -= 1 }
         let removed = await routeRuntime.removeRoutes(on: connectionID)
-        guard isCurrent(generation) else { return }
         guard !removed.isEmpty else { return }
+        // Reported whatever becomes of the lane: deactivate() waits for this handler and reports only the routes still registered when it
+        // runs, so a handler that stopped here would leave the card with a request that can no longer be answered.
         let detectedAt = Date()
         for inputID in removed {
-            guard isCurrent(generation) else { return }
             await coordinator?.ingest(
                 ResponseRouteUnavailable(
                     sessionID: inputID.sessionID,
@@ -258,7 +258,6 @@ public actor AgentMonitorBridgeIngress {
                     detectedAt: detectedAt
                 )
             )
-            guard isCurrent(generation) else { return }
         }
     }
 

@@ -92,6 +92,12 @@ enum CodexComposition {
                         category: .agent,
                         level: .warning
                     )
+                case .connectionResetIgnored:
+                    SlashVibeLog.log(
+                        "codexIpc.connectionResetIgnored reason=lane suspended",
+                        category: .agent,
+                        level: .info
+                    )
                 }
             }
         }

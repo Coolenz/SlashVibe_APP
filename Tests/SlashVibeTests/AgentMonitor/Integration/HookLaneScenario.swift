@@ -99,7 +99,7 @@ final class HookLaneScenario {
         return scenario
     }
 
-    /// Sign-in: the gate starts the runtime again. Returns once the lane takes connections again.
+    /// The gate starts the runtime again. Returns once the lane takes connections again.
     func resume() async throws {
         await runtime.start()
         try await waitUntilTheLaneTakesConnections()

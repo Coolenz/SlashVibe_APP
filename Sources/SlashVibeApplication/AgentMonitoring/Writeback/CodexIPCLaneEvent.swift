@@ -17,6 +17,10 @@ public enum CodexIPCLaneEvent: Sendable, Equatable {
     /// IPC connection dropped: removedRouteCount routes were revoked and downgraded to sourceOnly.
     case connectionReset(removedRouteCount: Int)
 
+    /// IPC connection dropped while the lane was suspended: nothing was revoked, because deactivation has already revoked every route;
+    /// resume resolves the latest snapshot again.
+    case connectionResetIgnored
+
     public enum ResolveFailure: Sendable, Equatable {
         /// Channel-layer failure (socket missing / snapshot timeout / handshake failure, etc.).
         case port(CodexIPCReplyError)

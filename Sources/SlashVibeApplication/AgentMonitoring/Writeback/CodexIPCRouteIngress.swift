@@ -14,7 +14,8 @@ import SlashVibeDomain
 ///   (the capability merge of `UserInputActivity.merging` only upgrades, never downgrades, and the Island then shows the submit controls).
 ///
 /// Connection reset (`connectionDidReset`) → `AgentWritebackCoordinator` revokes all IPC routes → for each inputID produce a
-/// `ResponseRouteUnavailable` (capability downgrades back to sourceOnly) → re-resolution is allowed.
+/// `ResponseRouteUnavailable` (capability downgrades back to sourceOnly) → re-resolution is allowed. A reset examined while the lane
+/// is suspended is recorded as `.connectionResetIgnored` and revokes nothing: deactivation has already revoked the routes.
 ///
 /// Failure policy: resolve/write-back failures are silent to the user — intentional behavior, only logged via `events`;
 /// each inputID is tried once, with no polling retry (except connection reset — retrying is allowed after a reset).
@@ -95,9 +96,13 @@ public actor CodexIPCRouteIngress {
                 // Do not let a reset delivered during suspend terminate the
                 // persistent reset consumer.  The active generation will handle
                 // the next reset normally.
-                if let generation = await self.currentGeneration() {
-                    await self.handleConnectionReset(generation: generation)
+                guard let generation = await self.currentGeneration() else {
+                    // Suspended: deactivation has already revoked every route, so there is nothing to handle. The record says the reset
+                    // was seen: this consumer takes an event in a turn of its own, so nothing outside can tell when it has been examined.
+                    eventsContinuation.yield(.connectionResetIgnored)
+                    continue
                 }
+                await self.handleConnectionReset(generation: generation)
             }
         })
 
