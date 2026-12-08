@@ -118,7 +118,7 @@ struct AgentMonitorDisplayProjectionTests {
     }
 
     @Test
-    func codexProviderCodesFollowTheObservedSessionSurface() {
+    func codexProviderCodesFollowTheObservedSessionSurfaceAndUnknownUsesTheCodexIcon() {
         var cli = presence(sessionKey: "cli", title: "Codex CLI", lastActivityAt: now)
         cli.surface = .cli
         let unknown = presence(sessionKey: "unknown", title: "Codex", lastActivityAt: now)
@@ -127,7 +127,7 @@ struct AgentMonitorDisplayProjectionTests {
         )
         let providers = Dictionary(uniqueKeysWithValues: board.cards.map { ($0.title, $0.providerCode) })
         #expect(providers["Codex CLI"] == .codexCLI)
-        #expect(providers["Codex"] == .unknown)
+        #expect(providers["Codex"] == .codexApp)
         #expect(board.cards.allSatisfy { $0.agentProduct == .codex })
     }
 

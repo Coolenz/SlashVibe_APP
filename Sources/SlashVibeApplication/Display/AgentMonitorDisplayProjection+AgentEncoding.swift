@@ -31,7 +31,8 @@ extension AgentMonitorDisplayProjection {
             switch presence.surface {
             case .cli: .codexCLI
             case .gui: .codexApp
-            case .unknown: .unknown
+            // An unknown surface is treated as GUI (design/agents/codex.md "Yield rule"); 2 and 5 share the Codex icon on the device.
+            case .unknown: .codexApp
             }
         case .openCode:
             // The dashboard entry has excluded OpenCode; reaching here = the exclusion filter was bypassed, and the crash exposes the broken contract.
