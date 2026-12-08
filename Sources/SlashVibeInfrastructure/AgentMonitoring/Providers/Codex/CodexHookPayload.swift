@@ -5,7 +5,7 @@ import Foundation
 /// Declares only the fields common across events and the event-specific fields the adapter needs; `tool_input` / `tool_response`
 /// are kept as `HookJSON` and interpreted by the adapter by `hook_event_name` and `tool_name`.
 ///
-/// Field nullability follows the real fixtures (see `lab/agent-monitoring/fixtures/replay/codex`):
+/// Field nullability follows the real fixtures (see `Tests/Fixtures/AgentMonitor/replay/codex`):
 /// - `model` is missing in SessionEnd
 /// - `permission_mode` is missing in SessionEnd / PreCompact / PostCompact
 /// - `turn_id` is missing in SessionStart / SessionEnd

@@ -7,7 +7,7 @@ import Testing
 
 /// A monitoring runtime as the product assembles it (`AgentMonitoringRuntimeComposition.makeRuntime`), with the hook lane
 /// live: the lane is `AgentMonitorComposition.make`'s, started in a sandbox of its own, and the lines of a real capture of
-/// Claude Code's hooks (`lab/agent-monitoring/fixtures/replay/claude/hook/`) run through the packaged relay.
+/// Claude Code's hooks (`Tests/Fixtures/AgentMonitor/replay/claude/hook/`) run through the packaged relay.
 ///
 /// A scenario hands in the agent it exercises and the consent that starts its plane (`ClaudeDataPlaneScenario` hands in Claude's).
 /// What no scenario hands in is inert: no hook is checked, no plane runs, and the Island is replaced because the real one opens the

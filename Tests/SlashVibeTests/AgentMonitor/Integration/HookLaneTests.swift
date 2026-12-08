@@ -7,7 +7,7 @@ import Testing
 
 /// The live hook lane as the product assembles it (`AgentMonitorComposition.make`), started by the monitoring runtime
 /// and driven by the packaged relay and a real capture of Claude Code's hooks
-/// (`lab/agent-monitoring/fixtures/replay/claude/hook/`).
+/// (`Tests/Fixtures/AgentMonitor/replay/claude/hook/`).
 ///
 /// Entry: the hook stdin Claude Code hands to its hook command. Exit: the published snapshot, the JSON the relay prints
 /// for the agent, and the completion notification the outside world receives.

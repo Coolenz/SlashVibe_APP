@@ -1,8 +1,8 @@
 import Foundation
 
-/// Agent Monitor fixture paths: real capture replays are in `lab/agent-monitoring/fixtures/`,
-/// synthetic contract fixtures are in `Tests/Fixtures/AgentMonitor/` (outside the synced group, to avoid same-name
-/// resource copy conflicts; paths are resolved from the repository checkout location rather than as bundle resources).
+/// Agent Monitor fixture paths under `Tests/Fixtures/AgentMonitor/` (outside the synced group, to avoid
+/// same-name resource copy conflicts; paths are resolved from the repository checkout location rather than
+/// as bundle resources).
 enum AgentMonitoringFixturePaths {
     static let repoRoot: URL = {
         let file = URL(fileURLWithPath: #filePath)
@@ -15,13 +15,12 @@ enum AgentMonitoringFixturePaths {
             .deletingLastPathComponent()
     }()
 
-    static let labRoot = repoRoot
-        .appendingPathComponent("lab")
-        .appendingPathComponent("agent-monitoring")
+    static let fixturesRoot = repoRoot
+        .appendingPathComponent("Tests")
+        .appendingPathComponent("Fixtures")
+        .appendingPathComponent("AgentMonitor")
 
-    static let fixturesRoot = labRoot.appendingPathComponent("fixtures")
-
-    /// Organized per-session hook captures: `fixtures/replay/<provider>/hook/`.
+    /// Organized per-session hook captures: `Tests/Fixtures/AgentMonitor/replay/<provider>/hook/`.
     static func hookFixturesDir(provider: String) -> URL {
         fixturesRoot
             .appendingPathComponent("replay")
@@ -46,7 +45,7 @@ enum AgentMonitoringFixturePaths {
             .appendingPathComponent("transcript")
     }
 
-    /// OpenCode auto-captured replay: `fixtures/replay/opencode/events/<scenario>.events.jsonl`.
+    /// OpenCode auto-captured replay: `Tests/Fixtures/AgentMonitor/replay/opencode/events/<scenario>.events.jsonl`.
     static func openCodeEventsDir() -> URL {
         fixturesRoot
             .appendingPathComponent("replay")
@@ -57,10 +56,7 @@ enum AgentMonitoringFixturePaths {
     /// Contract test scenario fixtures (synthetic, separate from the real captures in replay/):
     /// `Tests/Fixtures/AgentMonitor/conformance/<provider>/`.
     static func conformanceFixturesDir(provider: String) -> URL {
-        repoRoot
-            .appendingPathComponent("Tests")
-            .appendingPathComponent("Fixtures")
-            .appendingPathComponent("AgentMonitor")
+        fixturesRoot
             .appendingPathComponent("conformance")
             .appendingPathComponent(provider)
     }

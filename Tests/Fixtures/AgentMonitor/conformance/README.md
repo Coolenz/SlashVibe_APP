@@ -2,7 +2,7 @@
 
 Synthetic fixtures replayed by the T# scenarios in
 `Tests/SlashVibeLogicTests/App/AgentMonitor/Conformance/`. Each fixture was distilled
-from a real capture under `lab/agent-monitoring/fixtures/`; the provenance is
+from a real capture under `Tests/Fixtures/AgentMonitor/replay/`; the provenance is
 registered per scenario below.
 
 ## codex/t1-parallel-permissions

@@ -8,7 +8,7 @@ import Testing
 /// The Claude data plane live in a monitoring runtime as the product assembles it: `AgentMonitorComposition.make` registers Claude's
 /// plane with `ClaudeComposition.makeRegistration`, as it does in the product, and takes the sandbox in this scenario's place of the
 /// machine. The sandbox holds the directories Claude Code keeps its state in: a real capture of a transcript
-/// (`lab/agent-monitoring/fixtures/replay/claude/transcript/`), its entry in Claude Code's session registry, and the answers to what
+/// (`Tests/Fixtures/AgentMonitor/replay/claude/transcript/`), its entry in Claude Code's session registry, and the answers to what
 /// the plane asks the OS: which `claude` process is live, when it started, and that the desktop app is closed. The runtime is
 /// `HookLaneScenario`'s, hook lane included. Claude's monitoring switch is on, as it is after onboarding.
 ///

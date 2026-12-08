@@ -76,7 +76,7 @@ The body text uses many project-internal terms. The table below gives a plain ex
 2. **The split.** The agent-independent chapters (process, perception, reduction, mechanisms, the read layer, the data plane) carry no agent name, bundle id, path or measured value. Whatever differs between agents lives in that agent's chapter, in the order of the process steps, and in its column of the [agent matrix](agent-matrix.md). Adding an agent does not edit an agent-independent chapter.
 3. **Process narratives stay out.** Migration steps, smoke records and experiment logs stay out of the chapters; a chapter keeps conclusions, criteria and traceable sources.
 4. A failure mode that could recur is recorded under [`pitfalls/`](../../pitfalls/README.md), not in the chapters.
-5. Vertical-slice deductions and fixtures go to `lab/agent-monitoring/`.
+5. Replay and conformance fixtures go to `Tests/Fixtures/AgentMonitor/`.
 6. **Pitfall promotion.** When a pitfall is recorded, decide once whether only one agent can hit it, or a second agent with a different data-source type would hit it too. In the latter case distill the rule into the matching agent-independent chapter (the same discipline as rule 2) and make the pitfall cite the chapter.
 
 ## Abstraction criterion
