@@ -45,7 +45,7 @@ Agent Monitor also has an end-to-end slice: the real app and the real `claude` C
 
 ```sh
 SIGNING_IDENTITY=- ./Scripts/build/build_app.sh --local-signing --firmware-screen
-python3 ./Scripts/testing/e2e/run_e2e.py
+./Scripts/testing/run_e2e.sh
 ```
 
 macOS ties microphone and accessibility permissions to the app's signature. If you change how the app is signed, macOS will ask for those permissions again. Always launch the built `.app` bundle, not the bare executable.

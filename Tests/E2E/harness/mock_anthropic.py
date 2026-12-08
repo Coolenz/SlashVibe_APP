@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
-"""Mock of the Anthropic Messages API for the end-to-end run.
+"""Mock of the Anthropic Messages API (`POST /v1/messages`, SSE) for E2E runs.
 
-It speaks what the `claude` CLI speaks to api.anthropic.com — `POST /v1/messages`, the answer as server-sent
-events — so the CLI runs a complete turn against it and nothing leaves the machine. One scenario, the tracer
-bullet of Agent Monitor (docs/modules/AgentMonitoring/end-to-end-testing.md): the model asks a choice question
-through `AskUserQuestion`, and the turn ends once the answer came back as the tool result.
+Each instance serves a scripted sequence of `Turn`s (`ToolCall` or `TextReply`) and records every request body
+in order so scenarios can assert what the real agent sent back.
 
-Every request body is recorded in order. That record is the proof of what the agent sent, the answer included.
-
-Standalone, for a manual look:  python3 mock_anthropic.py [port] [request-log.jsonl]
+Standalone, for a manual look:  python3 Tests/E2E/harness/mock_anthropic.py [port]
 """
 
 from __future__ import annotations
@@ -17,15 +13,28 @@ import json
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Sequence
 
-QUESTION = "Choose Alpha or Beta:"
-OPTIONS = (
-    {"label": "Alpha", "description": "The first option"},
-    {"label": "Beta", "description": "The second option"},
+from harness.mock_llm import TextReply, ToolCall, Turn
+
+DEFAULT_TURNS: tuple[Turn, ...] = (
+    ToolCall(
+        id="toolu_e2e_choice",
+        name="AskUserQuestion",
+        input={
+            "questions": [{
+                "question": "Choose Alpha or Beta:",
+                "header": "Choice",
+                "multiSelect": False,
+                "options": [
+                    {"label": "Alpha", "description": "The first option"},
+                    {"label": "Beta", "description": "The second option"},
+                ],
+            }]
+        },
+    ),
+    TextReply(text="Noted: Beta it is."),
 )
-TOOL_USE_ID = "toolu_e2e_choice"
-TOOL_INPUT = {"questions": [{"question": QUESTION, "header": "Choice", "multiSelect": False, "options": list(OPTIONS)}]}
-FINAL_TEXT = "Noted: Beta it is."
 
 
 def _sse(wfile, events) -> None:
@@ -34,9 +43,9 @@ def _sse(wfile, events) -> None:
         wfile.flush()
 
 
-def _start(wfile, model: str) -> None:
+def _start(wfile, model: str, message_id: str) -> None:
     _sse(wfile, [("message_start", {"type": "message_start", "message": {
-        "id": "msg_e2e_choice", "type": "message", "role": "assistant", "model": model,
+        "id": message_id, "type": "message", "role": "assistant", "model": model,
         "content": [], "stop_reason": None, "stop_sequence": None,
         "usage": {"input_tokens": 25, "output_tokens": 1}}})])
 
@@ -66,25 +75,27 @@ def tool_results(body: dict) -> list[str]:
     return found
 
 
-def _ask(wfile, model: str) -> None:
-    _start(wfile, model)
-    _block(wfile, 0, {"type": "tool_use", "id": TOOL_USE_ID, "name": "AskUserQuestion", "input": {}},
-           [{"type": "input_json_delta", "partial_json": json.dumps(TOOL_INPUT)}])
-    _end(wfile, "tool_use")
-
-
-def _finish(wfile, model: str) -> None:
-    _start(wfile, model)
-    _block(wfile, 0, {"type": "text", "text": ""}, [{"type": "text_delta", "text": FINAL_TEXT}])
-    _end(wfile, "end_turn")
+def _send_turn(wfile, model: str, turn: Turn, index: int) -> None:
+    _start(wfile, model, f"msg_e2e_{index}")
+    if isinstance(turn, ToolCall):
+        _block(wfile, 0, {"type": "tool_use", "id": turn.id, "name": turn.name, "input": {}},
+               [{"type": "input_json_delta", "partial_json": json.dumps(turn.input)}])
+        _end(wfile, "tool_use")
+    else:
+        _block(wfile, 0, {"type": "text", "text": ""}, [{"type": "text_delta", "text": turn.text}])
+        _end(wfile, "end_turn")
 
 
 class MockAnthropic:
-    """The service on 127.0.0.1, and the record of what the agent sent."""
+    """Local HTTP server speaking Anthropic Messages SSE and recording every request."""
 
-    def __init__(self, port: int = 0) -> None:
+    def __init__(self, turns: Sequence[Turn] = DEFAULT_TURNS, port: int = 0) -> None:
+        if not turns:
+            raise ValueError("MockAnthropic requires at least one scripted turn")
+        self.turns = tuple(turns)
         self.requests: list[dict] = []
         self._lock = threading.Lock()
+        self._cursor = 0
         mock = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -100,19 +111,27 @@ class MockAnthropic:
                     return
                 with mock._lock:
                     mock.requests.append(body)
+                    turn = mock._next_turn(body)
+                    turn_index = len(mock.requests)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-cache")
                 self.end_headers()
-                # The first turn asks; a turn that carries a tool result, or an agent without the question tool, ends.
-                names = [tool.get("name") for tool in body.get("tools") or []]
-                if tool_results(body) or "AskUserQuestion" not in names:
-                    _finish(self.wfile, body.get("model", "mock-model"))
-                else:
-                    _ask(self.wfile, body.get("model", "mock-model"))
+                _send_turn(self.wfile, body.get("model", "mock-model"), turn, turn_index)
 
         self._server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+
+    def _next_turn(self, body: dict) -> Turn:
+        """Advance through scripted turns; skip a ToolCall if the agent did not advertise that tool."""
+        advertised = {tool.get("name") for tool in body.get("tools") or []}
+        while self._cursor < len(self.turns) - 1:
+            candidate = self.turns[self._cursor]
+            self._cursor += 1
+            if isinstance(candidate, ToolCall) and advertised and candidate.name not in advertised:
+                continue
+            return candidate
+        return self.turns[-1]
 
     @property
     def base_url(self) -> str:
@@ -133,7 +152,7 @@ class MockAnthropic:
 
 
 def main(argv: list[str]) -> int:
-    mock = MockAnthropic(int(argv[0]) if argv else 0).start()
+    mock = MockAnthropic(port=int(argv[0]) if argv else 0).start()
     print(f"mock Anthropic Messages API on {mock.base_url}  (Ctrl-C to stop)", flush=True)
     try:
         threading.Event().wait()

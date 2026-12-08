@@ -6,9 +6,9 @@ import sys
 import unittest
 from unittest import mock
 
-E2E = pathlib.Path(__file__).resolve().parents[2] / "Scripts" / "testing" / "e2e"
+E2E = pathlib.Path(__file__).resolve().parents[2] / "Tests" / "E2E"
 sys.path.insert(0, str(E2E))
-SPEC = importlib.util.spec_from_file_location("run_e2e", E2E / "run_e2e.py")
+SPEC = importlib.util.spec_from_file_location("e2e_runner", E2E / "runner.py")
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 sys.modules[SPEC.name] = MODULE

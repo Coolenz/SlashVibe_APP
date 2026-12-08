@@ -25,4 +25,4 @@
 - Related: [[architecture/testing]]
 - Related: [[modules/AgentMonitoring/end-to-end-testing]]
 - Implemented by: `Sources/SlashVibeApp/Composition/DebugDeviceInputComposition.swift`
-- Tests: `Scripts/testing/e2e/run_e2e.py`
+- Tests: `Tests/E2E/runner.py` (`./Scripts/testing/run_e2e.sh`)

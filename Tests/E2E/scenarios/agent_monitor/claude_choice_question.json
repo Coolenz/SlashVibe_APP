@@ -1,0 +1,46 @@
+{
+  "id": "claude-choice-question",
+  "harness": "claude-cli",
+  "summary": "a choice question is answered on the device and the agent reads the answer",
+  "prompt": "Ask me which option to pick, then tell me my choice.",
+  "turns": [
+    {
+      "type": "tool_call",
+      "id": "toolu_e2e_choice",
+      "name": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Choose Alpha or Beta:",
+            "header": "Choice",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "Alpha",
+                "description": "The first option"
+              },
+              {
+                "label": "Beta",
+                "description": "The second option"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "text": "Noted: Beta it is."
+    }
+  ],
+  "device_keys": [
+    "rotateNext",
+    "rotateNext",
+    "pressPrimary",
+    "switchBoardNext"
+  ],
+  "expect": {
+    "tool_result_contains": "Beta",
+    "transcript_contains": "Beta"
+  }
+}
