@@ -110,6 +110,7 @@ AgentPresence
 - Plan approval is its own kind, `.planApproval`, with several response options; it is not an approval. `PresenceStatus` projects it as `.needsApproval`.
 - `PlanApprovalAnchor` is `.toolActivity(key:, toolName:)` for a tool-gated plan or `.assistantMessage(key:)` for a message-gated one; `requestKey` equals `anchor.key`.
 - The adapter declares the options (`PlanApprovalResponseOption`: key, title, description, `allowsFeedback`); they are not read from events. `.sourceOnly` implies no options, `.writeBack` implies options with unique keys, and `PlanApprovalSubmission` requires feedback exactly for the options with `allowsFeedback`.
+- The plan body is optional. An agent may keep its plan on its own surface and send none with the request: the request is still built, and a surface that shows plan bodies says that this one is not shown there. A missing plan body never rejects a request.
 - A plan approval is pending or resolved as `resolvedAtSource`. `TurnTerminationReducer` skips it on `.completed`, so a completed turn keeps its plan card until the next turn replaces it; `.failed`, `.aborted` and session end resolve it.
 - A plan approval never writes `ToolActivity.approvalRequestID`.
 

@@ -1839,6 +1839,23 @@
         }
       }
     },
+    "islandPlanUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The plan isn't shown here. Read it in the agent app"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计划不在这里显示，请到 Agent 应用中查看"
+          }
+        }
+      }
+    },
     "islandQuestion" : {
       "extractionState" : "manual",
       "localizations" : {

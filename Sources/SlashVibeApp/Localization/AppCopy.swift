@@ -108,6 +108,7 @@ enum AppCopy {
     static var islandModeAutoAsk: String { L10n.string("islandModeAutoAsk", table: "AppUI") }
     static var islandNoSessions: String { L10n.string("islandNoSessions", table: "AppUI") }
     static var islandPlan: String { L10n.string("islandPlan", table: "AppUI") }
+    static var islandPlanUnavailable: String { L10n.string("islandPlanUnavailable", table: "AppUI") }
     static var islandQuestion: String { L10n.string("islandQuestion", table: "AppUI") }
     static var islandResize: String { L10n.string("islandResize", table: "AppUI") }
     static var islandSend: String { L10n.string("islandSend", table: "AppUI") }

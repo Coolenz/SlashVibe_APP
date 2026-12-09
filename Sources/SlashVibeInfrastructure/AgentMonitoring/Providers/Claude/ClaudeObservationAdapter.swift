@@ -368,9 +368,9 @@ public enum ClaudeObservationAdapter: HookObservationAdapter {
                 )
             )
         } else if toolName == "ExitPlanMode" {
-            guard let plan = sanitized(payload.toolInput?.value(forKey: "plan")?.string) else {
-                return .failure(HookAdapterRejection(frameID: frameID, reason: "ExitPlanMode missing plan"))
-            }
+            // Claude Code 2.1.319 and later send `tool_input` empty and keep the plan in their own plan file
+            // (design/agents/claude.md "Plan approval"): the request is built without a plan body.
+            let plan = sanitized(payload.toolInput?.value(forKey: "plan")?.string)
             // The sourceOnly invariant requires options to be empty; writeBack attaches the four catalog options.
             let options: [PlanApprovalResponseOption] = (capability == .writeBack)
                 ? ClaudePlanApprovalOptions.writeBackOptions : []

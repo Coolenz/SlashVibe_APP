@@ -6,7 +6,8 @@ import Testing
 /// Regression tests for the adapter parsing of Claude `ExitPlanMode` and the `HookToolPermissionBinder` binding.
 ///
 /// Covers:
-/// - PermissionRequest(ExitPlanMode) blocking → writeBack with three options; fireAndForget → sourceOnly with no options.
+/// - PermissionRequest(ExitPlanMode) blocking → writeBack with four options, with or without a plan body in `tool_input`;
+///   fireAndForget → sourceOnly with no options.
 /// - PostToolUse(ExitPlanMode) → tool ended + planApproval resolvedAtSource (idempotent close).
 /// - PreToolUse(ExitPlanMode) → tool activity only, no plan approval emitted (plan approval is emitted by PermissionRequest).
 /// - binder: a Claude plan approval matches PreToolUse by anchor.toolName, rewrites anchor.key to
@@ -96,23 +97,22 @@ import Testing
         }
     }
 
-    @Test
-    func permissionRequestExitPlanModeMissingPlanIsRejected() {
+    /// The frame as claude CLI 2.1.337 sends it: `tool_input` is empty, because the plan stays in Claude Code's own plan
+    /// file (design/agents/claude.md "Plan approval"). Dropped here, the request never reaches a surface and the user is
+    /// never told that the agent waits for a decision.
+    @Test(.bug(id: "claude-exit-plan-mode-frame-without-plan-body",
+               "a plan approval request is dropped when the frame carries no plan body"))
+    func permissionRequestExitPlanModeWithEmptyToolInputStillBecomesARequestWithoutAPlanBody() {
         let json = """
-        {"hook_event_name":"PermissionRequest","session_id":"\(sessionID.productSessionID)","prompt_id":"\(turnKey)","tool_name":"ExitPlanMode","tool_input":{}}
+        {"hook_event_name":"PermissionRequest","session_id":"\(sessionID.productSessionID)","prompt_id":"\(turnKey)","permission_mode":"plan","effort":{"level":"medium"},"tool_name":"ExitPlanMode","tool_input":{}}
         """
-        let result = ClaudeObservationAdapter.observations(
-            frameID: "frame-1",
-            payload: Data(json.utf8),
-            context: context(),
-            deliveryMode: .blocking,
-            observedAt: capturedAt
-        )
-        guard case .failure(let rejection) = result else {
-            Issue.record("expected rejection for missing plan")
-            return
-        }
-        #expect(rejection.reason.contains("plan"))
+        let observations = adapt(json, frameID: "frame-1", deliveryMode: .blocking)
+
+        let plan = try! #require(planApprovalRequest(observations))
+        #expect(plan.prompt.plan == nil)
+        #expect(plan.responseCapability == .writeBack)
+        #expect(plan.responseOptions.map(\.key) == ["auto", "manual", "revise", "reject"])
+        #expect(plan.anchor == .toolActivity(key: HookToolPermissionBinder.unboundRequestKey(frameID: "frame-1"), toolName: "ExitPlanMode"))
     }
 
     // MARK: - PostToolUse

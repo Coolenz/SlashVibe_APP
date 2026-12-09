@@ -456,11 +456,18 @@ struct IslandSessionCard: View {
     private func planApprovalItem(_ item: IslandPlanApprovalItem) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             ScrollView {
-                Text(item.request.prompt.plan)
-                    .font(Typography.control())
-                    .foregroundStyle(Theme.Colors.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
+                if let plan = item.request.prompt.plan {
+                    Text(plan)
+                        .font(Typography.control())
+                        .foregroundStyle(Theme.Colors.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                } else {
+                    Text(AppCopy.islandPlanUnavailable)
+                        .font(Typography.control())
+                        .foregroundStyle(Theme.Colors.textMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .frame(maxHeight: 120)
             .scrollIndicators(.visible)
