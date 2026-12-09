@@ -1,0 +1,50 @@
+{
+  "id": "claude-choice-multi-question",
+  "harness": "claude-cli",
+  "summary": "multi-question choice group navigates across questions on the device and submits both answers",
+  "prompt": "Ask me two quick setup questions, then summarize.",
+  "turns": [
+    {
+      "type": "tool_call",
+      "id": "toolu_e2e_multi_q",
+      "name": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Pick runtime:",
+            "header": "Runtime",
+            "multiSelect": false,
+            "options": [
+              { "label": "Node", "description": "Node.js runtime" },
+              { "label": "Bun", "description": "Bun runtime" }
+            ]
+          },
+          {
+            "question": "Pick package manager:",
+            "header": "Package",
+            "multiSelect": false,
+            "options": [
+              { "label": "npm", "description": "Default npm" },
+              { "label": "pnpm", "description": "Fast pnpm" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "text": "Configured Bun with pnpm."
+    }
+  ],
+  "steps": [
+    { "action": "start_session" },
+    { "action": "wait_blocking_relay" },
+    { "action": "open_detail" },
+    { "action": "device_keys", "delay": 1.0, "keys": ["rotateNext", "rotateNext", "pressPrimary", "switchBoardNext"] },
+    { "action": "device_keys", "delay": 0.5, "keys": ["rotateNext", "rotateNext", "pressPrimary", "switchBoardNext"] },
+    { "action": "wait_log", "contains": "submitted Screen question response", "category": "display" },
+    { "action": "assert_tool_result", "contains": ["Bun", "pnpm"] },
+    { "action": "sleep", "seconds": 2.0 },
+    { "action": "assert_transcript", "contains": "pnpm" }
+  ]
+}

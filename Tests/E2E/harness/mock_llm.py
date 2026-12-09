@@ -1,4 +1,4 @@
-"""Shared primitives for scripted mock LLM servers."""
+"""Shared primitives for scripted mock LLM servers: what a scenario's turns are and how they are served."""
 
 from __future__ import annotations
 
@@ -23,6 +23,36 @@ class TextReply:
 
 
 Turn = Union[ToolCall, TextReply]
+
+
+class TurnScript:
+    """The turns of one scenario, served in request order; the last one again once the script is used up.
+
+    The request's tool list is not consulted for what to serve: an agent may hold tools back from it (the claude CLI
+    defers some behind a search tool) and still run the call. A tool missing from the list is a remark for a failing
+    run, never a skipped turn. A protocol mock calls `next_turn` under its own lock.
+    """
+
+    def __init__(self, turns: Sequence[Turn]) -> None:
+        if not turns:
+            raise ValueError("a scenario needs at least one turn")
+        self.turns = tuple(turns)
+        self.notes: list[str] = []                  # what a failing run should know, once per distinct remark
+        self._cursor = 0
+
+    def next_turn(self, offered_tools: Sequence[str]) -> Turn:
+        index = min(self._cursor, len(self.turns) - 1)
+        turn = self.turns[index]
+        if isinstance(turn, ToolCall) and turn.name not in offered_tools:
+            self.note(f"turn {index + 1} calls tool {turn.name!r}, which is not in the request's tool list "
+                      f"(listed: {', '.join(sorted(offered_tools))})")
+        self._cursor += 1
+        return turn
+
+    def note(self, remark: str) -> None:
+        """Remember what was seen, once however often it repeats."""
+        if not self.notes or self.notes[-1] != remark:
+            self.notes.append(remark)
 
 
 def load_turns(raw_turns: Sequence[dict[str, Any]]) -> tuple[Turn, ...]:

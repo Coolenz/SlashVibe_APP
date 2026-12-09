@@ -5,7 +5,7 @@ What runs for real: the packaged app (dist/SlashVibe.app) and the selected harne
 the app installs into each agent's settings. What is replaced: the model backend (a scripted mock on 127.0.0.1), the
 user's home (a sandbox under /tmp), and the app's preferences (an isolated domain).
 
-Usage: ./Scripts/testing/run_e2e.sh [--harnesses claude-cli,claude-desktop,...] [--list] [--keep] [--verbose]
+Usage: ./Scripts/testing/run_e2e.sh [--harnesses claude-cli,...] [--scenarios id1,id2] [--list] [--keep] [--verbose]
 The last line is the verdict: `RESULT: PASS`, `RESULT: FAIL`, or `RESULT: INCOMPLETE`.
 Exit status: 0 PASS; 1 FAIL; 2 INCOMPLETE, an unknown harness, or the app itself cannot run.
 """
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import json
 import pathlib
 import plistlib
 import shutil
@@ -21,25 +22,20 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Callable
+from typing import Any, Callable
 
 E2E_ROOT = pathlib.Path(__file__).resolve().parent
 if str(E2E_ROOT) not in sys.path:
     sys.path.insert(0, str(E2E_ROOT))
 
 from harness.app import (  # noqa: E402
-    APP,
-    BUILD_COMMAND,
     DEBUG_INPUT_KEY,
     DEBUG_PREFERENCES_KEY,
     EXECUTABLE,
-    FIRMWARE_LIBRARY,
-    MOVE_DOWN,
     OPEN_SESSION,
     PREFERENCES_DOMAIN,
-    TICK,
     AppLog,
-    blocking_relay_running,
+    blocking_relay_count,
     child_environment,
     discard_preferences,
     missing_app_prerequisites,
@@ -47,7 +43,7 @@ from harness.app import (  # noqa: E402
     wait_until,
 )
 from harness.claude_cli import AgentProcess, start_claude_cli  # noqa: E402
-from scenarios.loader import ScenarioCase, load_scenarios_by_harness  # noqa: E402
+from scenarios.loader import ScenarioCase, SessionSpec, load_scenarios_by_harness  # noqa: E402
 
 SCENARIOS_ROOT = E2E_ROOT / "scenarios"
 SCENARIOS_BY_HARNESS = load_scenarios_by_harness(SCENARIOS_ROOT)
@@ -100,7 +96,7 @@ class AgentHarness:
     why_no_scenario: str = ""
     hooks: tuple[str, str] = ("", "")
     transcripts: str = ""
-    start: Callable[[pathlib.Path, ScenarioCase], tuple[object, AgentProcess]] | None = None
+    start: Callable[[pathlib.Path, SessionSpec], tuple[Any, AgentProcess]] | None = None
     cases: tuple[ScenarioCase, ...] = ()
 
     def why_it_cannot_run(self) -> str | None:
@@ -112,25 +108,21 @@ class AgentHarness:
         return None
 
 
-def _claude_cli_cases() -> tuple[ScenarioCase, ...]:
-    return tuple(SCENARIOS_BY_HARNESS.get("claude-cli", ()))
+def _start_claude_session(sandbox: pathlib.Path, spec: SessionSpec) -> tuple[Any, AgentProcess]:
+    return start_claude_cli(sandbox, prompt=spec.prompt, turns=spec.turns, permission_mode=spec.permission_mode)
 
 
-def _start_claude_case(sandbox: pathlib.Path, case: ScenarioCase) -> tuple[object, AgentProcess]:
-    return start_claude_cli(sandbox, prompt=case.prompt, turns=case.turns)
-
-
-_CLAUDE_CASES = _claude_cli_cases()
+_CLAUDE_CASES = tuple(SCENARIOS_BY_HARNESS.get("claude-cli", ()))
 
 HARNESSES: dict[str, AgentHarness] = {
     "claude-cli": AgentHarness(
         name="claude-cli", agent="claude", program=on_path("claude"),
         setup="the claude CLI, interactive in a pseudo-terminal, against the mock Anthropic Messages service",
-        scenario=_CLAUDE_CASES[0].summary if _CLAUDE_CASES else None,
+        scenario=f"{len(_CLAUDE_CASES)} scenario(s): {', '.join(c.id for c in _CLAUDE_CASES)}" if _CLAUDE_CASES else None,
         why_no_scenario="no scenario JSON found under Tests/E2E/scenarios/",
         hooks=(".claude/settings.json", "slashvibe-claude-managed"),
         transcripts=".claude/projects/**/*.jsonl",
-        start=_start_claude_case if _CLAUDE_CASES else None,
+        start=_start_claude_session if _CLAUDE_CASES else None,
         cases=_CLAUDE_CASES),
     "claude-desktop": AgentHarness(
         name="claude-desktop", agent="claude", program=app_bundle("Claude"),
@@ -152,8 +144,9 @@ HARNESSES: dict[str, AgentHarness] = {
 }
 
 
-def transcript_holds_answer(sandbox: pathlib.Path, harness: AgentHarness, expected: str) -> pathlib.Path | None:
-    """The agent's transcript file that records the answer as a tool result."""
+def transcript_holds(sandbox: pathlib.Path, harness: AgentHarness, expected: str) -> pathlib.Path | None:
+    """The agent's transcript file whose tool result records `expected`. The line of the tool call itself does not count:
+    it is written whether or not the answer ever came back."""
     for path in sorted(sandbox.glob(harness.transcripts)):
         for line in path.read_text(errors="replace").splitlines():
             if '"tool_result"' in line and expected in line:
@@ -172,16 +165,17 @@ class Run:
         self.failures: list[str] = []
         self.sandbox: pathlib.Path | None = None
         self.app_log: AppLog | None = None
-        self.agent: AgentProcess | None = None
-        self.mock: object | None = None
+        self.sessions: dict[str, tuple[Any, AgentProcess]] = {}
+        self.session_specs: dict[str, SessionSpec] = {spec.name: spec for spec in case.sessions}
+        self._log_cursor = 0
 
     def passed(self, what: str) -> None:
-        print(f"  ok   {what}", flush=True)
+        print(f"    ok   {what}", flush=True)
 
     def failed(self, what: str, evidence: list[str]) -> None:
-        print(f"  FAIL {what}", flush=True)
+        print(f"    FAIL {what}", flush=True)
         for line in evidence[:20]:
-            print(f"       {line[:400]}", flush=True)
+            print(f"         {line[:400]}", flush=True)
         self.failures.append(what)
 
     def press(self, app: subprocess.Popen, key: str, settle: float = 0.25) -> None:
@@ -189,6 +183,121 @@ class Run:
         app.stdin.write((key + "\n").encode())
         app.stdin.flush()
         time.sleep(settle)
+
+    def _run_step(self, app: subprocess.Popen, step: dict[str, Any]) -> None:
+        assert self.sandbox is not None and self.app_log is not None and self.harness.start is not None
+        sandbox, log, harness = self.sandbox, self.app_log, self.harness
+        action = step["action"]
+
+        if action == "start_session":
+            name = str(step.get("session") or self.case.sessions[0].name)
+            spec = self.session_specs[name]
+            mock, agent = harness.start(sandbox, spec)
+            self.sessions[name] = (mock, agent)
+            self.passed(f"started session '{name}'")
+
+        elif action == "wait_blocking_relay":
+            count = int(step.get("count", 1))
+            timeout = float(step.get("timeout", 60))
+            ok = wait_until(lambda: blocking_relay_count(sandbox) >= count, timeout)
+            if ok:
+                self.passed(f"blocking relay active (count >= {count})")
+            else:
+                evidence = [f"blocking relays: {blocking_relay_count(sandbox)}"]
+                for name, (mock, agent) in self.sessions.items():
+                    evidence.append(f"session '{name}' requests: {len(mock.requests)}")
+                    evidence += agent.screen()[-400:].splitlines()[-6:]
+                self.failed(f"blocking relay active (count >= {count})", evidence)
+
+        elif action == "open_detail":
+            attempts = int(step.get("attempts", 20))
+            start_idx = self._log_cursor if step.get("after_cursor") else 0
+            opened = None
+            for _ in range(attempts):
+                self.press(app, OPEN_SESSION, settle=0.75)
+                opened = log.wait_for("Screen navigation page=detail", timeout=0.01, start_index=start_idx)
+                if opened:
+                    break
+            if opened:
+                self._log_cursor = log.cursor()
+                self.passed(f"the device opens the session: {opened}")
+            else:
+                self.failed("the device opens the session", log.tail(12, category="display"))
+
+        elif action == "device_keys":
+            delay = float(step.get("delay", 0.0))
+            if delay > 0:
+                time.sleep(delay)
+            settle = float(step.get("settle", 0.25))
+            self._log_cursor = log.cursor()
+            keys = [str(k) for k in step["keys"]]
+            for key in keys:
+                self.press(app, key, settle=settle)
+            self.passed(f"sent device keys: {', '.join(keys)}")
+
+        elif action == "terminal_keys":
+            name = str(step.get("session") or self.case.sessions[0].name)
+            _, agent = self.sessions[name]
+            self._log_cursor = log.cursor()
+            agent.send(str(step["text"]))
+            self.passed(f"sent terminal input to session '{name}'")
+
+        elif action == "wait_log":
+            needle = str(step["contains"])
+            timeout = float(step.get("timeout", 15))
+            start_idx = self._log_cursor if step.get("after_cursor", True) else 0
+            hit = log.wait_for(needle, timeout=timeout, start_index=start_idx)
+            if hit:
+                self._log_cursor = log.cursor()
+                self.passed(f"log matched '{needle}'")
+            else:
+                self.failed(f"log matched '{needle}'", log.tail(15, category=step.get("category")))
+
+        elif action == "assert_tool_result":
+            name = str(step.get("session") or self.case.sessions[0].name)
+            mock, _ = self.sessions[name]
+            expected = step["contains"]
+            needles = [expected] if isinstance(expected, str) else [str(x) for x in expected]
+            timeout = float(step.get("timeout", 30))
+            ok = wait_until(
+                lambda: all(any(n in content for content in mock.tool_results()) for n in needles),
+                timeout,
+            )
+            if ok:
+                self.passed(f"session '{name}' tool_result contains {needles}")
+            else:
+                self.failed(f"session '{name}' tool_result contains {needles}", [
+                    f"model requests: {len(mock.requests)}",
+                    f"tool results: {mock.tool_results()}",
+                ])
+
+        elif action == "assert_transcript":
+            expected = str(step["contains"])
+            timeout = float(step.get("timeout", 10))
+            found = wait_until(lambda: transcript_holds(sandbox, harness, expected) is not None, timeout)
+            if found:
+                path = transcript_holds(sandbox, harness, expected)
+                assert path is not None
+                self.passed(f"transcript holds '{expected}': {path.relative_to(sandbox)}")
+            else:
+                self.failed(f"transcript holds '{expected}'",
+                            [str(p.relative_to(sandbox)) for p in sorted(sandbox.glob(harness.transcripts))]
+                            or ["no transcript file"])
+
+        elif action == "sleep":
+            time.sleep(float(step["seconds"]))
+
+        else:
+            self.failed(f"unknown step action: {action}", [])
+
+    def _report_mock_notes(self) -> None:
+        """The mock's remarks go beside a failure, and only then. A turn that names a tool the agent left out of its request
+        is the usual reason a step waits for something that never comes."""
+        if not self.failures:
+            return
+        for name, (mock, _) in self.sessions.items():
+            for remark in mock.notes:
+                print(f"       note session '{name}': {remark[:400]}", flush=True)
 
     def exercise(self, app: subprocess.Popen) -> None:
         assert self.sandbox is not None and self.app_log is not None and self.harness.start is not None
@@ -216,58 +325,11 @@ class Run:
                         log.tail(40)
                         + ["A SlashVibe device that is ready takes the endpoint over from the simulated one: unplug it."])
 
-        # The agent starts only now: its hooks must find the app's socket listening.
-        mock, agent = harness.start(sandbox, self.case)
-        self.agent, self.mock = agent, mock
-        asking = wait_until(lambda: blocking_relay_running(sandbox), 60)
-        if asking:
-            self.passed("the agent asks, and its question waits for the device")
-        else:
-            self.failed("the agent asks, and its question waits for the device", [
-                f"model requests so far: {len(mock.requests)}",
-                "agent screen:", *agent.screen()[-600:].splitlines()[-12:]])
-
-        # Joystick right is nothing to an empty list and opens the focused session's detail once the question is on it.
-        opened = None
-        for _ in range(20):
-            self.press(app, OPEN_SESSION, settle=0.75)
-            opened = log.wait_for("Screen navigation page=detail", timeout=0.01)
-            if opened:
+        for step in self.case.steps:
+            if self.failures:
                 break
-        if opened:
-            self.passed(f"the device opens the session: {opened}")
-        else:
-            self.failed("the device opens the session", log.tail(12, category="display"))
-
-        # The detail page takes its content in for about a third of a second and drops keys meanwhile.
-        time.sleep(1.0)
-        for key in self.case.device_keys:
-            self.press(app, key)
-
-        submitted = log.wait_for("submitted Screen question response", timeout=10)
-        if submitted:
-            self.passed("the device's answer goes back to the agent")
-        else:
-            self.failed("the device's answer goes back to the agent", log.tail(12, category="display"))
-
-        tool_results = mock.tool_results
-        expected_tool_result = self.case.expect.tool_result_contains
-        answered = wait_until(lambda: any(expected_tool_result in content for content in tool_results()), 30)
-        if answered:
-            self.passed(f"the agent reads the answer: {tool_results()[0][:160]}")
-        else:
-            self.failed("the agent reads the answer", [
-                f"model requests: {len(mock.requests)}", f"tool results: {tool_results()}"])
-
-        # The agent's turn ends with the Stop hook; let it finish before its transcript is read.
-        time.sleep(2.0)
-        transcript = transcript_holds_answer(sandbox, harness, self.case.expect.transcript_contains)
-        if transcript:
-            self.passed(f"the agent's transcript holds the answer: {transcript.relative_to(sandbox)}")
-        else:
-            self.failed("the agent's transcript holds the answer",
-                        [str(path.relative_to(sandbox)) for path in sorted(sandbox.glob(harness.transcripts))]
-                        or ["no transcript file"])
+            self._run_step(app, step)
+            self._report_mock_notes()
 
     def go(self) -> bool:
         harness = self.harness
@@ -278,7 +340,6 @@ class Run:
         (sandbox / ".claude").mkdir()
         (sandbox / "work").mkdir()
         seed_preferences(sandbox, harness.agent)
-        mock: object | None = None
         app = None
         app_output = open(sandbox / "app-output.log", "w")
         try:
@@ -290,14 +351,15 @@ class Run:
                 cwd=str(sandbox / "work"))
             self.app_log = AppLog(app.pid)
             self.exercise(app)
-            mock = self.mock
             if self.verbose:
                 for line in self.app_log.tail(60):
-                    print(f"       {line[:300]}", flush=True)
+                    print(f"         {line[:300]}", flush=True)
             return not self.failures
         finally:
-            if self.agent is not None:
-                self.agent.stop()
+            # Read each agent's screen while it still runs: stopping it replaces the screen with its exit banner.
+            screens = {name: agent.screen()[-2000:] for name, (_, agent) in self.sessions.items()}
+            for _, agent in self.sessions.values():
+                agent.stop()
             if app is not None:
                 app.terminate()
                 try:
@@ -309,19 +371,23 @@ class Run:
             if self.app_log:
                 self.app_log.dump(sandbox / "app-log.log")
                 self.app_log.stop()
-            if mock is not None:
+            # The model's request record is the events surface: keep it beside the app's log for whoever reads the sandbox.
+            for name, (mock, _) in self.sessions.items():
+                (sandbox / f"mock-{name}.requests.jsonl").write_text(
+                    "".join(json.dumps(body) + "\n" for body in mock.requests), encoding="utf-8")
+            for mock, _ in self.sessions.values():
                 mock.stop()
             app_output.close()
             if self.failures:
-                report = [f"sandbox kept at {sandbox}"]
-                report += [f"  {line}" for line in (sandbox / "app-output.log").read_text(errors="replace").splitlines()[-10:]]
-                if self.agent is not None:
-                    report += ["  agent screen:", *[f"  {line}" for line in self.agent.screen()[-500:].splitlines()[-8:]]]
+                report = [f"  sandbox kept at {sandbox}"]
+                report += [f"    {line}" for line in (sandbox / "app-output.log").read_text(errors="replace").splitlines()[-10:]]
+                for name, screen in screens.items():
+                    report += [f"    agent '{name}' screen:", *[f"    {line}" for line in screen.splitlines()[-20:]]]
                 print("\n".join(report), flush=True)
             elif not self.keep:
                 shutil.rmtree(sandbox, ignore_errors=True)
             else:
-                print(f"sandbox kept at {sandbox}", flush=True)
+                print(f"  sandbox kept at {sandbox}", flush=True)
 
 
 def selected_harnesses(requested: list[str] | None) -> list[AgentHarness]:
@@ -378,9 +444,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--harnesses", default="",
                         help="the harnesses to test, comma-separated (known: " + ", ".join(HARNESSES) + "); "
                              "default: every harness that has a scenario")
+    parser.add_argument("--scenarios", default="",
+                        help="optional comma-separated scenario ids to run within the selected harnesses")
     parser.add_argument("--list", action="store_true", help="print the plan and exit")
     parser.add_argument("--keep", action="store_true", help="keep each sandbox home after a passing run")
-    parser.add_argument("--verbose", action="store_true", help="print the app's log lines after each harness")
+    parser.add_argument("--verbose", action="store_true", help="print the app's log lines after each scenario")
     args = parser.parse_args(argv)
 
     requested = [name.strip() for name in args.harnesses.split(",") if name.strip()] or None
@@ -405,16 +473,26 @@ def main(argv: list[str]) -> int:
     if args.list:
         return 0
 
+    scenario_filter = {s.strip() for s in args.scenarios.split(",") if s.strip()} or None
+
     failed: list[str] = []
     started_all = time.monotonic()
     if not running:
         print("nothing to run.", flush=True)
     for harness in running:
-        print(f"\n[{harness.name}]", flush=True)
+        cases = [c for c in harness.cases if scenario_filter is None or c.id in scenario_filter]
+        print(f"\n[{harness.name}] ({len(cases)} scenario(s))", flush=True)
         started = time.monotonic()
-        passed = all(Run(harness, case, args.keep, args.verbose).go() for case in harness.cases)
-        print(f"RESULT {harness.name}: {'PASS' if passed else 'FAIL'} ({time.monotonic() - started:.1f}s)", flush=True)
-        if not passed:
+        harness_passed = True
+        for case in cases:
+            print(f"  -- {case.id}: {case.summary}", flush=True)
+            case_started = time.monotonic()
+            passed = Run(harness, case, args.keep, args.verbose).go()
+            print(f"  RESULT {case.id}: {'PASS' if passed else 'FAIL'} ({time.monotonic() - case_started:.1f}s)", flush=True)
+            if not passed:
+                harness_passed = False
+        print(f"RESULT {harness.name}: {'PASS' if harness_passed else 'FAIL'} ({time.monotonic() - started:.1f}s)", flush=True)
+        if not harness_passed:
             failed.append(harness.name)
 
     for harness, reason in held:

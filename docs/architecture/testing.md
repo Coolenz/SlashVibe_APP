@@ -13,7 +13,7 @@ A layer is decided by what the test replaces, and that decides what a red test t
 | End-to-end | the deliverable: the packaged app and its helpers | as little as possible; on Agent Monitor only the LLM backend | Do our assumptions hold in reality? | an assumption is wrong: a third party drifted, the real agent rejects what we wrote, packaging, signing, permissions, multi-process timing |
 
 - An integration test enters through the public entry of a flow and exits through its public view: a snapshot, a stream, a written file, the bytes on a connection. It asserts no intermediate state and leaves no double inside the subject.
-- An end-to-end test enters through the user and exits through what the user sees. On Agent Monitor that surface is the device screen, and the simulated device stands in for it: it runs the screen firmware, so only the hardware track needs a real device ([Agent Monitor end-to-end testing](../modules/AgentMonitoring/end-to-end-testing.md)).
+- An end-to-end test enters through the user and exits through what the user sees: for Agent Monitor, what the device screen shows, with the simulated device standing in for the screen ([Agent Monitor end-to-end testing](../modules/AgentMonitoring/end-to-end-testing.md)).
 
 ## Placing a test
 
@@ -41,9 +41,9 @@ A call on a double is behavior only when the outside world would receive it — 
 
 - **Unit tests carry no quota.** They grow with the code, and each one says why it exists.
 - **Integration tests cover every standard business flow**, from its public entry to its public outcome: device firmware update, sign-in and software update, the dictation round trip, an agent event onto the device screen and its answer written back, device plug and the display session, plugin install and configuration.
-- **End-to-end tests cover the important product paths**, Agent Monitor and device firmware update first, and stay few. They run on a development machine on demand, not on every commit: they need a real WindowServer and the real agent CLI.
+- **End-to-end tests cover the important product paths**, Agent Monitor and device firmware update first, and stay few. They run on a development machine on demand, not on every commit: they need a real WindowServer and the real third party, an agent program or a device.
 
-The in-process full-chain suites for the flows above are not in place yet, except four scenarios of the agent-monitor flow under `Tests/SlashVibeTests/AgentMonitor/Integration/`: the hook lane, driven by the packaged relay and a real capture; the display side, which carries a captured question onto the real screen firmware through the simulated device and answers it with the device's keys; the runtime's suspend and resume, which stops the lane while a question waits and starts it again; and the Claude data plane, which replays a captured transcript from the directories Claude Code keeps, while the runtime is suspended and started again. Each starts and stops the lane through the monitoring runtime itself. The end-to-end layer lives under `Tests/E2E/` (run via `./Scripts/testing/run_e2e.sh`), with its first slice `scenarios/agent_monitor/claude_choice_question.json`: the packaged app and the real `claude` CLI against a mock model, one choice question answered on the simulated device. These rules are what the four are built against.
+The in-process full-chain suites for the flows above are not in place yet, except the agent-monitor flow's first ones. What is in place is each module's to record — [Agent Monitor](../modules/AgentMonitoring/overview.md) for that flow — so a test added to a module changes nothing on this page.
 
 ## Each behavior is verified once
 
@@ -100,13 +100,14 @@ A fake for something we do not control answers in the counterpart's real format.
 - Hostless `Tests/SlashVibeLogicTests/` by default, keeping the feature-domain path. Hosted `Tests/SlashVibeTests/` only for tests that need `SlashVibeApp`, `Bundle.main`, or an AppKit or packaged-helper contract. Device and embedded suites sit in the `Device/` folder of either.
 - Layer and host are two independent choices. A unit test file sits flat in its feature folder; an integration test file sits in `Integration/` under it, in whichever target its host needs. `./Scripts/checks/check_test_placement.sh --report` lists a flat file that uses what only integration may use. Agent Monitor's two folders and the Device folders are held to the rule (`ENFORCED` in the script), so a finding there fails the check; another folder is added once its report is clean.
 - Shared doubles live in `Tests/SlashVibeTests/Support/`, which both targets compile — so nothing there may need `SlashVibeApp`, the module only the hosted target links. A helper that does sits next to the hosted tests that use it.
+- The end-to-end layer is a script suite, not an Xcode target: it lives under `Tests/E2E/`, beside the two targets, and `./Scripts/testing/run_e2e.sh` runs it. A scenario is one JSON file, so adding one writes no code. What a module's scenarios cover is in that module's document, as [Agent Monitor's](../modules/AgentMonitoring/end-to-end-testing.md) is.
 - Data fixtures live under `Tests/Fixtures/<feature>/` (synthetic contract fixtures and real capture replays alike, separated into subfolders such as `conformance/` and `replay/`).
 - A data fixture never sits in a directory covered by an Xcode synced group, such as under `Tests/SlashVibeLogicTests/`: the synced group copies non-source files into the test bundle, same-named fixtures from different agents collide, and tests resolve fixtures from the repository checkout through `#filePath` anyway.
 - Test assets are in English — JSON and JSONL under `Tests/Fixtures/`, inline protocol samples, fixture READMEs — because they are shared across ends: the firmware and the plugin SDK. Chinese stays in test code comments, `#expect` messages, and product copy that simulates user speech. No absolute development-machine paths; write `/Users/example`.
 
 ## Running
 
-`./Scripts/testing/run_tests.sh [software|device|all] [--layer unit|integration]` runs the pre-checks and then the suites. The default `software` scope skips every Device suite; `--filter <Substring>` runs one feature area; `--layer` runs one layer and combines with both. Details are in [Scripts/README.md](../../Scripts/README.md).
+`./Scripts/testing/run_tests.sh [software|device|all] [--layer unit|integration]` runs the pre-checks and then the suites. The default `software` scope skips every Device suite; `--filter <Substring>` runs one feature area; `--layer` runs one layer and combines with both. The end-to-end layer is not a scheme and has no `--layer`: `./Scripts/testing/run_e2e.sh` runs it, by harness and by scenario id ([Where tests and fixtures live](#where-tests-and-fixtures-live)). Details are in [Scripts/README.md](../../Scripts/README.md).
 
 A scenario that drives the simulated device's screen needs the firmware rendering library, which the test host does not carry. When `.build/firmware-screen/` holds it (`./Scripts/firmware-screen/build_firmware_screen.sh`), the runners hand its path to the hosted tests and the scenario runs; without it the scenario is skipped with a reason, and `--layer integration` run as a whole stops before running and names the build script.
 

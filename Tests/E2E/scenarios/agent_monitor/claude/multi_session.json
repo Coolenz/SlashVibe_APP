@@ -1,0 +1,73 @@
+{
+  "id": "claude-multi-session",
+  "harness": "claude-cli",
+  "summary": "two concurrent claude-cli sessions keep detail focus stable when a second snapshot arrives",
+  "sessions": [
+    {
+      "name": "first",
+      "prompt": "Ask me a choice question for session A.",
+      "turns": [
+        {
+          "type": "tool_call",
+          "id": "toolu_e2e_multi_a",
+          "name": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "question": "Session A choice:",
+                "header": "Session A",
+                "multiSelect": false,
+                "options": [
+                  { "label": "One", "description": "First" },
+                  { "label": "Two", "description": "Second" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "text",
+          "text": "Session A got Two."
+        }
+      ]
+    },
+    {
+      "name": "second",
+      "prompt": "Ask me a choice question for session B.",
+      "turns": [
+        {
+          "type": "tool_call",
+          "id": "toolu_e2e_multi_b",
+          "name": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "question": "Session B choice:",
+                "header": "Session B",
+                "multiSelect": false,
+                "options": [
+                  { "label": "East", "description": "East region" },
+                  { "label": "West", "description": "West region" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "text",
+          "text": "Session B got East."
+        }
+      ]
+    }
+  ],
+  "steps": [
+    { "action": "start_session", "session": "first" },
+    { "action": "wait_blocking_relay", "count": 1 },
+    { "action": "open_detail" },
+    { "action": "start_session", "session": "second" },
+    { "action": "wait_blocking_relay", "count": 2 },
+    { "action": "device_keys", "delay": 1.0, "keys": ["rotateNext", "rotateNext", "pressPrimary", "switchBoardNext"] },
+    { "action": "wait_log", "contains": "submitted Screen question response", "category": "display" },
+    { "action": "assert_tool_result", "session": "first", "contains": "Two" }
+  ]
+}

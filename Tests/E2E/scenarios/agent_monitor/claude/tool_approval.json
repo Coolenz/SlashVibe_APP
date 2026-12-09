@@ -1,0 +1,31 @@
+{
+  "id": "claude-tool-approval",
+  "harness": "claude-cli",
+  "summary": "a tool permission request waits on the blocking hook, shows on the device, and the agent continues once the terminal approves it",
+  "permission_mode": "manual",
+  "prompt": "Record the word approved in approval.txt in this directory, then tell me it is done.",
+  "turns": [
+    {
+      "type": "tool_call",
+      "id": "toolu_e2e_bash_approve",
+      "name": "Bash",
+      "input": {
+        "command": "echo approved > approval.txt && cat approval.txt",
+        "description": "Write approval.txt and print it"
+      }
+    },
+    {
+      "type": "text",
+      "text": "approval.txt now holds the word approved."
+    }
+  ],
+  "steps": [
+    { "action": "start_session" },
+    { "action": "wait_blocking_relay" },
+    { "action": "open_detail" },
+    { "action": "terminal_keys", "text": "\r" },
+    { "action": "assert_tool_result", "contains": "approved" },
+    { "action": "sleep", "seconds": 2.0 },
+    { "action": "assert_transcript", "contains": "approved" }
+  ]
+}

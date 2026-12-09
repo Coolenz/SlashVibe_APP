@@ -58,7 +58,7 @@ Two pure-function reducers own the two axes, content and presence. `AgentMonitor
 | | How physical reads converge into "one resource, one owner" | [design/read-layer.md](design/read-layer.md) |
 | | What an agent registers with the runtime | [design/data-plane.md](design/data-plane.md) |
 | System | How the targets work together and what the end-to-end chain looks like | [design/system.md](design/system.md) |
-| Testing | Target design of end-to-end testing, not in place yet | [end-to-end-testing.md](end-to-end-testing.md) |
+| Testing | End-to-end testing: why it drives the real agent, which harnesses and requests are covered, what stays manual | [end-to-end-testing.md](end-to-end-testing.md) |
 
 ## Core Contract
 
@@ -107,4 +107,4 @@ AgentPresence
 - Related: [design/process.md](design/process.md), [agent-matrix.md](agent-matrix.md), [support-status.md](support-status.md)
 - Related: [[modules/AgentMonitoring/design/agents/codex-contracts]]
 - Implemented by: `Sources/SlashVibe{Domain,Application,Infrastructure}/AgentMonitoring/`; assembled in `Sources/SlashVibeApp/Composition/AgentMonitorComposition.swift`, with one registration per agent in `AgentRegistration.swift`, `DisplayComposition.swift` (the display side)
-- Tests: `Tests/SlashVibeLogicTests/App/AgentMonitor/` and `Tests/SlashVibeTests/AgentMonitor/`, unit tests flat and integration tests under `Integration/` in each. In the hostless target those drive a real socket, real files through FSEvents or the real clock; in the hosted target they are the scenarios under `Integration/`: the hook lane's, driven by the packaged relay; the display side's, which carries a question onto the real screen firmware through the simulated device and answers it with the device's keys; the runtime's suspend and resume; and the Claude data plane's, which replays a captured transcript. The end-to-end slice, the packaged app with the real `claude` CLI against a mock model, lives under `Tests/E2E/` (`./Scripts/testing/run_e2e.sh`); replay fixtures under `Tests/Fixtures/AgentMonitor/replay/`
+- Tests: `Tests/SlashVibeLogicTests/App/AgentMonitor/` and `Tests/SlashVibeTests/AgentMonitor/`, unit tests flat and integration tests under `Integration/` in each. In the hostless target those drive a real socket, real files through FSEvents or the real clock; in the hosted target they are the scenarios under `Integration/`: the hook lane's, driven by the packaged relay; the display side's, which carries a question onto the real screen firmware through the simulated device and answers it with the device's keys; the runtime's suspend and resume; and the Claude data plane's, which replays a captured transcript. End-to-end: [end-to-end-testing.md](end-to-end-testing.md), under `Tests/E2E/`; replay fixtures under `Tests/Fixtures/AgentMonitor/replay/`

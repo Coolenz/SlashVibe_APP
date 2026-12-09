@@ -1,0 +1,62 @@
+{
+  "id": "claude-consecutive-questions",
+  "harness": "claude-cli",
+  "summary": "two consecutive questions in one session clear previous device selection state cleanly",
+  "prompt": "Ask me two questions in separate turns, then finish.",
+  "turns": [
+    {
+      "type": "tool_call",
+      "id": "toolu_e2e_round_1",
+      "name": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Round 1: pick color:",
+            "header": "Color",
+            "multiSelect": false,
+            "options": [
+              { "label": "Red", "description": "Warm" },
+              { "label": "Blue", "description": "Cool" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "tool_call",
+      "id": "toolu_e2e_round_2",
+      "name": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Round 2: pick size:",
+            "header": "Size",
+            "multiSelect": false,
+            "options": [
+              { "label": "Small", "description": "Compact" },
+              { "label": "Large", "description": "Spacious" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "text": "Got Blue and Small."
+    }
+  ],
+  "steps": [
+    { "action": "start_session" },
+    { "action": "wait_blocking_relay" },
+    { "action": "open_detail" },
+    { "action": "device_keys", "delay": 1.0, "keys": ["rotateNext", "rotateNext", "pressPrimary", "switchBoardNext"] },
+    { "action": "wait_log", "contains": "submitted Screen question response", "category": "display" },
+    { "action": "assert_tool_result", "contains": "Blue" },
+    { "action": "wait_blocking_relay" },
+    { "action": "device_keys", "delay": 1.0, "keys": ["rotateNext", "pressPrimary", "switchBoardNext"] },
+    { "action": "wait_log", "contains": "submitted Screen question response", "category": "display" },
+    { "action": "assert_tool_result", "contains": ["Blue", "Small"] },
+    { "action": "sleep", "seconds": 2.0 },
+    { "action": "assert_transcript", "contains": "Small" }
+  ]
+}

@@ -47,6 +47,10 @@ class AgentProcess:
                 return
             self._screen.extend(chunk)
 
+    def send(self, text: str) -> None:
+        """Write raw bytes (such as terminal keys or Escape) to the agent's PTY."""
+        os.write(self._master, text.encode("utf-8"))
+
     def screen(self) -> str:
         text = self._screen.decode("utf-8", "replace")
         text = re.sub(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)", "", text)
@@ -67,10 +71,15 @@ def start_claude_cli(
     sandbox: pathlib.Path,
     prompt: str,
     turns: Sequence[Turn],
+    permission_mode: str | None = None,
 ) -> tuple[MockAnthropic, AgentProcess]:
-    """Start the `claude` CLI in a PTY against a scripted MockAnthropic server."""
+    """Start the `claude` CLI in a PTY against a scripted MockAnthropic server.
+
+    `permission_mode` is the CLI's own `--permission-mode`. A scenario about approval names it: which requests reach
+    the hooks depends on the mode, and the CLI's default has moved between versions.
+    """
     work = sandbox / "work"
-    mock = MockAnthropic(turns=turns).start()
+    mock = MockAnthropic(turns=turns, prompt=prompt).start()
     api_key = "sk-ant-e2e-probe"
     (sandbox / ".claude.json").write_text(json.dumps({
         "hasCompletedOnboarding": True,
@@ -79,7 +88,7 @@ def start_claude_cli(
         "projects": {str(work): {"allowedTools": [], "hasTrustDialogAccepted": True, "projectOnboardingSeenCount": 1}},
     }))
     process = AgentProcess(
-        ["claude", prompt],
+        ["claude", *(["--permission-mode", permission_mode] if permission_mode else []), prompt],
         child_environment(sandbox, {
             "ANTHROPIC_BASE_URL": mock.base_url,
             "ANTHROPIC_API_KEY": api_key,

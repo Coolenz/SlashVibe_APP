@@ -1,0 +1,42 @@
+{
+  "id": "claude-choice-long-options",
+  "harness": "claude-cli",
+  "summary": "long question text and four options scroll cleanly on the device and submit the last option",
+  "prompt": "Ask me to pick a deployment strategy from four detailed options.",
+  "turns": [
+    {
+      "type": "tool_call",
+      "id": "toolu_e2e_long_opts",
+      "name": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Which production rollout strategy should we apply to the primary API cluster during peak traffic?",
+            "header": "Rollout Strategy",
+            "multiSelect": false,
+            "options": [
+              { "label": "Rolling 10% batches", "description": "Gradual replacement with health probes between batches" },
+              { "label": "Blue-Green instant swap", "description": "Provision full parallel fleet and switch load balancer" },
+              { "label": "Canary 1% observation", "description": "Route minimal traffic first and monitor error budgets" },
+              { "label": "Shadow traffic mirror", "description": "Duplicate live requests to staging without user impact" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "text": "Using Shadow traffic mirror."
+    }
+  ],
+  "steps": [
+    { "action": "start_session" },
+    { "action": "wait_blocking_relay" },
+    { "action": "open_detail" },
+    { "action": "device_keys", "delay": 1.0, "keys": ["rotateNext", "rotateNext", "rotateNext", "rotateNext", "pressPrimary", "switchBoardNext"] },
+    { "action": "wait_log", "contains": "submitted Screen question response", "category": "display" },
+    { "action": "assert_tool_result", "contains": "Shadow traffic mirror" },
+    { "action": "sleep", "seconds": 2.0 },
+    { "action": "assert_transcript", "contains": "Shadow traffic mirror" }
+  ]
+}

@@ -41,7 +41,7 @@ Run the tests:
 
 The app-hosted tests build without a development team: a project that names none is signed ad-hoc for the test run. A project that names a team keeps its own signing settings.
 
-Agent Monitor also has an end-to-end slice: the real app and the real `claude` CLI, the model replaced by a local mock, one question answered on the simulated device. It runs on demand, by harness (`--harnesses claude-cli,...`), and prints its plan first. It needs the packaged app as a Debug build with the firmware rendering library; the driver says what else is missing before it starts.
+Agent Monitor also has an end-to-end suite: the real app and the real `claude` CLI, the model replaced by a local mock, its requests shown on the simulated device. It runs on demand, by harness (`--harnesses claude-cli,...`), and prints its plan first. It needs the packaged app as a Debug build with the firmware rendering library; the driver says what else is missing before it starts.
 
 ```sh
 SIGNING_IDENTITY=- ./Scripts/build/build_app.sh --local-signing --firmware-screen

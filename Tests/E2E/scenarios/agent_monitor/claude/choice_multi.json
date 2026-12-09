@@ -1,0 +1,41 @@
+{
+  "id": "claude-choice-multi",
+  "harness": "claude-cli",
+  "summary": "multi-select question toggles multiple options on the device and submits all checked answers",
+  "prompt": "Ask me which features to enable, then confirm my selections.",
+  "turns": [
+    {
+      "type": "tool_call",
+      "id": "toolu_e2e_choice_multi",
+      "name": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Select features to enable:",
+            "header": "Features",
+            "multiSelect": true,
+            "options": [
+              { "label": "Logging", "description": "Structured logs" },
+              { "label": "Metrics", "description": "Latency metrics" },
+              { "label": "Tracing", "description": "Distributed traces" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "text": "Enabled Logging and Tracing."
+    }
+  ],
+  "steps": [
+    { "action": "start_session" },
+    { "action": "wait_blocking_relay" },
+    { "action": "open_detail" },
+    { "action": "device_keys", "delay": 1.0, "keys": ["rotateNext", "pressPrimary", "rotateNext", "rotateNext", "pressPrimary", "switchBoardNext"] },
+    { "action": "wait_log", "contains": "submitted Screen question response", "category": "display" },
+    { "action": "assert_tool_result", "contains": ["Logging", "Tracing"] },
+    { "action": "sleep", "seconds": 2.0 },
+    { "action": "assert_transcript", "contains": "Logging" }
+  ]
+}

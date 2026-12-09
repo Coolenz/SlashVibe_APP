@@ -1,0 +1,39 @@
+{
+  "id": "claude-resolved-at-source",
+  "harness": "claude-cli",
+  "summary": "cancelling a pending question in the terminal clears the device detail page cleanly",
+  "prompt": "Ask me a choice question, I may cancel in the terminal.",
+  "turns": [
+    {
+      "type": "tool_call",
+      "id": "toolu_e2e_cancel",
+      "name": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Continue with deployment?",
+            "header": "Deploy",
+            "multiSelect": false,
+            "options": [
+              { "label": "Yes", "description": "Proceed" },
+              { "label": "No", "description": "Abort" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "text": "Cancelled."
+    }
+  ],
+  "steps": [
+    { "action": "start_session" },
+    { "action": "wait_blocking_relay" },
+    { "action": "open_detail" },
+    { "action": "sleep", "seconds": 1.0 },
+    { "action": "terminal_keys", "text": "\u001b" },
+    { "action": "wait_log", "contains": "Screen navigation page=list", "category": "display", "timeout": 15 },
+    { "action": "sleep", "seconds": 1.0 }
+  ]
+}

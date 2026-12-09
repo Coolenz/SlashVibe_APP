@@ -82,12 +82,19 @@ def wait_until(condition, timeout: float) -> bool:
     return True
 
 
-def blocking_relay_running(sandbox: pathlib.Path) -> bool:
-    """True while a blocking hook relay for this sandbox is alive (the agent is waiting for the device)."""
+def blocking_relay_count(sandbox: pathlib.Path) -> int:
+    """Count of live blocking hook relay processes for this sandbox."""
     commands = subprocess.run(["ps", "-axo", "command="], capture_output=True, text=True).stdout
     names = (str(sandbox), f"/tmp/{sandbox.name}")
-    return any("hook-relay" in line and "--blocking" in line and any(name in line for name in names)
-               for line in commands.splitlines())
+    return sum(
+        1 for line in commands.splitlines()
+        if "hook-relay" in line and "--blocking" in line and any(name in line for name in names)
+    )
+
+
+def blocking_relay_running(sandbox: pathlib.Path) -> bool:
+    """True while at least one blocking hook relay for this sandbox is alive."""
+    return blocking_relay_count(sandbox) > 0
 
 
 class AppLog:
@@ -113,12 +120,16 @@ class AppLog:
             with self._lock:
                 self.lines.append((category, message))
 
-    def wait_for(self, needle: str, timeout: float) -> str | None:
-        """The first line that holds `needle`, or None when none came in time."""
+    def cursor(self) -> int:
+        with self._lock:
+            return len(self.lines)
+
+    def wait_for(self, needle: str, timeout: float, start_index: int = 0) -> str | None:
+        """The first line at or after `start_index` that holds `needle`, or None when none came in time."""
         deadline = time.monotonic() + timeout
         while True:
             with self._lock:
-                hits = [message for _, message in self.lines if needle in message]
+                hits = [message for _, message in self.lines[start_index:] if needle in message]
             if hits:
                 return hits[0]
             if time.monotonic() >= deadline:

@@ -1,0 +1,28 @@
+{
+  "id": "claude-plan-approval",
+  "harness": "claude-cli",
+  "summary": "leaving plan mode waits on the blocking plan approval, shows on the device, and the agent continues once the terminal approves it",
+  "permission_mode": "plan",
+  "prompt": "Plan a two-step rollout for the dummy service in this directory, then present the plan for approval.",
+  "turns": [
+    {
+      "type": "tool_call",
+      "id": "toolu_e2e_exit_plan",
+      "name": "ExitPlanMode",
+      "input": {}
+    },
+    {
+      "type": "text",
+      "text": "The plan is approved; this dry run executes nothing."
+    }
+  ],
+  "steps": [
+    { "action": "start_session" },
+    { "action": "wait_blocking_relay" },
+    { "action": "open_detail" },
+    { "action": "terminal_keys", "text": "\r" },
+    { "action": "assert_tool_result", "contains": "approved exiting plan mode" },
+    { "action": "sleep", "seconds": 2.0 },
+    { "action": "assert_transcript", "contains": "approved exiting plan mode" }
+  ]
+}
