@@ -2381,23 +2381,6 @@
         }
       }
     },
-    "device.speaker.volumeHint" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Applies to the device speaker: prompt cues, the startup sound, and plugin audio"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "作用于设备扬声器：提示音、开机音和插件播放的音频"
-          }
-        }
-      }
-    },
     "device.subtitle" : {
       "extractionState" : "stale",
       "localizations" : {

@@ -589,10 +589,6 @@ extension L10n {
             String(localized: LocalizedStringResource("device.speaker.volume", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
         }
 
-        static var deviceSpeakerVolumeHint: String {
-            String(localized: LocalizedStringResource("device.speaker.volumeHint", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
-        }
-
         static var deviceSubtitle: String {
             String(localized: LocalizedStringResource("device.subtitle", table: "AppDevice", locale: AppLocale.resolutionLocale, bundle: .main))
         }
