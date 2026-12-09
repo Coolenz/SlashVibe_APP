@@ -2387,13 +2387,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Applies to the device speaker: prompt cues, the startup sound, and plugin audio"
+            "value" : "Controls speaker volume in Agent Monitor and Streaming modes."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "作用于设备扬声器：提示音、开机音和插件播放的音频"
+            "value" : "调节 Agent Monitor 和串流模式下的扬声器音量。"
           }
         }
       }
